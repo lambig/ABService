@@ -85,7 +85,7 @@ jj workspace update-stale
 
 `setup-workspace-hooks.sh` は公開用のローカルidentityをJJへ引き継ぎ、共有Git管理領域へ検査を設置します。JJ 0.47.1は内部のGit pushへ `--no-verify` を渡すため、専用のGit実行入口でこれを取り除き、GitとJJの送信前に同じ検査を実行します。スクリプト更新時はセットアップを再実行します。backend・品質規則・検査入口・toolchainに関わる変更では、pre-pushが送信する各headを専用の作業場所へ展開し、既存pre-commit相当の品質タスクを実行します。現在のworking copyや手書きの成功記録では代用しません。実DBのintegrationTestは、この送信前検査へ一律には追加しません。
 
-実行には固定toolchainを持つtools環境と `JAVA_HOME` が必要です。検査ログと成功記録はworkspace内の `.dev-env/quality/` に保持します。対象tree・実行器・Java・Node・タスクと実行条件が一致する成功だけを再利用し、証拠の変更・失敗・中断時は再検査します。新しい作業場所とHOMEを使い、共有するのは専用のGradle依存キャッシュだけです。複数refは全headの成功後に送信します。成功記録は同じOS権限で動くコードから保護された署名ではなく、意図的なフック迂回に対する隔離には使いません。
+送信前の品質検査には、pushを実行する場所で固定版のJava・Nodeと `JAVA_HOME` が必要です。WSLホストから送信する場合も、そのホストで同じtoolchainを用意します。検査ログと成功記録はworkspace内の `.dev-env/quality/` に保持します。対象tree・実行器・Java・Node・タスクと実行条件が一致する成功だけを再利用し、証拠の変更・失敗・中断時は再検査します。新しい作業場所とHOMEを使い、共有するのは専用のGradle依存キャッシュだけです。複数refは全headの成功後に送信します。成功記録は同じOS権限で動くコードから保護された署名ではなく、意図的なフック迂回に対する隔離には使いません。
 
 公開前には、完全なbase/head SHAを固定して次の入口から差分・途中コミット・レビュー雛形を生成します。`base` には公開済みmain上のcommit ID、`head` には対象bookmarkのcommit IDを指定します。`prepare` は両者の共通祖先を確認範囲のbaseとして記録します。mainが別作業で進んでも、記録したbaseが公開履歴に含まれ、対象headと送信先ブランチが変わらなければ確認記録を再利用できます。
 
@@ -108,9 +108,9 @@ jj git push --bookmark feat/example
 
 未認証の場合は、**ログインを開始するたびに利用者の明示同意を得てから**、コンテナ内で `codex login --device-auth` を実行できます。アカウント設定でデバイスコード認証が許可されていれば、表示される案内に従いスマートフォンで認証できます。認証状態はコンテナ側で管理し、ホストの `auth.json` やSSH鍵をコピーしません。
 
-認証済みのコンテナ内で `codex --sandbox danger-full-access --ask-for-approval never` を実行します。Dockerが隔離境界なので、この指定はコンテナ内だけで使います。管理者や実行基盤が強制する規則は上書きできません。[公式の実行権限ガイド](https://learn.chatgpt.com/docs/agent-approvals-security)を参照してください。
+認証済みのコンテナ内で `codex --sandbox danger-full-access --ask-for-approval never --disable apps --disable browser_use --disable browser_use_external --disable computer_use` を実行します。Dockerが隔離境界なので、この指定はコンテナ内だけで使います。アプリ・ブラウザ・コンピューター操作やMCP接続が持つコンテナ外の権限はDockerの隔離対象ではありません。tools用の起動では上記の機能を無効にし、`codex mcp list --json` で管理者権限の接続がないことを確認します。管理者や実行基盤が強制する規則は上書きできません。[公式の実行権限ガイド](https://learn.chatgpt.com/docs/agent-approvals-security)を参照してください。
 
-GitHubの読取りは接続済みコネクタを優先し、公開は上記の別途確認するホストGit／コネクタ経路で行います。コンテナ内で開発操作が通っても、[#619](https://github.com/lambig/ABService/issues/619) 全体で操作ごとの追加承認が不要であることの確認にはなりません。追加承認が必要な経路は、その制約の管理主体と未確認の操作を残件として扱います。
+GitHubの読取りは接続済みコネクタを優先し、各workspaceの変更は上記のホストGit／コネクタ経路で個別に提出・更新します。ホスト側の実行審査とtools内の権限は別です。環境ごとに必要な承認を守って使い、ホストの資格情報をコンテナへコピーしません。並列開発のために専用の認証サービスや追加契約を導入する必要はありません。
 
 ### ビルドとテスト
 

@@ -116,6 +116,12 @@ test('tools startup configures a fresh JJ home from approved Git-local identity 
   writeFileSync(join(bin, 'sleep'), '#!/bin/sh\ntest "$1" = infinity\n', { mode: 0o755 });
   const env = { ...process.env, HOME: join(folder, 'tools-home'), XDG_CONFIG_HOME: join(folder, 'tools-config'), PATH: `${bin}:${process.env.PATH}` };
   delete env.JJ_CONFIG;
+  env.GIT_CONFIG_GLOBAL = join(folder, 'tools-gitconfig');
+  const trusted = () => {
+    const result = spawnSync('git', ['config', '--global', '--get-all', 'safe.directory'], { cwd: tools, env, encoding: 'utf8' });
+    assert.ok(result.status === 0 || result.status === 1, result.stderr);
+    return result.stdout.trim().split('\n').filter(Boolean);
+  };
   const common = git(['rev-parse', '--path-format=absolute', '--git-common-dir']).stdout.trim();
   const hooks = join(common, 'abservice-hooks');
   const wrapper = join(hooks, 'jj-git.mjs');
@@ -140,6 +146,7 @@ test('tools startup configures a fresh JJ home from approved Git-local identity 
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, message);
     assertUnconfigured();
+    assert.deepEqual(trusted(), []);
   };
   assertUnconfigured();
   git(['config', '--local', '--unset', 'abservice.publicEmail']);
@@ -153,13 +160,20 @@ test('tools startup configures a fresh JJ home from approved Git-local identity 
   renameSync(wrapper, wrapper + '.saved');
   reject(/hook or JJ wrapper/);
   renameSync(wrapper + '.saved', wrapper);
-  const result = startup();
-  assert.equal(result.status, 0, result.stderr);
+  for (let run = 0; run < 2; run++) {
+    const result = startup();
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(trusted(), [repo]);
+  }
   for (const [key, value] of settings) {
     const config = get(key);
     assert.equal(config.status, 0, config.stderr);
     assert.equal(config.stdout.trim(), JSON.stringify(value));
   }
+  env.GIT_CONFIG_GLOBAL = join(folder, 'host-gitconfig');
+  const host = spawnSync('bash', ['scripts/setup-workspace-jj.sh'], { cwd: tools, env, encoding: 'utf8' });
+  assert.equal(host.status, 0, host.stderr);
+  assert.deepEqual(trusted(), []);
 });
 
 function reviewedFixture(repo, base, head, target) {

@@ -25,7 +25,7 @@ export function checkQuality({ repo, base, head, paths, cacheRoot = join(repo, '
   if (!hasWrapper(head) && !hasWrapper(base)) return { skipped: true };
   if (!hasWrapper(head)) throw new Error('Outgoing head has no backend Gradle wrapper.');
   const javaHome = process.env.JAVA_HOME;
-  if (!javaHome) throw new Error('Quality checks require JAVA_HOME; run in tools.');
+  if (!javaHome) throw new Error('Quality checks require JAVA_HOME for the pinned JDK in the push environment.');
   const java = realpathSync(join(javaHome, 'bin/java'));
   const env = {
     PATH: `${join(javaHome, 'bin')}:/usr/local/bin:/usr/bin:/bin`, JAVA_HOME: javaHome,
