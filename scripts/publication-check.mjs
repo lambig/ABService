@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkQuality } from './publication-quality.mjs';
 
 const zero = '0'.repeat(40);
 const hash = (value) => createHash('sha256').update(value).digest('hex');
@@ -79,6 +80,7 @@ function prepare([base, head, remote, target]) {
 function check(remote, remoteUrl, input) {
   const rows = input.trim().split('\n').filter(Boolean);
   if (!rows.length) return;
+  const qualityHeads = new Map();
   for (const row of rows) {
     const [, head, target, targetBefore] = row.trim().split(/\s+/);
     if (!allowedTarget(target) || head === zero) throw new Error('Protected branch, tag, or deletion: separate authorization path required.');
@@ -107,8 +109,12 @@ function check(remote, remoteUrl, input) {
     const detected = findings(data.history);
     if (detected.length) throw new Error(`Possible confidential content: ${detected.join(', ')}. Nothing sent.`);
     publicIdentity(review.base, head);
+    qualityHeads.set(head, { repo: process.cwd(), base: review.base, head, paths: data.paths });
     console.error(`Publication check passed: ${review.base}..${head} -> ${remote}:${target}`);
   }
+  // Validate every ref before Git sends any objects; never substitute the
+  // current working copy or a handwritten review.validation entry for a head.
+  for (const candidate of qualityHeads.values()) checkQuality(candidate);
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
