@@ -143,6 +143,8 @@ timerはホスト停止・休止中には失効APIを実行できず、再開時
 
 mainではPR・必須CI・force push/削除禁止をbypassなしのrulesetへ、更新主体の制限を別rulesetへ置き、後者だけRepository adminのPR限定bypassを認めます。開発Appはbypassへ追加しません。本人のマージ用資格情報とエージェントの書込み経路を分け、本番リリース用IAM・OIDC・workflow・本人承認を別に検証します。GitHubの契約上rulesetが強制されないrepoには、設定を保存できてもGit用途を開放しません。拒否を期待する試験を含め、マージ試験は本人が隔離対象で行います。
 
+本人がマージする際は対象branchと必須CIの成功を確認し、GitHub画面の `Merge without waiting for requirements to be met (bypass rules)` を選んでPRをマージします。この構成でbypassを許しているのは更新主体の制限だけで、必須CIを省略する権限ではありません。自動マージ予約が `Cannot update this protected ref` で待機している場合は、本人が予約を解除してからこの手動経路を使います。
+
 認証単体試験は `npm --prefix scripts/github-auth ci` と `npm --prefix scripts/github-auth test`、root所有ファイルの実権限試験は `sudo node --test scripts/github-auth/host.test.mjs` です。模擬試験の成功は実role・実token・本番リリース境界の受け入れを代替しません。2 workspaceの実発行、停止・再接続、通常失効・installation停止、SSO期限切れ、全書込み主体、日常の実Git pushからPR読取りまでを対象版とともに記録します。
 
 ### ビルドとテスト
