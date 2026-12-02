@@ -94,7 +94,7 @@ node scripts/publication-check.mjs prepare <base> <head> origin refs/heads/feat/
 jj git push --bookmark feat/example
 ```
 
-生成先は共有Git管理領域の `abservice-publication/<head>/` です。履歴とファイル一覧は各マージの全親との差分も含み、途中のマージで追加して後で削除した内容も確認対象に残します。送信前に `diff.patch` と `history.patch` の全内容・追加ファイル・コミットのメタデータを確認し、`review.template.json` を元に `review.json` を保存します。ファイル別所見、機密確認、実行済みの検証を記録し、正確な送信先と証拠をレビュー担当が読める場所で提示します。公開する本文・画像等は別途確認して `materials` にそのファイル・SHA-256・所見を対応付けます。確認前の雛形を機械的に合格へ書き換えません。GitHubへのpushは既存の開発用Git接続を持つWSLホストから行い、コンテナへホストの資格情報を持ち込みません。PRはそのbookmarkのブランチから作成・更新し、保存された本文を読み戻します。
+生成先は共有Git管理領域の `abservice-publication/<head>/` です。履歴とファイル一覧は各マージの全親との差分も含み、途中のマージで追加して後で削除した内容も確認対象に残します。送信前に `diff.patch` と `history.patch` の全内容・追加ファイル・コミットのメタデータを確認し、`review.template.json` を元に `review.json` を保存します。ファイル別所見、機密確認、実行済みの検証を記録し、正確な送信先と証拠をレビュー担当が読める場所で提示します。公開する本文・画像等は別途確認して `materials` にそのファイル・SHA-256・所見を対応付けます。確認前の雛形を機械的に合格へ書き換えません。管理側で下記の発行基盤と保護条件を準備した環境では、対象tools内からGit pushとPR提出・更新を行います。ホスト資格情報をコンテナへコピーしません。未設定の環境で管理者のtokenへ自動的に切り替える機能はありません。
 
 検査は証拠の欠落・変更、送信先ブランチの競合や公開済みbaseの失効、既知のトークン形式や模擬機微情報を拒否します。内容の意味や全種類の秘密を自動判定するものではなく、公開前の内容確認は必要です。main・releaseブランチ・タグ・削除はこの入口で扱いません。GitHubコネクタ等のGitフックを通らない公開にも同じ内容確認を行います。フックを無効化した操作や別のGit実行入口に対するセキュリティ隔離ではありません。
 
@@ -110,7 +110,40 @@ jj git push --bookmark feat/example
 
 認証済みのコンテナ内で `codex --sandbox danger-full-access --ask-for-approval never` を実行します。Dockerが隔離境界なので、この指定はコンテナ内だけで使います。管理者や実行基盤が強制する規則は上書きできません。[公式の実行権限ガイド](https://learn.chatgpt.com/docs/agent-approvals-security)を参照してください。
 
-GitHubの読取りは接続済みコネクタを優先し、公開は上記の別途確認するホストGit／コネクタ経路で行います。コンテナ内で開発操作が通っても、[#619](https://github.com/lambig/ABService/issues/619) 全体で操作ごとの追加承認が不要であることの確認にはなりません。追加承認が必要な経路は、その制約の管理主体と未確認の操作を残件として扱います。
+GitHubの読取りは接続済みコネクタを優先します。書込み主体が管理者であるコネクタや所有者ブラウザをエージェントへ残した状態では、技術的なマージ禁止は成立しません。コンテナ内で開発操作が通っても、[#619](https://github.com/lambig/ABService/issues/619) 全体で操作ごとの追加承認が不要であることの確認にはなりません。ホスト側sandboxの制約とtools内の権限は別に確認します。
+
+#### tools専用のGitHub認証
+
+経路は「本人の既存SSO → ホストlauncher → 発行専用AWS role → 別OS利用者のrelay → IAM認証付きLambda → GitHub App」です。toolsにはworkspace固有のUnix socketだけを渡します。AWSセッションとGitHub tokenはrelayのメモリに保持し、App秘密鍵は発行Lambdaだけが指定のStandard SecureStringから取得します。appsにはsocketをmountせず、共有homeやTCPポートを認証入口にしません。tools内コードは許可された短命tokenを取得できるため、mainと本番リリースの保護はサーバー側に必要です。
+
+管理側の初期設定・変更は次の順に行います。実アカウント値・秘密・運用証拠は公開リポジトリへ保存しません。
+
+1. 専用Appを対象repoだけへインストールします。Contents write、Pull requests write、Metadata readを上限とし、Administration・Actions・Checks・Commit statusesは付けません。通常のWorkflows権限も無効にします。App鍵は別途Standard SecureStringへ登録し、Terraformの変数・state・Lambda環境変数へ鍵素材を入れません。AWS管理鍵 `aws/ssm` を用いるため、発行側による鍵素材の取得が残る方式です。
+2. `scripts/github-auth` のlockfileで依存を取得し、`node scripts/github-auth/build-bundle.mjs <新規出力先>` で本番依存だけのbundleを作ります。ZIPの直下を `issuer.mjs` とし、公開対象のソース・bundleのハッシュ・取得した実関数コードを照合します。Terraform rootは `infra/github-auth`、backendの保存先とtfvarsは管理側で指定します。state・plan・bundleはGitへ追加しません。
+3. `enabled=false` で導入し、固定信頼元の専用呼出しroleとURLの実権限を検証します。直接Invoke・別関数・SSM各取得経路・KMS・IAM変更等を拒否することを確認します。`enabled=true` の初期用途はPRだけです。`allow_git_purpose` はmainの実効保護を確認してから有効にします。`reserved_concurrency=-1` は既存の共通枠を使い、正の予約値を使う場合はアカウントの枠を事前確認します。
+4. 管理側のJSONに `id`、`adminUser`、`toolGid`、`repository`、`repositoryId`、`roleArn`、`profile`、`awsExecutable`、`functionUrl` を指定し、レビューしたソースから `sudo node scripts/github-auth/install-host.mjs <設定JSON>` を実行します。Linux/WSLのsystemdが必要です。WindowsのAWS CLIを使うWSL構成では、`awsExecutable` に既存CLIの絶対パスを指定できます。導入したサービスはWSLのDNSファイルだけを公開し、Windowsドライブをrelayから隠します。
+
+導入先はroot所有の `/opt/abservice-github-auth/<内容ハッシュ>/` と `/etc/abservice/github-auth/` です。launcher・relayは共有workspaceの実行物を読み直しません。設定ファイルと祖先の所有者・書込み権限・symlinkを検査します。workspaceごとにrelayのOS利用者、管理socket、tools socketを分けます。ホスト管理者・root・Docker管理者はこの境界の外側です。
+
+設定済み環境の `workspace up` は管理側の固定入口でrelayとlauncherを開始します。`sudo -n` が許可されていないホストでは管理側で開始してください。これは本人認証を自動開始する許可ではありません。launcherは既存SSOで1時間の専用セッションを取得し、期限前に置換します。SSO失効・認証拒否ではセッションをclearし、`AUTH_REQUIRED` を返して終了します。既知の一時的な通信・サービス障害は1・2・4・8秒の間隔で最大5回試行し、その間の既存セッションは期限内だけ使えます。復旧すれば本人の再ログインなしで再開し、上限を超えると `SESSION_TRANSIENT` で終了します。判別できない失敗は `SESSION_SUPPLY_FAILED` とし、自動ログインや別資格情報への切替は行いません。再認証が必要な場合は、本人の確認を得た認証の完了後に再開します。
+
+tools内のGit実行入口は対象originだけをHTTPSへ変換し、helper連鎖をリセットしてrepo pathも照合します。共有Git設定のoriginは変更しません。Git用途のtokenはContents writeだけ、PR用途は別tokenのPull requests writeだけで、Metadata readを共通に持ちます。API応答のrepo・権限・期限を照合し、tokenは不透明なBearer文字列として扱います。[GitHubの現行token形式](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/about-authentication-to-github#githubs-token-formats)の内部構造へ依存しません。
+
+PR用CLIは `node scripts/github-auth/pr-client.mjs <create|update|get> <入力JSON>` です。createは `title, body, head, base, draft`（baseはmain）、updateは `number, title, body`、getは `number` を受け付けます。create/updateは保存後に本文を読み戻して照合します。401では既存tokenを破棄して1回だけ再取得します。マージ・ref更新・auto-merge・マージ待ち行列の操作は公開しません。Gitの機密確認と同様に、PR本文も送信前に完全な原稿を確認してください。
+
+workflow変更の委任時だけ、管理側のworkspace設定へ `gitPurpose: "git-workflow"` を指定します。通常は `git` です。installerがroot所有のrelay用途上限とworkspace bindingへ反映し、helperはbindingから渡された用途を使います。toolsが環境変数を偽装しても、通常workspaceのrelayは `git-workflow` を拒否します。App上限、発行側の `allow_git_purpose` と `allow_workflow_purpose`、対象workspaceの許可が全て必要です。既存Appの権限をこの実装が自動で変更することはありません。
+
+`workspace stop/destroy` はlauncherの取得を止め、relayの新規要求を閉じ、期限内の既発行tokenを旧版も含めて失効させます。発行後の応答喪失・不正JSON・不確定なエラー応答は `unknownIssuances` に保持し、既知tokenの未失効数とは分けます。両方0かつ残存期限なしの場合だけ正常停止markerを作ります。不明な要求では最長token有効期間にissuerの実行時間・通信・時計の余裕を加え、最後の通信失敗時点等から3740秒までを保守的に追跡します。これは未知tokenがtoolsへ渡ったことを意味しません。
+
+失効失敗や発行結果不明の場合は件数と最終期限を報告し、コンテナを停止してもrelayの追跡メモリを保持します。管理側の `sudo /usr/local/sbin/abservice-auth-workspace stop <id>` で再試行します。異常終了では追跡情報自体が不明になるため、0とは扱いません。緊急時は独立した管理経路で専用installationを停止し、既存tokenと新規発行の拒否を確認します。復帰は原因の解消と、残存tokenの失効または最後に発行し得た時刻から最大有効期間と余裕の経過を確認してから行います。鍵漏えいの場合はApp鍵の失効・交換も必要です。
+
+限定試験では、管理側JSONの `trialEndsAt` と発行側Terraformの `trial_ends_at` に同じ絶対UTC時刻（ミリ秒付き）を設定します。ホストへの導入時点から15分以内の時刻だけを許し、停止済みworkspaceへ導入します。root所有のsystemd calendar timerが期限に固定stop処理を起動し、launcher停止とtoken失効を行います。relay自身も期限にsocketを閉じて失効を試み、各要求・セッション置換でも期限を検査します。発行側はホスト停止中でも期限後のGit／workflow用途を拒否し、期限をまたいで返ったtokenを失効します。PR用途の発行設定は独立です。workspace再起動は期限を延長せず、管理側で再設定しない限り期限後の起動を拒否します。
+
+timerはホスト停止・休止中には失効APIを実行できず、再開時に期限到達を処理します。時計とサービスの正常動作も前提です。期限はtoken自体の有効期間を短縮しないため、失効不能時はinstallation停止と残存期限の確認が必要です。試験終了時は発行側のGit用途も無効へ戻し、保存内容を読み戻します。[systemd timerの時刻と休止時の動作](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html)
+
+mainではPR・必須CI・force push/削除禁止をbypassなしのrulesetへ、更新主体の制限を別rulesetへ置き、後者だけRepository adminのPR限定bypassを認めます。開発Appはbypassへ追加しません。本人のマージ用資格情報とエージェントの書込み経路を分け、本番リリース用IAM・OIDC・workflow・本人承認を別に検証します。GitHubの契約上rulesetが強制されないrepoには、設定を保存できてもGit用途を開放しません。拒否を期待する試験を含め、マージ試験は本人が隔離対象で行います。
+
+認証単体試験は `npm --prefix scripts/github-auth ci` と `npm --prefix scripts/github-auth test`、root所有ファイルの実権限試験は `sudo node --test scripts/github-auth/host.test.mjs` です。模擬試験の成功は実role・実token・本番リリース境界の受け入れを代替しません。2 workspaceの実発行、停止・再接続、通常失効・installation停止、SSO期限切れ、全書込み主体、日常の実Git pushからPR読取りまでを対象版とともに記録します。
 
 ### ビルドとテスト
 

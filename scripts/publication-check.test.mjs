@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -92,6 +92,8 @@ function fixture() {
   git(['config', '--local', 'abservice.publicEmail', 'fixture@example.test']);
   mkdirSync(join(repo, 'scripts'));
   mkdirSync(join(repo, '.githooks'));
+  mkdirSync(join(repo, 'scripts/github-auth'));
+  for (const file of readdirSync(join(source, 'scripts/github-auth')).filter((name) => name.endsWith('.mjs'))) cpSync(join(source, 'scripts/github-auth', file), join(repo, 'scripts/github-auth', file));
   for (const file of ['publication-check.mjs', 'publication-quality.mjs', 'jj-git.mjs', 'setup-workspace-hooks.sh', 'setup-workspace-jj.sh', 'setup-git-hooks.sh']) cpSync(join(source, 'scripts', file), join(repo, 'scripts', file));
   writeFileSync(join(repo, '.githooks/pre-commit'), '#!/bin/sh\nexit 0\n');
   writeFileSync(join(repo, 'example.txt'), 'base\n');
