@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+case "${1:-}" in
+    ''|--check-identity|--tools-container) ;;
+    *) echo 'Usage: setup-workspace-jj.sh [--check-identity|--tools-container]' >&2; exit 1 ;;
+esac
+
 root="$(git rev-parse --show-toplevel)"
 expected="$(git -C "$root" config --local --get abservice.publicEmail || true)"
 email="$(git -C "$root" config --local --get user.email || true)"
@@ -22,6 +27,15 @@ if [[ "$installed" != "$hooks" || ! -f "$hooks/jj-git.mjs" || ! -x "$hooks/jj-gi
     || ! -f "$hooks/pre-push" || ! -x "$hooks/pre-push" || ! -f "$hooks/publication-check.mjs" ]]; then
     echo 'The shared Git publication hook or JJ wrapper is missing or not selected. Run scripts/setup-workspace-hooks.sh on the host.' >&2
     exit 1
+fi
+
+if [[ "${1:-}" == --tools-container ]]; then
+    # The bind-mounted common directory can sit below a Docker-owned worktree.
+    # For bare backing repositories, trust the common directory itself.
+    trusted_repo="${common%/.git}"
+    if ! git config --global --fixed-value --get-all safe.directory "$trusted_repo" >/dev/null; then
+        git config --global --add safe.directory "$trusted_repo"
+    fi
 fi
 
 set_repo_string() {

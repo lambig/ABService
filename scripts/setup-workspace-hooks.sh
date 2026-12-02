@@ -6,7 +6,11 @@ common="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)"
 bash scripts/setup-workspace-jj.sh --check-identity
 hooks="$common/abservice-hooks"
 mkdir -p "$hooks"
-cp "$root/scripts/publication-check.mjs" "$root/scripts/jj-git.mjs" "$hooks/"
+cp "$root/scripts/publication-check.mjs" "$root/scripts/publication-quality.mjs" "$root/scripts/jj-git.mjs" "$hooks/"
+mkdir -p "$hooks/github-auth"
+for source in client credential-helper protocol policy relay sigv4 trusted-config; do
+  cp "$root/scripts/github-auth/$source.mjs" "$hooks/github-auth/"
+done
 printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' 'exec node "$(dirname "$0")/publication-check.mjs" check "$@"' > "$hooks/pre-push"
 cp "$root/.githooks/pre-commit" "$hooks/pre-commit"
 chmod +x "$hooks/pre-push" "$hooks/pre-commit" "$hooks/jj-git.mjs"

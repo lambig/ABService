@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync, existsSync, statSync, realpathSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, statSync, realpathSync, lstatSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,7 +51,13 @@ export function composeDefinition(state) {
     name: project,
     services: {
       tools: {
-        ...tools, command: ['bash', '-ec', 'bash scripts/setup-workspace-jj.sh && exec sleep infinity'],
+        ...tools, command: ['bash', '-ec', 'bash scripts/setup-workspace-jj.sh --tools-container && exec sleep infinity'],
+        ...(state.auth ? {
+          environment: { ...environment, AB_AUTH_SOCKET: '/run/abservice-auth/tools/relay.sock',
+            AB_AUTH_REPOSITORY: state.auth.repository, AB_AUTH_REPOSITORY_ID: String(state.auth.repositoryId),
+            AB_AUTH_GIT_PURPOSE: state.auth.gitPurpose ?? 'git' },
+          volumes: [...tools.volumes, { type: 'bind', source: state.auth.socketDirectory, target: '/run/abservice-auth/tools', read_only: true }],
+        } : {}),
         ports: [
           [p.backend, 8080], [p.public, 4321], [p.admin, 4322],
           [p.db, 5432], [p.minio, p.minio], [p.console, p.console], [p.e2e, 8090],
@@ -96,6 +102,22 @@ export function composeDefinition(state) {
     },
     volumes: { home: {}, postgres: {}, minio: {} },
   };
+}
+
+function authBinding(id) {
+  const path = `/etc/abservice/github-auth/workspaces/${id}.json`;
+  if (!existsSync(path)) return undefined;
+  for (let item = path; item !== '/'; item = dirname(item)) {
+    const stat = lstatSync(item);
+    if (stat.isSymbolicLink() || stat.uid !== 0 || (stat.mode & 0o022)) throw new Error('Untrusted auth binding path.');
+  }
+  const value = JSON.parse(readFileSync(path, 'utf8'));
+  if (!['repository,repositoryId,socketDirectory', 'gitPurpose,repository,repositoryId,socketDirectory'].includes(Object.keys(value).sort().join(',')) ||
+      !['git', 'git-workflow'].includes(value.gitPurpose ?? 'git') ||
+      !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(value.repository) ||
+      !Number.isSafeInteger(value.repositoryId) || value.repositoryId < 1 ||
+      value.socketDirectory !== `/run/abservice-auth/${id}/tools`) throw new Error('Invalid auth binding.');
+  return value;
 }
 
 async function freePorts() {
@@ -159,6 +181,7 @@ function load(root, id) {
   const ports = Object.values(state.ports);
   if (ports.length !== 7 || new Set(ports).size !== 7 || ports.some((port) => !Number.isInteger(port) || port < 1024 || port > 65535)) throw new Error('Invalid environment ports.');
   // Configuration is regenerated from verified state, never auto-merged with legacy overrides.
+  state.auth = authBinding(id);
   writeFileSync(join(root, '.dev-env/compose.json'), `${JSON.stringify(composeDefinition(state), null, 2)}\n`);
   return state;
 }
@@ -189,14 +212,25 @@ async function main([command, id, ...args]) {
   const compose = ['compose', '--project-directory', root, '-f', join(root, '.dev-env/compose.json'), '--project-name', state.project];
   switch (command) {
     case 'up':
+      if (state.auth) await stream('sudo', ['-n', '/usr/local/sbin/abservice-auth-workspace', 'start', id], root);
       await stream('docker', [...compose, 'up', '-d', '--build', '--wait', '--wait-timeout', '1800'], root);
       urls(state); break;
     case 'status':
       await stream('docker', [...compose, 'ps', '--all'], root); urls(state); break;
-    case 'stop': await stream('docker', [...compose, 'stop'], root); break;
+    case 'stop':
     case 'destroy':
-      // Removes only this project's containers, network and volumes. JJ source/history survive.
-      await stream('docker', [...compose, 'down', '--volumes'], root); break;
+      {
+        let authError;
+        if (state.auth) {
+          try { await stream('sudo', ['-n', '/usr/local/sbin/abservice-auth-workspace', 'stop', id], root); }
+          catch (error) { authError = error; }
+        }
+        // Even when revocation fails, stop the containers and retain the relay's
+        // management-only token tracking for a retry; never report a clean stop.
+        await stream('docker', [...compose, ...(command === 'stop' ? ['stop'] : ['down', '--volumes'])], root);
+        if (authError) throw authError;
+        break;
+      }
     case 'exec':
       if (!args.length) throw new Error('exec requires a command.');
       await stream('docker', [...compose, 'exec', '-T', 'tools', ...args], root); break;
