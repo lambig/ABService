@@ -108,9 +108,9 @@ jj git push --bookmark feat/example
 
 未認証の場合は、**ログインを開始するたびに利用者の明示同意を得てから**、コンテナ内で `codex login --device-auth` を実行できます。アカウント設定でデバイスコード認証が許可されていれば、表示される案内に従いスマートフォンで認証できます。認証状態はコンテナ側で管理し、ホストの `auth.json` やSSH鍵をコピーしません。
 
-認証済みのコンテナ内で `codex --sandbox danger-full-access --ask-for-approval never` を実行します。Dockerが隔離境界なので、この指定はコンテナ内だけで使います。管理者や実行基盤が強制する規則は上書きできません。[公式の実行権限ガイド](https://learn.chatgpt.com/docs/agent-approvals-security)を参照してください。
+認証済みのコンテナ内で `codex --sandbox danger-full-access --ask-for-approval never --disable apps --disable browser_use --disable browser_use_external --disable computer_use` を実行します。Dockerが隔離境界なので、この指定はコンテナ内だけで使います。管理者や実行基盤が強制する規則は上書きできません。[公式の実行権限ガイド](https://learn.chatgpt.com/docs/agent-approvals-security)を参照してください。
 
-GitHubの読取りは接続済みコネクタを優先します。書込み主体が管理者であるコネクタや所有者ブラウザをエージェントへ残した状態では、技術的なマージ禁止は成立しません。コンテナ内で開発操作が通っても、[#619](https://github.com/lambig/ABService/issues/619) 全体で操作ごとの追加承認が不要であることの確認にはなりません。ホスト側sandboxの制約とtools内の権限は別に確認します。
+コンテナ隔離は、エージェントが使えるアプリ・ブラウザ・外部ブラウザ・コンピューター操作や、権限を持つコネクタには及びません。tools用の起動では上記の機能を無効にし、同じ設定で `codex mcp list --json` を実行して、管理者や所有者の権限で操作できるMCPサーバーが構成されていないことを確認します。この設定や確認だけでは、GitHub側でマージが拒否されることの証明にはなりません。コンテナ内で開発操作が通っても、[#619](https://github.com/lambig/ABService/issues/619) 全体で操作ごとの追加承認が不要であることの確認にはなりません。ホスト側sandboxの制約とtools内の権限は別に確認します。
 
 #### tools専用のGitHub認証
 
