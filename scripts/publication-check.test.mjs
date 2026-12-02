@@ -7,6 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { allowedTarget, findings } from './publication-check.mjs';
 import { composeDefinition } from './workspace.mjs';
+import { checkQuality, tasks } from './publication-quality.mjs';
 
 const source = dirname(dirname(fileURLToPath(import.meta.url)));
 const exec = (cwd, command, args, ok = true) => {
@@ -91,7 +92,7 @@ function fixture() {
   git(['config', '--local', 'abservice.publicEmail', 'fixture@example.test']);
   mkdirSync(join(repo, 'scripts'));
   mkdirSync(join(repo, '.githooks'));
-  for (const file of ['publication-check.mjs', 'jj-git.mjs', 'setup-workspace-hooks.sh', 'setup-workspace-jj.sh', 'setup-git-hooks.sh']) cpSync(join(source, 'scripts', file), join(repo, 'scripts', file));
+  for (const file of ['publication-check.mjs', 'publication-quality.mjs', 'jj-git.mjs', 'setup-workspace-hooks.sh', 'setup-workspace-jj.sh', 'setup-git-hooks.sh']) cpSync(join(source, 'scripts', file), join(repo, 'scripts', file));
   writeFileSync(join(repo, '.githooks/pre-commit'), '#!/bin/sh\nexit 0\n');
   writeFileSync(join(repo, 'example.txt'), 'base\n');
   git(['add', '.']);
@@ -242,4 +243,65 @@ test('independent main advances keep reviewed JJ pushes valid, while task target
   assert.notEqual(rejected.status, 0);
   assert.match(rejected.stderr, /Publication review does not match the exact push/);
   assert.equal(remoteGit(['rev-parse', target]).stdout.trim(), base);
+});
+
+test('outgoing quality rejects handwritten success, checks each head, and only reuses matching successful runs', { skip: process.platform !== 'linux' }, () => {
+  const { repo, git, jj, base } = fixture();
+  const javaHome = join(dirname(repo), 'java');
+  mkdirSync(join(javaHome, 'bin'), { recursive: true });
+  const java = join(javaHome, 'bin/java');
+  writeFileSync(java, '#!/bin/sh\necho fixture-java-v1 >&2\n', { mode: 0o755 });
+  const previousJava = process.env.JAVA_HOME;
+  process.env.JAVA_HOME = javaHome;
+  try {
+    mkdirSync(join(repo, 'backend'));
+    writeFileSync(join(repo, '.gitattributes'), 'backend/value export-ignore\n');
+    writeFileSync(join(repo, 'backend/gradlew'), '#!/bin/sh\nprintf "%s\\n" "$@"\ncat backend/value\n! grep -q FAIL backend/value || exit 47\n! grep -q INTERRUPT backend/value || kill -TERM $$\n');
+    writeFileSync(join(repo, 'backend/value'), 'FAIL\n');
+    jj(['describe', '-m', 'Fixture failing quality']);
+    jj(['bookmark', 'create', 'work/quality', '-r', '@']);
+    const head = () => jj(['log', '--no-graph', '-r', '@', '-T', 'commit_id']).stdout.trim();
+    const failing = head();
+    reviewedFixture(repo, base, failing, 'refs/heads/work/quality');
+    const rejected = jj(['git', 'push', '--bookmark', 'work/quality'], false);
+    assert.notEqual(rejected.status, 0);
+    assert.match(rejected.stderr, /Outgoing head quality failed \(47\)/);
+    assert.equal(git(['ls-remote', '--refs', 'origin', 'refs/heads/work/quality']).stdout, '');
+    writeFileSync(join(repo, 'backend/value'), 'PASS\n');
+    const wrongCopy = git(['push', 'origin', `${failing}:refs/heads/work/quality`], false);
+    assert.notEqual(wrongCopy.status, 0, 'A passing working copy cannot validate a failing outgoing head.');
+    const passing = head();
+    jj(['bookmark', 'set', 'work/quality', '-r', '@']);
+    reviewedFixture(repo, base, passing, 'refs/heads/work/quality');
+    const accepted = jj(['git', 'push', '--bookmark', 'work/quality']);
+    assert.match(accepted.stderr, /Quality check passed/);
+    const options = { repo, base, head: passing, paths: ['backend/value'] };
+    const reused = checkQuality(options);
+    assert.equal(reused.cached, true);
+    const log = readFileSync(reused.log, 'utf8');
+    for (const task of tasks) assert.ok(log.split('\n').includes(task));
+    assert.ok(!log.split('\n').includes('integrationTest'));
+    writeFileSync(reused.log, 'changed evidence');
+    assert.equal(checkQuality(options).cached, false, 'Changed evidence must be rerun.');
+    writeFileSync(java, '#!/bin/sh\necho fixture-java-v2 >&2\n');
+    const changedToolchain = checkQuality(options);
+    assert.equal(changedToolchain.cached, false);
+    assert.notEqual(changedToolchain.key, reused.key);
+
+    jj(['new', '-m', 'Fixture separate ref']);
+    writeFileSync(join(repo, 'backend/value'), 'PASS second ref\n');
+    const next = head();
+    reviewedFixture(repo, base, next, 'refs/heads/work/second');
+    reviewedFixture(repo, base, failing, 'refs/heads/work/failing');
+    const multi = git(['push', 'origin', `${next}:refs/heads/work/second`, `${failing}:refs/heads/work/failing`], false);
+    assert.notEqual(multi.status, 0);
+    assert.equal(git(['ls-remote', '--refs', 'origin', 'refs/heads/work/second', 'refs/heads/work/failing']).stdout, '');
+    writeFileSync(join(repo, 'backend/value'), 'INTERRUPT\n');
+    const interrupted = head();
+    assert.throws(() => checkQuality({ ...options, head: interrupted }), /quality failed/);
+    assert.throws(() => checkQuality({ ...options, head: interrupted }), /quality failed/, 'Interrupted runs have no reusable success.');
+  } finally {
+    if (previousJava === undefined) delete process.env.JAVA_HOME;
+    else process.env.JAVA_HOME = previousJava;
+  }
 });

@@ -83,7 +83,9 @@ jj bookmark create feat/example -r @
 jj workspace update-stale
 ```
 
-`setup-workspace-hooks.sh` は公開用のローカルidentityをJJへ引き継ぎ、共有Git管理領域へ検査を設置します。JJ 0.47.1は内部のGit pushへ `--no-verify` を渡すため、専用のGit実行入口でこれを取り除き、GitとJJの送信前に同じ検査を実行します。スクリプト更新時はセットアップを再実行します。Javaの変更では、JJのsnapshotがGitのpre-commitを実行しないため、必要な品質検査を `exec` から実行して結果を公開前の記録へ対応付けます。
+`setup-workspace-hooks.sh` は公開用のローカルidentityをJJへ引き継ぎ、共有Git管理領域へ検査を設置します。JJ 0.47.1は内部のGit pushへ `--no-verify` を渡すため、専用のGit実行入口でこれを取り除き、GitとJJの送信前に同じ検査を実行します。スクリプト更新時はセットアップを再実行します。backend・品質規則・検査入口・toolchainに関わる変更では、pre-pushが送信する各headを専用の作業場所へ展開し、既存pre-commit相当の品質タスクを実行します。現在のworking copyや手書きの成功記録では代用しません。実DBのintegrationTestは、この送信前検査へ一律には追加しません。
+
+実行には固定toolchainを持つtools環境と `JAVA_HOME` が必要です。検査ログと成功記録はworkspace内の `.dev-env/quality/` に保持します。対象tree・実行器・Java・Node・タスクと実行条件が一致する成功だけを再利用し、証拠の変更・失敗・中断時は再検査します。新しい作業場所とHOMEを使い、共有するのは専用のGradle依存キャッシュだけです。複数refは全headの成功後に送信します。成功記録は同じOS権限で動くコードから保護された署名ではなく、意図的なフック迂回に対する隔離には使いません。
 
 公開前には、完全なbase/head SHAを固定して次の入口から差分・途中コミット・レビュー雛形を生成します。`base` には公開済みmain上のcommit ID、`head` には対象bookmarkのcommit IDを指定します。`prepare` は両者の共通祖先を確認範囲のbaseとして記録します。mainが別作業で進んでも、記録したbaseが公開履歴に含まれ、対象headと送信先ブランチが変わらなければ確認記録を再利用できます。
 
