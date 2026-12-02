@@ -51,7 +51,7 @@ export function composeDefinition(state) {
     name: project,
     services: {
       tools: {
-        ...tools, command: ['bash', '-ec', 'bash scripts/setup-workspace-jj.sh && exec sleep infinity'],
+        ...tools, command: ['bash', '-ec', 'bash scripts/setup-workspace-jj.sh --tools-container && exec sleep infinity'],
         ...(state.auth ? {
           environment: { ...environment, AB_AUTH_SOCKET: '/run/abservice-auth/tools/relay.sock',
             AB_AUTH_REPOSITORY: state.auth.repository, AB_AUTH_REPOSITORY_ID: String(state.auth.repositoryId),
