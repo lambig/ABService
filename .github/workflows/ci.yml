@@ -50,6 +50,11 @@ jobs:
           echo "$RUNNER_TEMP/abservice-jj" >> "$GITHUB_PATH"
       - name: Verify workspace isolation and Git/JJ publication checks
         run: npm run test:workspace
+      - name: Verify scoped GitHub authentication
+        run: |
+          npm --userconfig="$PWD/.npmrc" --prefix scripts/github-auth ci --ignore-scripts --no-audit --no-fund
+          npm --prefix scripts/github-auth test
+          sudo "$(command -v node)" --test scripts/github-auth/host.test.mjs
       - name: Verify Java denylist preservation
         run: sh backend/security/update-java-blocklist.test.sh
       - name: Verify local commit identity boundary
@@ -373,6 +378,11 @@ jobs:
 
       - name: Validate
         run: terraform -chdir=infra validate
+
+      - name: Validate development token issuer
+        run: |
+          terraform -chdir=infra/github-auth init -backend=false
+          terraform -chdir=infra/github-auth validate
 
       - name: Verify DNS preparation and cutover without AWS
         run: terraform -chdir=infra test
