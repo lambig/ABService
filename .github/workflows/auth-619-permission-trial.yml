@@ -1,0 +1,11 @@
+name: Scoped workflow permission trial
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: printf 'Scoped workflow transport accepted\n'
