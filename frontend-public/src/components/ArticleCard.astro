@@ -1,4 +1,5 @@
 ---
+import { cardCover } from '$lib/api/card-cover';
 import type { PublicArticle } from '$lib/api/client';
 
 /**
@@ -33,7 +34,7 @@ const Heading = headingLevel;
     coverImageUrl === null ? null : (
       <img
         class="size-24 shrink-0 rounded object-cover"
-        src={coverImageUrl}
+        {...cardCover(coverImageUrl)}
         alt=""
         loading="lazy"
         decoding="async"

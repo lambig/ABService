@@ -60,6 +60,7 @@ jobs:
       PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL }}
       # DNS切替前はCloudFrontのHTTPS originを指定できる。管理鍵は公開ビルドに渡さない。
       API_BASE_URL: ${{ vars.FRONTEND_BUILD_API_BASE_URL }}
+      BUILD_ASSET_ORIGIN: ${{ vars.FRONTEND_BUILD_API_BASE_URL }}
       ACTION: ${{ inputs.normal_release == true && 'deploy' || inputs.action }}
       RELEASE_ID: ${{ github.run_id }}-${{ github.run_attempt }}
     steps:

@@ -5,9 +5,9 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "predev": "node scripts/render-og-image.mjs",
+    "predev": "node scripts/render-og-image.mjs && node scripts/build-card-covers.mjs --wait-for-api",
     "dev": "astro dev",
-    "prebuild": "node scripts/render-og-image.mjs",
+    "prebuild": "node scripts/render-og-image.mjs && node scripts/build-card-covers.mjs",
     "build": "astro build",
     "preview": "astro preview",
     "typecheck": "astro check",

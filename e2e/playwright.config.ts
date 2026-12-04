@@ -33,6 +33,7 @@ import { stack } from './src/support/config.ts';
 const READ_ONLY_SPECS = [
   'albums',
   'articles',
+  'card-covers',
   'color-scheme',
   'font-loading',
   'footer',
