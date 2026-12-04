@@ -1,8 +1,12 @@
 /** ビルド内の公開API照会を、本文の読取りまたはキャンセル完了まで1件ずつ進める。 */
-export const createJsonFetcher = (baseUrl: string, fetcher: typeof fetch = fetch) => {
+export const createJsonFetcher = (
+  baseUrl: string,
+  fetcher: typeof fetch = fetch,
+  options: { readonly memoize?: boolean } = {},
+) => {
   const queue = { tail: Promise.resolve() };
 
-  return <T>(path: string): Promise<T> => {
+  const request = <T>(path: string): Promise<T> => {
     const result = queue.tail.then(async () => {
       const response = await fetcher(`${baseUrl}${path}`);
       const body: unknown = response.ok
@@ -22,4 +26,14 @@ export const createJsonFetcher = (baseUrl: string, fetcher: typeof fetch = fetch
     );
     return result;
   };
+
+  const responses = new Map<string, Promise<unknown>>();
+  const memoized = <T>(path: string): Promise<T> => {
+    const result = responses.get(path) ?? request<T>(path);
+    /* 進行中・成功・失敗を同じビルドで共有し、失敗後に別の内容で部分的に成功させない。 */
+    /* eslint-disable-next-line functional/immutable-data -- ビルド単位のI/O結果を同じパスの呼出元で共有するため */
+    responses.set(path, result);
+    return result as Promise<T>;
+  };
+  return options.memoize === true ? memoized : request;
 };

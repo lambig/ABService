@@ -6,10 +6,10 @@ import { listSiteContents, type SiteContent } from '$lib/api/client';
  * 文言はリポジトリへ置かず、管理画面から登録したものを引く。未登録のキーは応答に現れないため、利用側は
  * 「その区画を出さない」。
  *
- * ビルド1回につき1度だけ取得する。すべてのページがサイト名を要するため、ページごとに引くと同じ応答を
- * 何度も取りに行くことになる。呼ばれるのはビルド時だけで、取得に失敗すればビルドが落ちる。
+ * ビルド内の共有は公開APIクライアントに任せる。開発サーバではリクエストごとに取得し、
+ * 管理画面で変更した文言をプロセス再起動なしで読み直す。取得失敗は呼出元へ返す。
  */
-const contents = listSiteContents();
+const contents = (): Promise<readonly SiteContent[]> => listSiteContents();
 
 /**
  * 文言が無いときのサイト名。
@@ -20,7 +20,7 @@ const contents = listSiteContents();
 const FALLBACK_SITE_NAME = 'Site';
 
 const contentOf = async (key: string): Promise<SiteContent | undefined> =>
-  (await contents).find((content) => content.key === key);
+  (await contents()).find((content) => content.key === key);
 
 /** サイト名。ページのタイトル・ヘッダー・リンクプレビューに使う */
 export const siteName = async (): Promise<string> =>
