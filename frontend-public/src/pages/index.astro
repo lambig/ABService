@@ -9,7 +9,7 @@ import BaseLayout from '$layouts/BaseLayout.astro';
 /** トップに並べる記事の件数（#197。全体を辿るのは記事一覧の役割） */
 const ARTICLE_COUNT = 5;
 
-const introduction = await homeIntroduction();
+const introduction = await homeIntroduction(Astro.request);
 
 /*
  * 紹介文は Markdown（#230）。プレーンテキストの場合はそのまま出す（Astro がエスケープする）。

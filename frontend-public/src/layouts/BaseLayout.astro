@@ -23,7 +23,7 @@ interface Props {
 
 const { title, description, previewAlbum } = Astro.props;
 
-const name = await siteName();
+const name = await siteName(Astro.request);
 
 /*
  * ページの名前とサイト名を並べる（#230 が site.name の用途に挙げるうちの1つ）。名前を持たないページは
@@ -32,7 +32,7 @@ const name = await siteName();
 const documentTitle = title === undefined ? name : `${title} ― ${name}`;
 
 /* ページ固有の説明が無ければサイトの説明を出す。どちらも無ければメタ説明そのものを出さない */
-const metaDescription = description ?? (await siteDescription());
+const metaDescription = description ?? (await siteDescription(Astro.request));
 
 /*
  * 正規URLと OG の絶対URLは site（環境変数で与える）を基準に組む。ドメインをコードへ書かないため、
@@ -43,7 +43,7 @@ const frameHtml = renderPageFrame(
   {
     name,
     isHome: title === undefined,
-    copyrightHolder: (await copyrightHolder()) ?? null,
+    copyrightHolder: (await copyrightHolder(Astro.request)) ?? null,
     year: new Date().getFullYear(),
   },
   await Astro.slots.render('default'),
