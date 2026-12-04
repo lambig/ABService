@@ -889,3 +889,11 @@ CPU と GPU のどちらに寄せるかは、#479 を仕上げる前の一次性
 [#619](https://github.com/lambig/ABService/issues/619) の並行開発はJJ workspaceで履歴を共有し、実行状態は作業別のComposeプロジェクトへ分ける。環境内でネットワークを共有することで、既存のローカル専用DB保護とブラウザ向け署名付きURLの経路を保つ。workspaceは信頼境界ではなく、共有履歴の操作権限は別に扱う。
 
 Gitフックを省略するJJの既定送信では公開前確認が起動しないため、対応版のGit実行入口を介してGitと同じ検査を通す。これは公開対象と確認済み証拠を照合する入口であり、内容の意味を自動判定したり、外部APIや意図的に無効化したフックを隔離したりする保証ではない。操作手順と権限境界は [開発ガイド](../README.md#jj-workspaceで並行開発する) に集約する。
+
+## Album詳細Queryは当面Hibernate Reactiveを維持する
+
+**判断**: #393の方式比較を行い、Query側も現行のHibernate Reactive / Panacheを維持する。CommandのRepository・集約・トランザクション境界は変更しない。Quarkus Data Reactive Statelessを先行評価したがexperimentalであり、Statelessを同一セッション内の並列実行が安全になる根拠とはしない。
+
+**根拠**: 固定したQuarkus 3.40.1.2 / Hibernate Reactive 3.4.4.Finalで、既存Album詳細QueryとVert.x SQLの逐次・並列試作は同じDTOを返した。ローカル測定では直接SQLは短かったが、並列版の優位は順序を変えた追試で安定せず、製品負荷の性能要件も未確定である。複数接続は同一snapshotを保証せず、手動の列マッピングと接続予算の管理を増やす。
+
+**再検討**: 動的Queryの具体的な性能・保守課題、Quarkus Dataの安定化・必要APIの進展、BlazeのReactive対応の一次情報、またはQuarkus系列更新で前提が変わった場合。代表負荷、読取一貫性、待機キュー・キャンセルを条件に対象Queryだけの移行を判断する。比較調査の完了を製品性能の最終受け入れや方式移行の完了とは扱わない。詳細・限界・再実行手順は[比較記録](investigations/query393.md)を参照。
