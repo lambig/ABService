@@ -209,3 +209,14 @@ test('frontend call and standalone recovery require main and explicit actions', 
   c.inputs.normal_release = true; c.github.ref = 'refs/heads/release/1.10';
   assert.equal(evaluate(expression, c), false);
 });
+
+test('public build assets use the selected target before canonical DNS cutover', () => {
+  const c = normal();
+  c.vars.PUBLIC_SITE_URL = 'https://canonical.example.test';
+  c.vars.FRONTEND_BUILD_API_BASE_URL = 'https://target.example.test';
+  const env = job(frontend, 'frontend').split('    env:\n')[1].split('    steps:')[0];
+  const value = (name) => evaluate(env.match(new RegExp(`^      ${name}: (.+)$`, 'm'))[1], c);
+  assert.equal(value('PUBLIC_SITE_URL'), c.vars.PUBLIC_SITE_URL);
+  assert.equal(value('API_BASE_URL'), c.vars.FRONTEND_BUILD_API_BASE_URL);
+  assert.equal(value('BUILD_ASSET_ORIGIN'), c.vars.FRONTEND_BUILD_API_BASE_URL);
+});
