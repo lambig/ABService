@@ -38,6 +38,8 @@
 4. 1接続のREPEATABLE READトランザクションでtitleを読み、別接続でtitleを更新した後、元の接続は旧値、別の読取は新値を観測した。Pool上の独立Queryをcombineしても同じsnapshotにはならない。今回の製品Queryは複数SELECTを1つのREPEATABLE READ snapshotに固定する契約ではないが、移行時には更新との交錯を受け入れられるかを決める必要がある。
 5. 同じ接続上のpipeliningは複数接続による並列処理と区別する。Quarkusの例は`withConnection`で同一接続を明示している。今回の並列PoCはPoolを直接使った別の経路である。[pipelining](https://quarkus.io/version/3.40/guides/reactive-sql-clients/#pipelining)
 
+**Album詳細1要求で使われる実接続数は未計測である。** 上の6要求・接続上限2の試験は、接続を保持する専用シナリオでプールの上限と待機を確認したもので、Album詳細Queryの測定ではない。逐次・並列PoCの各 `Pool.preparedQuery` が実行時にどの接続へ割り当てられたかは記録していないため、照会数4やプール上限2から1要求の実接続数を推定しない。並列化を再評価する際は、Album詳細の各照会とDB接続IDを対応付け、同一要求内の同時使用数・待機・接続再利用を測定する。
+
 ## ローカル測定結果
 
 単一クライアント、Album 1件・Track 24件・TrackTune 48件・外部音源2件。各列は合成データで、30回のwarmup後に100回測定した。DB/アプリは同じ開発ホスト、接続上限2。2巡目は順序を反転した。HTTP・認証・JSONシリアライズ・ネットワーク遅延・代表データ量を含まず、同じホストで別タスクも実行しているため、製品のSLOや改善率へ外挿しない。
