@@ -4,6 +4,17 @@ import { join } from 'node:path';
 
 import sharp from 'sharp';
 
+/** Release builds fetch assets from the selected build target, independently of canonical DNS. */
+export const cardCoverOptions = (env) => ({
+  apiBaseUrl: env.API_BASE_URL ?? 'http://localhost:8080',
+  assetOrigin:
+    env.BUILD_ASSET_ORIGIN ??
+    env.DEV_ASSET_ORIGIN ??
+    env.PUBLIC_SITE_URL ??
+    'http://127.0.0.1:9000/abservice-assets',
+  assetBasePath: env.PUBLIC_ASSET_BASE_PATH ?? '/assets',
+});
+
 const SIZES = [96, 192, 288];
 const VERSION = 'card-v1';
 const MAX_IMAGE_BYTES = 50 * 1024 * 1024;

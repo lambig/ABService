@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { cardCover } from '../src/lib/api/card-cover.ts';
-import { assetUrl, buildCardCovers, readBounded } from './card-covers.mjs';
+import { assetUrl, buildCardCovers, cardCoverOptions, readBounded } from './card-covers.mjs';
 
 const withRoot = async (action) => {
   const root = await mkdtemp(join(tmpdir(), 'card-covers-'));
@@ -151,4 +151,61 @@ test('a malformed manifest never supplies arbitrary URLs to card markup', () =>
       JSON.stringify({ '/assets/one.png': 'https://other.example.test/one' }),
     );
     expect(() => cardCover('/assets/one.png')).toThrow(/not prepared/);
+  }));
+
+test.each(['missing', 'stale'])(
+  'release build ignores %s canonical assets before DNS cutover',
+  (canonicalState) =>
+    withRoot(async (root) => {
+      const current = await image('blue');
+      const stale = await image('red');
+      const env = {
+        API_BASE_URL: 'https://target.example.test',
+        BUILD_ASSET_ORIGIN: 'https://target.example.test',
+        PUBLIC_SITE_URL: 'https://canonical.example.test',
+        DEV_ASSET_ORIGIN: 'http://localhost:9000/example-assets',
+      };
+      const fetcher = vi.fn(async (url) => {
+        const parsed = new URL(url);
+        return parsed.pathname === '/api/v1/albums'
+          ? albums(['/assets/one.png'])
+          : parsed.origin === env.BUILD_ASSET_ORIGIN
+            ? new Response(current)
+            : canonicalState === 'stale'
+              ? new Response(stale)
+              : new Response(null, { status: 404 });
+      });
+      const manifest = await buildCardCovers({ root, ...cardCoverOptions(env), fetcher });
+      expect(fetcher.mock.calls.map(([url]) => new URL(url).origin)).toEqual([
+        env.API_BASE_URL,
+        env.BUILD_ASSET_ORIGIN,
+      ]);
+      const selected = await readFile(join(root, 'public', manifest['/assets/one.png'], '96.webp'));
+      expect(selected).toEqual(
+        await sharp(current).resize(96, 96, { fit: 'cover' }).webp({ quality: 82 }).toBuffer(),
+      );
+    }),
+);
+
+test('development keeps the MinIO bucket prefix independently of the backend origin', () =>
+  withRoot(async (root) => {
+    const bytes = await image('green');
+    const fetcher = vi.fn(async (url) =>
+      new URL(url).pathname === '/api/v1/albums'
+        ? albums(['/assets/one.png'])
+        : new Response(bytes),
+    );
+    await buildCardCovers({
+      root,
+      ...cardCoverOptions({
+        API_BASE_URL: 'http://localhost:18080',
+        DEV_ASSET_ORIGIN: 'http://localhost:19000/example-assets',
+        PUBLIC_SITE_URL: 'https://canonical.example.test',
+      }),
+      fetcher,
+    });
+    expect(fetcher.mock.calls.map(([url]) => new URL(url).origin + new URL(url).pathname)).toEqual([
+      'http://localhost:18080/api/v1/albums',
+      'http://localhost:19000/example-assets/assets/one.png',
+    ]);
   }));
