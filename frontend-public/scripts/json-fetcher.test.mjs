@@ -137,3 +137,93 @@ test.each([
   const nextBuild = createJsonFetcher('https://example.test', fetcher, { memoize: true });
   expect(await nextBuild('/album')).toEqual({ fresh: true });
 });
+
+test('queued callers receive a fresh deadline when their request starts and completed timers are cleared', async () => {
+  vi.useFakeTimers();
+  try {
+    const firstBody = Promise.withResolvers();
+    const secondBody = Promise.withResolvers();
+    const signals = vi.fn();
+    const fetcher = vi.fn(async (url, { signal }) => {
+      signals(signal);
+      return {
+        ok: true,
+        json: () => (url.endsWith('/first') ? firstBody.promise : secondBody.promise),
+      };
+    });
+    const request = createJsonFetcher('https://example.test', fetcher, { timeoutMs: 100 });
+    const first = request('/first');
+    const second = request('/second');
+    await vi.advanceTimersByTimeAsync(80);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    firstBody.resolve({ first: true });
+    await expect(first).resolves.toEqual({ first: true });
+    await vi.advanceTimersByTimeAsync(80);
+    expect(signals.mock.calls.map(([signal]) => signal.aborted)).toEqual([false, false]);
+    secondBody.resolve({ second: true });
+    await expect(second).resolves.toEqual({ second: true });
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test.each(['headers', 'body'])(
+  'a stalled %s response is aborted, shared within a build, and does not block later requests',
+  async (stage) => {
+    const { createServer } = await import('node:http');
+    const paths = vi.fn();
+    const server = createServer((req, res) => {
+      paths(req.url);
+      const stallBody = () => {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.write('{"unfinished":');
+      };
+      const complete = () => {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end('{"retained":true}');
+      };
+      return req.url === '/stalled' ? (stage === 'body' ? stallBody() : undefined) : complete();
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const request = createJsonFetcher(`http://127.0.0.1:${server.address().port}`, fetch, {
+        memoize: true,
+        timeoutMs: 200,
+      });
+      const stalled = request('/stalled');
+      expect(request('/stalled')).toBe(stalled);
+      const next = request('/next');
+      await expect(stalled).rejects.toThrow(/GET \/stalled.*200 ms/);
+      await expect(next).resolves.toEqual({ retained: true });
+      await expect(request('/stalled')).rejects.toThrow(/200 ms/);
+      expect(paths.mock.calls).toEqual([['/stalled'], ['/next']]);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  },
+);
+
+test('a later development request retries after a timeout', async () => {
+  vi.useFakeTimers();
+  try {
+    const fetcher = vi
+      .fn()
+      .mockImplementationOnce(
+        (_url, { signal }) =>
+          new Promise((_resolve, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+          }),
+      )
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ refreshed: true }) });
+    const request = createJsonFetcher('https://example.test', fetcher, { timeoutMs: 100 });
+    const failure = expect(request('/same')).rejects.toThrow(/100 ms/);
+    await vi.advanceTimersByTimeAsync(100);
+    await failure;
+    await expect(request('/same')).resolves.toEqual({ refreshed: true });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
