@@ -13,7 +13,7 @@ interface Props {
 const { album } = Astro.props;
 
 /* 名義は既定と違うときだけ出す（#348） */
-const showsArtist = await showsArtistName(album.artistDisplayName);
+const showsArtist = await showsArtistName(Astro.request, album.artistDisplayName);
 
 /** 品番と ISDN は並べて出す。どちらも持たない作品では行ごと出さない */
 const identifiers = [album.catalogNumber, album.isdn].filter((value) => value !== null);

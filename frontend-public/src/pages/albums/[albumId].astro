@@ -27,7 +27,7 @@ interface Props {
 const { album } = Astro.props;
 
 const albumHtml = renderAlbum(album, PUBLIC_ASSET_BASE_PATH, {
-  defaultArtistName: await defaultArtistName(),
+  defaultArtistName: await defaultArtistName(Astro.request),
 });
 ---
 
