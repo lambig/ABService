@@ -1,6 +1,7 @@
 package com.abservice.application.query.album;
 
 import com.abservice.application.query.Audience;
+import com.abservice.test.CleanDatabase;
 import com.abservice.infrastructure.persistence.datasource.AlbumExternalAudioRow;
 import com.abservice.infrastructure.persistence.datasource.AlbumTrackRow;
 import com.abservice.infrastructure.persistence.datasource.AlbumTrackTuneRow;
@@ -35,6 +36,7 @@ import java.util.function.Supplier;
 import java.util.stream.StreamSupport;
 import org.hibernate.reactive.mutiny.Mutiny;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -43,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * benchmark.
  */
 @QuarkusTest
+@ExtendWith(CleanDatabase.class)
 @TestProfile(AlbumQuery393IT.Profile.class)
 @EnabledIfEnvironmentVariable(named = "ABSERVICE_QUERY393", matches = "true")
 class AlbumQuery393IT {

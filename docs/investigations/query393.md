@@ -34,7 +34,7 @@
 
 1. StatefulとStatelessの双方で、同じストリーム中の`withSession` / `withStatelessSession`のネストは同一インスタンスだった。逐次`pg_backend_pid()`も一致した。メソッドを分けるだけでは独立セッションにならない。
 2. HRの同一Sessionに複数のreactive streamを並行実行させることは公式契約に反する。既存の逐次実行を維持し、既知の禁止パターンを製品コードへ入れていない。Statelessなら安全とする保証も確認していない。[HR reference](https://docs.hibernate.org/reactive/3.4/reference/html_single/)
-3. Vert.xの接続上限2に対して6要求を同時購読し、各要求で接続を保持した`pg_sleep(0.05)`を実行した。DBバックエンドは2個、全要求は156.589 msで完了した。接続を無制限に増やすのではなく、空きがない間に待機することを確認した。無制限負荷や待機キュー上限・タイムアウト・キャンセル時の挙動を測った試験ではない。
+3. Vert.xの接続上限2に対して6要求を同時購読し、各要求で接続を保持した`pg_sleep(0.05)`を実行した。DBバックエンドは2個、全要求は157.845 msで完了した。接続を無制限に増やすのではなく、空きがない間に待機することを確認した。無制限負荷や待機キュー上限・タイムアウト・キャンセル時の挙動を測った試験ではない。
 4. 1接続のREPEATABLE READトランザクションでtitleを読み、別接続でtitleを更新した後、元の接続は旧値、別の読取は新値を観測した。Pool上の独立Queryをcombineしても同じsnapshotにはならない。今回の製品Queryは複数SELECTを1つのREPEATABLE READ snapshotに固定する契約ではないが、移行時には更新との交錯を受け入れられるかを決める必要がある。
 5. 同じ接続上のpipeliningは複数接続による並列処理と区別する。Quarkusの例は`withConnection`で同一接続を明示している。今回の並列PoCはPoolを直接使った別の経路である。[pipelining](https://quarkus.io/version/3.40/guides/reactive-sql-clients/#pipelining)
 
@@ -44,9 +44,9 @@
 
 | 方法 | 1巡目 p50 / p95 (ms) | 逆順の2巡目 p50 / p95 (ms) | 100読取の照会数 |
 | --- | --- | --- | --- |
-| 既存Hibernate逐次 | 7.918 / 15.073 | 4.581 / 8.704 | HQL実行400 |
-| Vert.x逐次 | 1.279 / 2.433 | 0.674 / 1.537 | PreparedQuery発行400 |
-| Vert.x並列 | 1.024 / 1.806 | 0.869 / 1.766 | PreparedQuery発行400 |
+| 既存Hibernate逐次 | 7.277 / 15.292 | 4.518 / 10.503 | HQL実行400 |
+| Vert.x逐次 | 1.189 / 2.062 | 0.697 / 1.327 | PreparedQuery発行400 |
+| Vert.x並列 | 1.055 / 1.614 | 0.953 / 2.579 | PreparedQuery発行400 |
 
 照会数はHibernate statisticsのquery execution countとSQLヘルパーの発行数で確認した。DB側の独立したstatement traceではなく、接続初期化・トランザクション制御文も数えていない。両実装とも該当なし1、トラックなし3、トラックあり4のデータ照会であることを、DTO一致の試験とともにassertした。
 
@@ -63,7 +63,7 @@ env ABSERVICE_QUERY393=true bash backend/gradlew -p backend integrationTest \
   --tests com.abservice.application.query.album.AlbumQuery393IT --rerun-tasks
 ```
 
-4試験・失敗0・skip0。標準JUnit XMLの`QUERY393`行に測定結果を残す。初回の起動を含む数値は測定に入れない。ハーネスは自分で作ったIDの行だけを削除する。新方式はすべてテストソース内であり、アプリの実行経路を置き換えていない。
+4試験・失敗0・skip0。DB初期化規約を含む統合テスト全499件も、opt-inを有効にして失敗0・skip0を確認した。標準JUnit XMLの`QUERY393`行に測定結果を残す。初回の起動を含む数値は測定に入れない。各試験前に既存規約の`CleanDatabase`で、そのworkspaceのテストDBを初期化する。各シナリオ末尾でも自分で作ったIDの行を削除する。初期化は計測区間に含めない。実データを持つDBへ接続して実行しない。新方式はすべてテストソース内であり、アプリの実行経路を置き換えていない。
 
 再検討は次のいずれかが具体化した時点で行う。
 
