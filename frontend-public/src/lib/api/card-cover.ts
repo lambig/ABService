@@ -5,15 +5,22 @@ const missingCover = (): never => {
   throw new Error('Card cover is not prepared; regenerate covers before rendering');
 };
 
-/** Missing derivatives fail rendering instead of silently loading the original image. */
-export const cardCover = (source: string) => {
-  const manifest: unknown = JSON.parse(
+/* A page shares one snapshot; a new development request must read regenerated covers. */
+const manifestsByRequest = new WeakMap<Request, object>();
+const readManifest = (): object => {
+  const parsed: unknown = JSON.parse(
     readFileSync(join(process.cwd(), '.astro/card-covers.json'), 'utf8'),
   );
-  const prefix: unknown =
-    typeof manifest === 'object' && manifest !== null && Object.hasOwn(manifest, source)
-      ? Reflect.get(manifest, source)
-      : undefined;
+  return typeof parsed === 'object' && parsed !== null ? parsed : missingCover();
+};
+
+/** Missing derivatives fail rendering instead of silently loading the original image. */
+export const cardCover = (source: string, request: Request) => {
+  const manifest = manifestsByRequest.get(request) ?? readManifest();
+  manifestsByRequest.set(request, manifest);
+  const prefix: unknown = Object.hasOwn(manifest, source)
+    ? Reflect.get(manifest, source)
+    : undefined;
   const validPrefix =
     typeof prefix === 'string' && /^\/_astro\/card-v1\/[a-f0-9]{64}$/u.test(prefix)
       ? prefix
