@@ -22,6 +22,7 @@ import threading
 import time
 
 from image_cache import cached_image, registry_throttled
+from transport_timing import timed_phase
 
 
 SOURCE = Path(__file__).resolve().parent
@@ -336,133 +337,141 @@ def main():
 
         image_id = args.built_image
         if image_id is None:
-            run(*compose, 'build', 'agent', env=env, timeout=1200)
-            image_id = run('docker', 'image', 'inspect', 'abservice-cloudwatch:security',
-                           '--format', '{{.Id}}')
-        start_transport(compose, env, built_image=image_id)
-        wait(lambda: received([first]), 'initial event was not delivered')
-        verify_timestamps([first])
-        assert not received([archive_only]), 'archive entered normal collection'
+            with timed_phase('agent_build'):
+                run(*compose, 'build', 'agent', env=env, timeout=1200)
+                image_id = run('docker', 'image', 'inspect', 'abservice-cloudwatch:security',
+                               '--format', '{{.Id}}')
+        else:
+            print('TRANSPORT_IMAGE source=provided; agent_build not measured', flush=True)
+        with timed_phase('stack_start'):
+            start_transport(compose, env, built_image=image_id)
+        with timed_phase('first_delivery'):
+            wait(lambda: received([first]), 'initial event was not delivered')
+            verify_timestamps([first])
+            assert not received([archive_only]), 'archive entered normal collection'
 
-        delayed = [synthetic_success(300), synthetic_success(240, fractional=False)]
-        for event in delayed:
-            append_event(log, event)
-        wait(lambda: received(delayed), 'delayed success events were not delivered')
-        verify_timestamps(delayed)
-        # Replay uses a separate file and destination without the freshness metric.
-        replay_log = logs / 'replay.jsonl'
-        replayed = synthetic_success(540)
-        append_event(replay_log, replayed)
-        replay_log.chmod(0o600)
-        os.chown(replay_log, account.pw_uid, account.pw_gid)
-        wait(lambda: received([replayed]), 'separate replay was not delivered')
-        verify_timestamps([replayed], 'invalid-replay-test')
-        print('PASS original success timestamps, expiry-first JSON, fractional/whole seconds, isolated replay', flush=True)
-        container = json.loads(run('docker', 'inspect', dc('ps', '-q', 'agent')))[0]
-        mounts = {m['Destination']: m for m in container['Mounts']}
-        assert all(not mounts[path]['RW'] for path in (
-            '/run/abservice-monitor', '/var/log/abservice-monitor', '/etc/abservice-monitor'))
-        assert mounts['/opt/aws/amazon-cloudwatch-agent/logs']['RW']
-        assert container['HostConfig']['ReadonlyRootfs']
-        assert set(container['NetworkSettings']['Networks']) == {name}
-        rotate()
-        normal = publish()
-        wait(lambda: received([normal]), 'running-agent rotation lost event')
-        verify_timestamps([normal])
-        print('PASS initial shipping, restrictive file modes/mounts, rename rotation', flush=True)
-
-        receiver.outage.set()
-        queued = publish()
-        wait(lambda: queued in receiver.rejected, 'outage was not exercised')
-        receiver.outage.clear()
-        wait(lambda: received([queued]), 'unrotated retry lost event', seconds=120)
-        print('PASS destination outage and recovery without rotation', flush=True)
-
-        receiver.outage.set()
-        interrupted = publish()
-        wait(lambda: interrupted in receiver.rejected, 'rotation outage was not exercised')
-        rotate()
-        queued_after = publish()
-        failed = publish(failure=True)
-        # The sender may block later batches behind the first retry; keep the outage
-        # active while the agent can discover the new source, then restore the API.
-        time.sleep(3)
-        receiver.outage.clear()
-        wait(lambda: received([queued_after, failed]), 'new-file shipping did not recover', seconds=120)
-
-        def observe_retained(events, description):
-            with receiver.lock:
-                missing = [event for event in events if event not in receiver.accepted]
-            retained = [json.loads(line) for path in logs.glob('credentials.jsonl*')
-                        for line in path.read_text().splitlines()]
-            assert all(event in retained for event in missing)
-            print(f'OBSERVED {description}: {len(missing)}/{len(events)} events not delivered; '
-                  'all missing events locally retained', flush=True)
-
-        observe_retained([interrupted], 'outage across rotation with agent alive')
-
-        dc('stop', '-t', '15', 'agent')
-        restart_events = [publish(), publish()]
-        dc('start', 'agent')
-        wait(lambda: received(restart_events), 'persisted-state restart lost new events')
-        print('PASS restart with persisted state and an unrotated source', flush=True)
-
-        dc('stop', '-t', '15', 'agent')
-        offline = [publish()]
-        rotate()
-        offline.append(publish())
-        rotate()
-        newest = publish()
-        dc('start', 'agent')
-        wait(lambda: received([newest]), 'restart failed to discover newest file')
-        time.sleep(3)
-        observe_retained(offline, 'stopped across rotations')
-        assert not received([archive_only]), 'archive leaked into live collection'
-        with receiver.lock:
-            successes = [event for event in receiver.accepted
-                         if event['event'] == 'credential_refresh_success' and event != replayed]
-        verify_timestamps(successes)
-        with receiver.lock:
-            counts = collections.Counter(json.dumps(e, sort_keys=True) for e in receiver.accepted)
-        print(f'OBSERVED duplicate deliveries={sum(n - 1 for n in counts.values())}', flush=True)
-        dc('stop', '-t', '15', 'agent')
-        for _ in range(9):
-            publish()
+        with timed_phase('remaining_scenarios'):
+            delayed = [synthetic_success(300), synthetic_success(240, fractional=False)]
+            for event in delayed:
+                append_event(log, event)
+            wait(lambda: received(delayed), 'delayed success events were not delivered')
+            verify_timestamps(delayed)
+            # Replay uses a separate file and destination without the freshness metric.
+            replay_log = logs / 'replay.jsonl'
+            replayed = synthetic_success(540)
+            append_event(replay_log, replayed)
+            replay_log.chmod(0o600)
+            os.chown(replay_log, account.pw_uid, account.pw_gid)
+            wait(lambda: received([replayed]), 'separate replay was not delivered')
+            verify_timestamps([replayed], 'invalid-replay-test')
+            print('PASS original success timestamps, expiry-first JSON, fractional/whole seconds, isolated replay', flush=True)
+            container = json.loads(run('docker', 'inspect', dc('ps', '-q', 'agent')))[0]
+            mounts = {m['Destination']: m for m in container['Mounts']}
+            assert all(not mounts[path]['RW'] for path in (
+                '/run/abservice-monitor', '/var/log/abservice-monitor', '/etc/abservice-monitor'))
+            assert mounts['/opt/aws/amazon-cloudwatch-agent/logs']['RW']
+            assert container['HostConfig']['ReadonlyRootfs']
+            assert set(container['NetworkSettings']['Networks']) == {name}
             rotate()
-        assert len(list(logs.glob('credentials.jsonl.*'))) == 7
-        assert all(path.stat().st_mode & 0o777 == 0o600 for path in logs.glob('credentials.jsonl*'))
-        print('PASS archive count bounded to seven; no exactly-once/durable-queue claim', flush=True)
+            normal = publish()
+            wait(lambda: received([normal]), 'running-agent rotation lost event')
+            verify_timestamps([normal])
+            print('PASS initial shipping, restrictive file modes/mounts, rename rotation', flush=True)
+
+            receiver.outage.set()
+            queued = publish()
+            wait(lambda: queued in receiver.rejected, 'outage was not exercised')
+            receiver.outage.clear()
+            wait(lambda: received([queued]), 'unrotated retry lost event', seconds=120)
+            print('PASS destination outage and recovery without rotation', flush=True)
+
+            receiver.outage.set()
+            interrupted = publish()
+            wait(lambda: interrupted in receiver.rejected, 'rotation outage was not exercised')
+            rotate()
+            queued_after = publish()
+            failed = publish(failure=True)
+            # The sender may block later batches behind the first retry; keep the outage
+            # active while the agent can discover the new source, then restore the API.
+            time.sleep(3)
+            receiver.outage.clear()
+            wait(lambda: received([queued_after, failed]), 'new-file shipping did not recover', seconds=120)
+
+            def observe_retained(events, description):
+                with receiver.lock:
+                    missing = [event for event in events if event not in receiver.accepted]
+                retained = [json.loads(line) for path in logs.glob('credentials.jsonl*')
+                            for line in path.read_text().splitlines()]
+                assert all(event in retained for event in missing)
+                print(f'OBSERVED {description}: {len(missing)}/{len(events)} events not delivered; '
+                      'all missing events locally retained', flush=True)
+
+            observe_retained([interrupted], 'outage across rotation with agent alive')
+
+            dc('stop', '-t', '15', 'agent')
+            restart_events = [publish(), publish()]
+            dc('start', 'agent')
+            wait(lambda: received(restart_events), 'persisted-state restart lost new events')
+            print('PASS restart with persisted state and an unrotated source', flush=True)
+
+            dc('stop', '-t', '15', 'agent')
+            offline = [publish()]
+            rotate()
+            offline.append(publish())
+            rotate()
+            newest = publish()
+            dc('start', 'agent')
+            wait(lambda: received([newest]), 'restart failed to discover newest file')
+            time.sleep(3)
+            observe_retained(offline, 'stopped across rotations')
+            assert not received([archive_only]), 'archive leaked into live collection'
+            with receiver.lock:
+                successes = [event for event in receiver.accepted
+                             if event['event'] == 'credential_refresh_success' and event != replayed]
+            verify_timestamps(successes)
+            with receiver.lock:
+                counts = collections.Counter(json.dumps(e, sort_keys=True) for e in receiver.accepted)
+            print(f'OBSERVED duplicate deliveries={sum(n - 1 for n in counts.values())}', flush=True)
+            dc('stop', '-t', '15', 'agent')
+            for _ in range(9):
+                publish()
+                rotate()
+            assert len(list(logs.glob('credentials.jsonl.*'))) == 7
+            assert all(path.stat().st_mode & 0o777 == 0o600 for path in logs.glob('credentials.jsonl*'))
+            print('PASS archive count bounded to seven; no exactly-once/durable-queue claim', flush=True)
     except Exception:
         if compose:
             diagnose_compose(compose, env)
         raise
     finally:
-        cleanup_errors = []
-        if compose:
-            result = subprocess.run([*compose, 'down', '--timeout', '15'], env=env, capture_output=True)
-            if result.returncode:
-                cleanup_errors.append(result.stderr.decode())
-        if receiver:
-            receiver.shutdown()
-            receiver.server_close()
-        if network_created:
-            result = subprocess.run(['docker', 'network', 'rm', name], capture_output=True)
-            if result.returncode:
-                cleanup_errors.append(result.stderr.decode())
-        subprocess.run(['systemctl', 'stop', unit.name, rotate_unit.name], capture_output=True)
-        subprocess.run(['systemctl', 'reset-failed', unit.name, rotate_unit.name], capture_output=True)
-        unit.unlink(missing_ok=True)
-        rotate_unit.unlink(missing_ok=True)
-        run('systemctl', 'daemon-reload')
-        for path in (runtime, logs, directory, rotate_state):
-            assert path.parent in (Path('/run'), Path('/var/log'), Path('/var/lib'))
-            assert path.name.startswith('ab-transport-test-') and not path.is_symlink()
-            if path.exists():
-                shutil.rmtree(path)
-        assert not any(path.exists() for path in (unit, rotate_unit, runtime, logs, directory, rotate_state))
-        assert not cleanup_errors, cleanup_errors
-        print('CLEANUP temporary containers, network, unit and directories removed', flush=True)
+        with timed_phase('cleanup'):
+            cleanup_errors = []
+            if compose:
+                result = subprocess.run([*compose, 'down', '--timeout', '15'], env=env, capture_output=True)
+                if result.returncode:
+                    cleanup_errors.append(result.stderr.decode())
+            if receiver:
+                receiver.shutdown()
+                receiver.server_close()
+            if network_created:
+                result = subprocess.run(['docker', 'network', 'rm', name], capture_output=True)
+                if result.returncode:
+                    cleanup_errors.append(result.stderr.decode())
+            subprocess.run(['systemctl', 'stop', unit.name, rotate_unit.name], capture_output=True)
+            subprocess.run(['systemctl', 'reset-failed', unit.name, rotate_unit.name], capture_output=True)
+            unit.unlink(missing_ok=True)
+            rotate_unit.unlink(missing_ok=True)
+            run('systemctl', 'daemon-reload')
+            for path in (runtime, logs, directory, rotate_state):
+                assert path.parent in (Path('/run'), Path('/var/log'), Path('/var/lib'))
+                assert path.name.startswith('ab-transport-test-') and not path.is_symlink()
+                if path.exists():
+                    shutil.rmtree(path)
+            assert not any(path.exists() for path in (unit, rotate_unit, runtime, logs, directory, rotate_state))
+            assert not cleanup_errors, cleanup_errors
+            print('CLEANUP temporary containers, network, unit and directories removed', flush=True)
 
 
 if __name__ == '__main__':
-    main()
+    with timed_phase('total'):
+        main()
