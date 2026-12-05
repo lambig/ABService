@@ -5,6 +5,7 @@ import { browserJobs, browserKeys, browserSuites, browserOutputs, browserSelecti
 // its checks read infra/ and the tooling around it, never installed packages.
 const workspaceTracks = ['application', 'listening'];
 export const tracks = [...workspaceTracks, 'infrastructure'];
+export const applicationChecks = ['backend', 'api_types', 'container'];
 
 // Ownership is deliberately coarse. Unknown workspaces belong to both tracks
 // until their boundary is decided; checks must not disappear when packages grow.
@@ -20,11 +21,11 @@ const ownership = {
 };
 
 export const jobs = {
-  'backend-check': 'application',
+  'backend-check': 'backend',
   'frontend-check': 'application',
-  'api-types-check': 'application',
-  'container-check': 'application',
-  'container-check-amd64': 'application',
+  'api-types-check': 'api_types',
+  'container-check': 'container',
+  'container-check-amd64': 'container',
   'iac-check': 'infrastructure',
   e2e: 'application',
   'listening-check': 'listening',
@@ -75,15 +76,30 @@ export const selectTracks = (files, workspaces) => {
   return Object.fromEntries(tracks.map((track) => [track, selected.has(track)]));
 };
 
-export const selectCI = ({ event, ref, files, workspaces, exists }) => {
-  const plan = browserSelection({ event, ref, files, workspaces, exists });
+export const selectCI = ({ event, ref, files, workspaces, exists, e2eSpecs }) => {
+  const plan = browserSelection({ event, ref, files, workspaces, exists, e2eSpecs });
   const selected = event === 'pull_request' || (event === 'push' && ref === 'refs/heads/main')
     ? selectTracks(files, workspaces) : Object.fromEntries(tracks.map((track) => [track, true]));
   const browsers = browserOutputs(plan);
   // Application E2E is a step within the application job, not a separate job.
   // A conservative browser fallback must never be hidden by track selection.
   selected.application ||= browsers.browser_e2e;
-  return { ...selected, ...browsers, browser_plan: JSON.stringify(plan) };
+  // These jobs consume backend/Gradle, Docker/Compose and infra inputs, not
+  // ordinary files inside the two frontend workspaces. Keep broad selection
+  // for shared packages, metadata, tooling and any unclassified input.
+  const frontendOnly = (event === 'pull_request' || (event === 'push' && ref === 'refs/heads/main'))
+    && files.length > 0 && files.every((file) =>
+      /^docs\/.*\.md$|^[^/]+\.md$/.test(file)
+      || (/^frontend-(?:public|admin)\//.test(file) && !/(^|\/)package(?:-lock)?\.json$/.test(file)));
+  const checks = Object.fromEntries(applicationChecks.map((key) => [key, selected.application && !frontendOnly]));
+  // Generated types are a job output: editing either output still requires
+  // regeneration even if no backend input changed.
+  checks.api_types ||= files.some((file) => /^frontend-(?:public|admin)\/src\/lib\/api\/schema\.d\.ts$/.test(file));
+  const reasons = Object.fromEntries(Object.entries(jobs).map(([job, key]) => [job,
+    { ...selected, ...checks, ...browsers }[key]
+      ? (applicationChecks.includes(key) && frontendOnly ? 'generated API output changed' : `selected by ${key}`)
+      : (applicationChecks.includes(key) && frontendOnly ? 'frontend files do not change this job input' : `${key} unchanged`)]));
+  return { ...selected, ...checks, ...browsers, browser_plan: JSON.stringify(plan), job_reasons: JSON.stringify(reasons) };
 };
 
 export const frontendTasks = (workspaces, track) => trackWorkspaces(workspaces, track).flatMap((workspace) => {
@@ -103,9 +119,9 @@ export const gateFailures = (needs, fullChecks = false) => {
     assert.ok(Object.entries(browserOutputs(plan)).every(([key, selected]) => outputs[key] === String(selected)));
   } catch { return ['Browser selection is missing, invalid or inconsistent']; }
   const validSelection = needs.changes?.result === 'success'
-    && [...tracks, ...browserKeys].every((track) => ['true', 'false'].includes(outputs?.[track]));
-  if (fullChecks && Object.keys(browserSuites).some((id) => plan[id] !== 'all')) return ['Release/manual CI requires all browser suites'];
-  if (fullChecks && tracks.some((track) => outputs[track] !== 'true')) return ['Release/manual CI requires all tracks'];
+    && [...tracks, ...applicationChecks, ...browserKeys].every((track) => ['true', 'false'].includes(outputs?.[track]));
+  if (fullChecks && Object.keys(browserSuites).some((id) => plan[id] !== 'all')) return ['Full CI requires all browser suites'];
+  if (fullChecks && [...tracks, ...applicationChecks].some((track) => outputs[track] !== 'true')) return ['Full CI requires all tracks'];
   return validSelection ? Object.entries(jobs).flatMap(([job, track]) => {
     const result = needs[job]?.result;
     const selected = outputs[track] === 'true';

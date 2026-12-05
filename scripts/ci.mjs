@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { frontendTasks, gateFailures, selectCI } from './ci-policy.mjs';
 
@@ -39,7 +39,10 @@ const select = () => {
       ? run('git', ['diff', '--name-only', '--no-renames', '-z', event.before, process.env.GITHUB_SHA]).split('\0').filter(Boolean)
       : [];
   const selection = selectCI({ event: process.env.GITHUB_EVENT_NAME, ref: process.env.GITHUB_REF,
-    files, workspaces, exists: (file) => existsSync(new URL(file, new URL('../', import.meta.url))) });
+    files, workspaces,
+    e2eSpecs: readdirSync(new URL('../e2e/src/specs/', import.meta.url), { recursive: true })
+      .filter((file) => file.endsWith('.spec.ts')).map((file) => `e2e/src/specs/${file.replaceAll('\\', '/')}`),
+    exists: (file) => existsSync(new URL(file, new URL('../', import.meta.url))) });
   const lines = Object.entries(selection).map(([track, selected]) => `${track}=${selected}`).join('\n');
   console.log(lines);
   appendFileSync(process.env.GITHUB_OUTPUT, `${lines}\n`);
@@ -57,7 +60,7 @@ const frontend = () => {
 };
 
 const gate = () => {
-  const fullChecks = process.env.GITHUB_EVENT_NAME === 'workflow_dispatch'
+  const fullChecks = ['workflow_dispatch', 'schedule'].includes(process.env.GITHUB_EVENT_NAME)
     || (process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_REF?.startsWith('refs/heads/release/'));
   const failures = gateFailures(JSON.parse(process.env.CI_NEEDS), fullChecks);
   assert.deepEqual(failures, [], failures.join('\n'));

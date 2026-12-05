@@ -6,6 +6,8 @@ on:
   pull_request:
     branches: [main, "release/**"]
   workflow_dispatch:
+  schedule:
+    - cron: '17 18 * * *'
 
 # GITHUB_TOKEN は読み取りに絞る。CI が触るのは checkout と依存の取得、アーティファクトの添付だけで、
 # リポジトリへ書き戻す工程を持たない（証跡の evidence ブランチへの公開は手元の evidence:publish が行う）。
@@ -14,7 +16,7 @@ permissions:
 
 # 同一ブランチの古い実行はキャンセルして最新のみ走らせる
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -24,6 +26,9 @@ jobs:
     timeout-minutes: 5
     outputs:
       application: ${{ steps.scope.outputs.application }}
+      backend: ${{ steps.scope.outputs.backend }}
+      api_types: ${{ steps.scope.outputs.api_types }}
+      container: ${{ steps.scope.outputs.container }}
       listening: ${{ steps.scope.outputs.listening }}
       infrastructure: ${{ steps.scope.outputs.infrastructure }}
       browser_plan: ${{ steps.scope.outputs.browser_plan }}
@@ -43,7 +48,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Verify CI selection and aggregation
-        run: node --test scripts/ci-policy.test.mjs scripts/browser-*.test.mjs scripts/admin-audio-bridge.test.mjs e2e/scripts/start-backend.test.mjs
+        run: node --test scripts/ci-policy.test.mjs scripts/browser-*.test.mjs scripts/public-e2e-inputs.test.mjs scripts/admin-audio-bridge.test.mjs e2e/scripts/start-backend.test.mjs
       - name: Verify research input isolation
         run: node --test scripts/research/build-memory-source.test.mjs
       - name: Install pinned JJ for publication path checks
@@ -62,7 +67,7 @@ jobs:
 
   backend-check:
     needs: changes
-    if: ${{ needs.changes.outputs.application == 'true' }}
+    if: ${{ needs.changes.outputs.backend == 'true' }}
     name: Backend full check (spotless / checkstyle / unit+ArchUnit / integration)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -198,7 +203,7 @@ jobs:
 
   api-types-check:
     needs: changes
-    if: ${{ needs.changes.outputs.application == 'true' }}
+    if: ${{ needs.changes.outputs.api_types == 'true' }}
     name: Generated API types in sync (OpenAPI -> schema.d.ts)
     runs-on: ubuntu-latest
 
@@ -270,7 +275,7 @@ jobs:
 
   container-check:
     needs: changes
-    if: ${{ needs.changes.outputs.application == 'true' }}
+    if: ${{ needs.changes.outputs.container == 'true' }}
     name: Container and prod configuration (image build / boot)
     runs-on: ubuntu-24.04-arm
     env:
@@ -293,7 +298,7 @@ jobs:
 
   container-check-amd64:
     needs: changes
-    if: ${{ needs.changes.outputs.application == 'true' }}
+    if: ${{ needs.changes.outputs.container == 'true' }}
     name: Container and prod configuration (amd64 image build / boot)
     runs-on: ubuntu-24.04
     env:
