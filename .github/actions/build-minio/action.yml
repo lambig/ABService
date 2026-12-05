@@ -1,0 +1,40 @@
+name: Build CI MinIO images
+description: Reuse pinned MinIO server and client layers while refreshing OS packages daily
+runs:
+  using: composite
+  steps:
+    - name: Select the UTC package refresh day
+      id: packages
+      shell: bash
+      run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
+    - name: Set up MinIO builder
+      uses: docker/setup-buildx-action@v4
+
+    - name: Build MinIO server
+      uses: docker/build-push-action@v7
+      with:
+        context: docker/minio
+        target: minio
+        platforms: linux/amd64
+        load: true
+        tags: abservice-minio:ci
+        build-args: OS_PACKAGE_EPOCH=${{ steps.packages.outputs.day }}
+        cache-from: type=gha,version=2,scope=minio-server-amd64
+        cache-to: type=gha,version=2,scope=minio-server-amd64,mode=min,ignore-error=true
+
+    - name: Build MinIO client
+      uses: docker/build-push-action@v7
+      with:
+        context: docker/minio
+        target: mc
+        platforms: linux/amd64
+        load: true
+        tags: abservice-minio-client:ci
+        build-args: OS_PACKAGE_EPOCH=${{ steps.packages.outputs.day }}
+        cache-from: type=gha,version=2,scope=minio-client-amd64
+        cache-to: type=gha,version=2,scope=minio-client-amd64,mode=min,ignore-error=true
+
+    - name: Report the loaded images
+      shell: bash
+      run: docker image inspect abservice-minio:ci abservice-minio-client:ci --format '{{.RepoTags}} {{.Id}}'
