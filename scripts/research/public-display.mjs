@@ -18,6 +18,7 @@ export function summarize(rows) {
           requests: group.length,
           browserCacheResponses: group.filter(browserCache).length,
           completed: group.filter((row) => row.finished).length,
+          httpErrors: group.filter((row) => row.status >= 400).length,
           failed: group.filter((row) => row.failure).length,
           pending: group.filter((row) => !row.finished && !row.failure).length,
           knownTransferBytes: group.reduce(

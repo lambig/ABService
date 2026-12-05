@@ -9,6 +9,7 @@ import { browserCache, runMeasurement, summarize } from "./public-display.mjs";
 test("unknown transfer and cached CDN metadata cannot masquerade as new network evidence", () => {
   const rows = [
     { type: "Font", transferBytes: null, finished: false },
+    { type: "Font", status: 404, transferBytes: 20, finished: true },
     {
       type: "Font",
       transferBytes: 0,
@@ -31,7 +32,9 @@ test("unknown transfer and cached CDN metadata cannot masquerade as new network 
     },
   ];
   const summary = summarize(rows).Font;
-  assert.equal(summary.knownTransferBytes, 120);
+  assert.equal(summary.knownTransferBytes, 140);
+  assert.equal(summary.httpErrors, 1);
+  assert.equal(summary.completed, 3);
   assert.equal(summary.unknownTransferCount, 2);
   assert.equal(summary.pending, 1);
   assert.equal(summary.failed, 1);
@@ -52,6 +55,14 @@ test(
     const server = createServer((request, response) => {
       const path = new URL(request.url, "http://fixture.invalid").pathname;
       if (path === "/pending.css") return;
+      if (path === "/missing.png") {
+        response.writeHead(404, {
+          "content-type": "text/plain",
+          "cache-control": "no-store",
+        });
+        response.end("Synthetic missing image");
+        return;
+      }
       if (path === "/font.woff2") {
         response.writeHead(200, {
           "content-type": "font/woff2",
@@ -69,7 +80,8 @@ test(
         <style>@font-face{font-family:Fixture;src:url('/font.woff2')}main{font-family:Fixture}
         .font-loading-cover{display:none}html[data-fonts-loading] .font-loading-cover{display:block;position:fixed;inset:0;background:white}</style>
         ${path === "/stalled" ? '<link rel="stylesheet" href="/pending.css">' : ""}
-        </head><body><main><h1>Readable synthetic content</h1></main><div class="font-loading-cover"></div>
+        </head><body><main><h1>Readable synthetic content</h1>
+        ${path === "/image404" ? '<img src="/missing.png" alt="Missing fixture">' : ""}</main><div class="font-loading-cover"></div>
         <script>setTimeout(()=>document.documentElement.removeAttribute('data-fonts-loading'),250)</script>
         </body></html>`);
     });
@@ -98,6 +110,24 @@ test(
         reload.requests.some((row) => row.type === "Font" && browserCache(row)),
       );
       assert.equal(reload.categories.Font.cdnNetwork.length, 0);
+
+      const missing = await runMeasurement({
+        url: origin + "/image404",
+        repeats: 1,
+        windowMs: 650,
+      });
+      for (const sample of missing.samples) {
+        const image = sample.requests.find((row) =>
+          row.url.endsWith("/missing.png"),
+        );
+        assert.equal(image.status, 404);
+        assert.equal(image.finished, true);
+        assert.equal(sample.categories.Image.completed, 1);
+        assert.equal(sample.categories.Image.failed, 0);
+        assert.equal(sample.categories.Image.pending, 0);
+        assert.equal(sample.categories.Image.unknownTransferCount, 0);
+        assert.equal(sample.categories.Image.httpErrors, 1);
+      }
 
       const stalled = await runMeasurement({
         url: origin + "/stalled",
