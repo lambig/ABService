@@ -38,7 +38,7 @@
     "@testing-library/user-event": "^14.6.7",
     "@types/qrcode": "^1.5.6",
     "abservice-eslint-config": "*",
-    "eslint": "^10.0.0",
+    "eslint": "^10.16.0",
     "eslint-plugin-astro": "^3.0.0",
     "eslint-plugin-functional": "^10.0.0",
     "eslint-plugin-svelte": "^3.0.0",
@@ -51,7 +51,7 @@
     "prettier-plugin-tailwindcss": "^0.8.0",
     "shadcn-svelte": "^1.0.0",
     "typescript": "^5.0.0",
-    "typescript-eslint": "^8.0.0",
+    "typescript-eslint": "^8.74.0",
     "vitest": "4.1.12"
   },
   "engines": {
