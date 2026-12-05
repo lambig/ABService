@@ -1,3 +1,4 @@
+import { EventEmitter, once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import type { Page } from '@playwright/test';
@@ -28,8 +29,7 @@ const FONT_STYLESHEET = '**://fonts.googleapis.com/**';
 /**
  * 書体の実体（フォントファイル）の取得元。
  *
- * 覆いが働くのはここを待つ間になる。stylesheet の側を止めるとブラウザが描画そのものを止めてしまい、
- * 画面に出るのは覆いではなくブラウザの白紙になる（覆いを見るには描画が進んでいる必要がある）。
+ * 定義の到着後に、この実体を待つ経路も独立して検査する。
  */
 const FONT_FILE = '**://fonts.gstatic.com/**';
 
@@ -182,6 +182,49 @@ test.describe('書体が届くまでの覆い', () => {
     await page.unroute(FONT_FILE);
   });
 
+  test('書体の定義が無応答でも、描画を止めず上限で内容を見せる', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.clock.install();
+    await page.route(FONT_STYLESHEET, stall);
+
+    /* CSS自体を待つ。描画を止めるstylesheetのままならDOMContentLoadedにも到達しない。 */
+    await page.goto('/', { waitUntil: 'domcontentloaded', timeout: BEFORE_CAP_MS });
+    await expect(page.locator(COVER)).toBeVisible();
+    await page.clock.fastForward(BEYOND_CAP_MS);
+    await expect(page.locator(COVER)).toBeHidden();
+    await expect(page.getByRole('heading', { level: 1, name: siteContent.name })).toBeVisible();
+    await capture(page, '01c-font-stylesheet-stalled');
+
+    await page.unroute(FONT_STYLESHEET);
+  });
+
+  test('上限後に定義が届けば、覆いを戻さず書体を使う', async ({ page }) => {
+    const pending = new EventEmitter();
+    const released = once(pending, 'release');
+    await page.clock.install();
+    await page.route(FONT_STYLESHEET, async (route) => {
+      await released;
+      await route.fallback();
+    });
+
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator(COVER)).toBeVisible();
+    await page.clock.fastForward(BEYOND_CAP_MS);
+    await expect(page.locator(COVER)).toBeHidden();
+
+    pending.emit('release');
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const faces = await document.fonts.load('1em "Klee One"', 'ABあいう');
+          return faces.length > 0 && faces.every((face) => face.status === 'loaded');
+        }),
+      )
+      .toBe(true);
+    await expect(page.locator(COVER)).toBeHidden();
+    await expect(page.getByRole('heading', { level: 1, name: siteContent.name })).toBeVisible();
+  });
+
   test('届けば外し、内容を見せる', async ({ page }) => {
     await page.route(FONT_FILE, async (route) => {
       await delay(SLOW_FONT_MS);
@@ -243,5 +286,17 @@ test.describe('書体を読み込まない画面', () => {
     await page.goto(stack.adminBaseUrl);
 
     await expect(page.locator(COVER)).toHaveCount(0);
+  });
+});
+
+test.describe('JavaScriptが動かない公開画面', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('書体の定義が無応答でも、覆わず内容を表示する', async ({ page }) => {
+    await page.route(FONT_STYLESHEET, stall);
+    await page.goto('/', { waitUntil: 'domcontentloaded', timeout: BEFORE_CAP_MS });
+    await expect(page.locator(COVER)).toBeHidden();
+    await expect(page.getByRole('heading', { level: 1, name: siteContent.name })).toBeVisible();
+    await page.unroute(FONT_STYLESHEET);
   });
 });
