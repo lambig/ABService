@@ -82,7 +82,7 @@ jobs:
       DB_NAME: abservice_test
       DB_USERNAME: abservice
       DB_PASSWORD: abservice
-      COMPOSE_FILE: docker-compose.yml
+      COMPOSE_FILE: docker-compose.yml:docker-compose.minio-ci.yml
 
     steps:
       - name: Checkout
@@ -123,8 +123,9 @@ jobs:
           python3 scripts/check-flac-image.py abservice-flac-check
 
       # アセットの統合テストも、ローカルと同じ Docker Compose の実ストレージを使う。
-      - name: Build MinIO server and client from pinned official sources
-        run: docker compose build minio minio-init
+      - name: Build MinIO server and client with reusable layers
+        timeout-minutes: 20
+        uses: ./.github/actions/build-minio
 
       - name: Start MinIO (object storage for asset integration tests)
         run: docker compose up -d --wait minio
@@ -450,7 +451,7 @@ jobs:
       DB_PASSWORD: abservice
       # E2E のシードは管理APIを通す。開発既定と同じ鍵を使う
       ADMIN_API_KEY: dev-admin-api-key
-      COMPOSE_FILE: docker-compose.yml
+      COMPOSE_FILE: docker-compose.yml:docker-compose.minio-ci.yml
 
     steps:
       - name: Checkout
@@ -481,8 +482,9 @@ jobs:
       - name: Ensure gradlew is executable
         run: chmod +x backend/gradlew
 
-      - name: Build MinIO server and client from pinned official sources
-        run: docker compose build minio minio-init
+      - name: Build MinIO server and client with reusable layers
+        timeout-minutes: 20
+        uses: ./.github/actions/build-minio
 
       - name: Start MinIO (object storage)
         run: docker compose up -d --wait minio

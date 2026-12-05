@@ -2,6 +2,8 @@
 # at fixed release commits with the reviewed unsigned-trailer mitigation.
 # These images are for local development and CI only.
 FROM golang:1.27.4-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea AS builder
+# CI changes this value each UTC day so package repositories are consulted again.
+ARG OS_PACKAGE_EPOCH=manual
 RUN apt-get -o APT::Update::Error-Mode=any update \
     && apt-get install -y --only-upgrade ca-certificates \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' ca-certificates)" ge '20250419~deb12u2' \
@@ -34,6 +36,7 @@ RUN go get github.com/klauspost/compress@v1.18.7 github.com/prometheus/prometheu
 
 FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS runtime
 # curl serves the Compose health check; the shell runs bucket bootstrap.
+ARG OS_PACKAGE_EPOCH=manual
 RUN apk upgrade --no-cache \
     && apk add --no-cache ca-certificates curl 'libssl3>=3.5.9-r1' 'libcrypto3>=3.5.9-r1'
 
