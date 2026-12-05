@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { spawn, execFileSync } from 'node:child_process';
-import { cp, mkdir, readFile, readdir, realpath, symlink, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve, relative, basename } from 'node:path';
+import { mkdir, readFile, readdir, realpath, symlink, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { exportFrontend } from './build-memory-source.mjs';
 
 const { values } = parseArgs({ options: {
   output: { type: 'string' }, revision: { type: 'string' },
@@ -38,10 +39,7 @@ const frontend = await realpath(join(repo, 'frontend-public'));
 assert.ok(output !== frontend && !output.startsWith(frontend + '/'), 'Output must be outside the copied frontend.');
 await mkdir(output); // Refuse to overwrite an earlier measurement.
 const source = join(output, 'source');
-await cp(join(repo, 'frontend-public'), source, { recursive: true, filter: path => {
-  const parts = relative(join(repo, 'frontend-public'), path).split('/');
-  return !parts.some(part => ['node_modules', 'dist', '.astro'].includes(part) || part.startsWith('.env'));
-} });
+await exportFrontend(repo, values.revision, source);
 await symlink(join(repo, 'node_modules'), join(source, 'node_modules'), 'dir');
 const clientPath = join(source, 'src/lib/api/client.ts');
 const client = await readFile(clientPath, 'utf8');
@@ -58,6 +56,7 @@ await writeFile(join(output, 'source-manifest.json'), JSON.stringify(manifest, n
 const report = { sourceRevision: values.revision, node: process.version,
   lockSha256: hash(await readFile(join(repo, 'package-lock.json'))),
   harnessSha256: hash(await readFile(fileURLToPath(import.meta.url))),
+  sourceExporterSha256: hash(await readFile(join(repo, 'scripts/research/build-memory-source.mjs'))),
   profilerSha256: hash(await readFile(join(repo, 'scripts/research/build-memory-profile.cjs'))),
   npm: execFileSync('npm', ['--version'], { encoding: 'utf8' }).trim(), platform: process.platform,
   architecture: process.arch, sourceManifestSha256: hash(JSON.stringify(manifest)),
