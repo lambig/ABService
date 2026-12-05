@@ -370,6 +370,7 @@ jobs:
       # BuildKit checks Dockerfile/COPY inputs even on a cache hit. The cache
       # contains build layers only; the real transport test always runs below.
       - name: Build monitoring agent with reusable layers
+        timeout-minutes: 20
         uses: docker/build-push-action@v7
         with:
           context: infra/monitoring/transport
