@@ -1,0 +1,338 @@
+{
+  "schemaVersion": 1,
+  "browser": "151.0.7922.34",
+  "node": "v24.22.3",
+  "harnessSha256": "fdede788be898c91ad9503c0c4124eba19a12f0a0db86cebc4fba9c6a78a66bc",
+  "conditions": {
+    "repeats": 3,
+    "windowMsAfterCommit": 5000,
+    "width": 390,
+    "height": 844,
+    "deviceScaleFactor": 2,
+    "headless": true,
+    "cpuThrottling": "none",
+    "networkThrottling": "none",
+    "scroll": "none",
+    "cold": "new browser context; not a forced CDN miss",
+    "reload": "same page/context reload; not link navigation"
+  },
+  "limits": [
+    "DOM/frame observation after DOMContentLoaded, not exact paint time or a performance budget.",
+    "Only main-frame network traffic is counted; iframe traffic and redirect-hop bytes are not complete.",
+    "Resource Timing zero sizes can mean unavailable cross-origin data, not zero transfer.",
+    "Null byte counts and pending requests remain unknown. The fixed window can miss late work.",
+    "HTML hashes identify responses; the running source revision is not inferred.",
+    "Reports contain target URLs and content identifiers; retain operational reports privately."
+  ],
+  "productRevision": "7d2cd23b313b610ddc8d9df59d713c1f207c52dd",
+  "buildRevision": "f88818743da8c25563514c874968ad31b012bf1d",
+  "data": "Existing E2E synthetic site fixtures; real Google Fonts responses; local static server, not production CDN",
+  "samples": [
+    {
+      "label": "cold-1",
+      "startedAt": "2026-12-05T11:37:17.059Z",
+      "htmlSha256": "d0a665cdface024c7b96a4474f16ec5aa307499e7d33c018c4b88c57ede28cd3",
+      "mainVisibleAndUncoveredFrameMs": 396.10000014305115,
+      "lcpMs": 36,
+      "observedUntilMs": 5013.5,
+      "categories": {
+        "Document": {
+          "requests": 1,
+          "browserCacheResponses": 0,
+          "completed": 1,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 7996,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        },
+        "Font": {
+          "requests": 13,
+          "browserCacheResponses": 0,
+          "completed": 13,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 275256,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        },
+        "Image": {
+          "requests": 1,
+          "browserCacheResponses": 0,
+          "completed": 1,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 953,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        },
+        "Stylesheet": {
+          "requests": 2,
+          "browserCacheResponses": 0,
+          "completed": 2,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 87617,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        }
+      },
+      "redirectsObserved": false
+    },
+    {
+      "label": "reload-1",
+      "startedAt": "2026-12-05T11:37:22.081Z",
+      "htmlSha256": "d0a665cdface024c7b96a4474f16ec5aa307499e7d33c018c4b88c57ede28cd3",
+      "mainVisibleAndUncoveredFrameMs": 24.5,
+      "lcpMs": 32,
+      "observedUntilMs": 5009.299999952316,
+      "categories": {
+        "Document": {
+          "requests": 1,
+          "browserCacheResponses": 0,
+          "completed": 1,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 7996,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        },
+        "Font": {
+          "requests": 13,
+          "browserCacheResponses": 13,
+          "completed": 13,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 0,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        },
+        "Image": {
+          "requests": 1,
+          "browserCacheResponses": 1,
+          "completed": 1,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 0,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        },
+        "Stylesheet": {
+          "requests": 2,
+          "browserCacheResponses": 2,
+          "completed": 2,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 0,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        }
+      },
+      "redirectsObserved": false
+    },
+    {
+      "label": "cold-2",
+      "startedAt": "2026-12-05T11:37:27.127Z",
+      "htmlSha256": "d0a665cdface024c7b96a4474f16ec5aa307499e7d33c018c4b88c57ede28cd3",
+      "mainVisibleAndUncoveredFrameMs": 361.5,
+      "lcpMs": 40,
+      "observedUntilMs": 5012.700000047684,
+      "categories": {
+        "Document": {
+          "requests": 1,
+          "browserCacheResponses": 0,
+          "completed": 1,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 7996,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        },
+        "Font": {
+          "requests": 13,
+          "browserCacheResponses": 0,
+          "completed": 13,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 275256,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        },
+        "Image": {
+          "requests": 1,
+          "browserCacheResponses": 0,
+          "completed": 1,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 953,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        },
+        "Stylesheet": {
+          "requests": 2,
+          "browserCacheResponses": 0,
+          "completed": 2,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 87617,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        }
+      },
+      "redirectsObserved": false
+    },
+    {
+      "label": "reload-2",
+      "startedAt": "2026-12-05T11:37:32.147Z",
+      "htmlSha256": "d0a665cdface024c7b96a4474f16ec5aa307499e7d33c018c4b88c57ede28cd3",
+      "mainVisibleAndUncoveredFrameMs": 24.700000047683716,
+      "lcpMs": 20,
+      "observedUntilMs": 5012.299999952316,
+      "categories": {
+        "Document": {
+          "requests": 1,
+          "browserCacheResponses": 0,
+          "completed": 1,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 7996,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        },
+        "Font": {
+          "requests": 13,
+          "browserCacheResponses": 13,
+          "completed": 13,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 0,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        },
+        "Image": {
+          "requests": 1,
+          "browserCacheResponses": 1,
+          "completed": 1,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 0,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        },
+        "Stylesheet": {
+          "requests": 2,
+          "browserCacheResponses": 2,
+          "completed": 2,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 0,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        }
+      },
+      "redirectsObserved": false
+    },
+    {
+      "label": "cold-3",
+      "startedAt": "2026-12-05T11:37:37.195Z",
+      "htmlSha256": "d0a665cdface024c7b96a4474f16ec5aa307499e7d33c018c4b88c57ede28cd3",
+      "mainVisibleAndUncoveredFrameMs": 392.7000000476837,
+      "lcpMs": 36,
+      "observedUntilMs": 5008.5,
+      "categories": {
+        "Document": {
+          "requests": 1,
+          "browserCacheResponses": 0,
+          "completed": 1,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 7996,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        },
+        "Font": {
+          "requests": 13,
+          "browserCacheResponses": 0,
+          "completed": 13,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 275256,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        },
+        "Image": {
+          "requests": 1,
+          "browserCacheResponses": 0,
+          "completed": 1,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 953,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        },
+        "Stylesheet": {
+          "requests": 2,
+          "browserCacheResponses": 0,
+          "completed": 2,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 87617,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        }
+      },
+      "redirectsObserved": false
+    },
+    {
+      "label": "reload-3",
+      "startedAt": "2026-12-05T11:37:43.622Z",
+      "htmlSha256": "d0a665cdface024c7b96a4474f16ec5aa307499e7d33c018c4b88c57ede28cd3",
+      "mainVisibleAndUncoveredFrameMs": 26.5,
+      "lcpMs": 16,
+      "observedUntilMs": 5013.199999809265,
+      "categories": {
+        "Document": {
+          "requests": 1,
+          "browserCacheResponses": 0,
+          "completed": 1,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 7996,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        },
+        "Font": {
+          "requests": 13,
+          "browserCacheResponses": 13,
+          "completed": 13,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 0,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        },
+        "Image": {
+          "requests": 1,
+          "browserCacheResponses": 1,
+          "completed": 1,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 0,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        },
+        "Stylesheet": {
+          "requests": 2,
+          "browserCacheResponses": 2,
+          "completed": 2,
+          "failed": 0,
+          "pending": 0,
+          "knownTransferBytes": 0,
+          "unknownTransferCount": 0,
+          "cdnNetwork": []
+        }
+      },
+      "redirectsObserved": false
+    }
+  ]
+}
