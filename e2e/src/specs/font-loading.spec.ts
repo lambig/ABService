@@ -264,6 +264,32 @@ test.describe('書体が届くまでの覆い', () => {
     await page.unroute(FONT_FILE);
   });
 
+  ['即時', 'DOMContentLoaded後'].forEach((arrival) => {
+    test(`書体の定義が404（${arrival}）なら、有効化も再要求もせず読み込みを終える`, async ({
+      page,
+    }) => {
+      const pending = new EventEmitter();
+      const released = once(pending, 'release');
+      const requests: string[] = [];
+      await page.route(FONT_STYLESHEET, async (route) => {
+        requests.push(route.request().url());
+        await (arrival === '即時' ? Promise.resolve() : released);
+        await (requests.length === 1
+          ? route.fulfill({ status: 404, contentType: 'text/css', body: '' })
+          : stall());
+      });
+
+      await page.goto('/', { waitUntil: 'domcontentloaded' });
+      pending.emit('release');
+      await page.waitForLoadState('load', { timeout: BEFORE_CAP_MS });
+      await expect(page.locator(COVER)).toBeHidden({ timeout: BEFORE_CAP_MS });
+      await expect(page.getByRole('heading', { level: 1, name: siteContent.name })).toBeVisible();
+      await expect(page.locator('link[data-font-stylesheet]')).toHaveAttribute('media', 'not all');
+      expect(requests).toHaveLength(1);
+      await page.unroute(FONT_STYLESHEET);
+    });
+  });
+
   test('書体の定義が届かないと分かれば、待たずに内容を見せる', async ({ page }) => {
     /* 実体を要求する前の段階で失敗する経路。stylesheet が届かなければ書体の面そのものが登録されない */
     await page.route(FONT_STYLESHEET, (route) => route.abort());

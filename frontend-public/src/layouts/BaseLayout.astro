@@ -75,6 +75,17 @@ const frameHtml = renderPageFrame(
     }
     <script is:inline>
       document.documentElement.setAttribute('data-fonts-loading', '');
+      // 本文末尾より先に届く結果も保持する。失敗したCSSにもsheetが残るブラウザがある。
+      const rememberFontResult = (event) => {
+        const link = event.target;
+        if (!(link instanceof HTMLLinkElement) || !link.hasAttribute('data-font-stylesheet'))
+          return;
+        link.dataset.fontResult = event.type;
+        document.removeEventListener('load', rememberFontResult, true);
+        document.removeEventListener('error', rememberFontResult, true);
+      };
+      document.addEventListener('load', rememberFontResult, true);
+      document.addEventListener('error', rememberFontResult, true);
     </script>
 
     {
@@ -138,15 +149,19 @@ const frameHtml = renderPageFrame(
         };
 
         const stylesheet = document.querySelector('link[data-font-stylesheet]');
-        const settled = (link) => (link === null ? true : link.sheet !== null);
 
-        const delivered = new Promise((resolve) => {
-          if (settled(stylesheet)) {
+        const delivered = new Promise((resolve, reject) => {
+          if (stylesheet === null || stylesheet.dataset.fontResult === 'load') {
             resolve();
             return;
           }
+          const unavailable = () => reject(new Error('Font stylesheet unavailable'));
+          if (stylesheet.dataset.fontResult === 'error') {
+            unavailable();
+            return;
+          }
           stylesheet.addEventListener('load', () => resolve());
-          stylesheet.addEventListener('error', () => resolve());
+          stylesheet.addEventListener('error', unavailable);
         });
 
         const usable = () => {
