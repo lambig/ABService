@@ -364,10 +364,27 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s infra/monitoring/credentials -p 'test_*.py' -v
           sudo python3 infra/monitoring/credentials/test_systemd.py
 
+      - name: Set up monitoring agent builder
+        uses: docker/setup-buildx-action@v4
+
+      # BuildKit checks Dockerfile/COPY inputs even on a cache hit. The cache
+      # contains build layers only; the real transport test always runs below.
+      - name: Build monitoring agent with reusable layers
+        timeout-minutes: 20
+        uses: docker/build-push-action@v7
+        with:
+          context: infra/monitoring/transport
+          platforms: linux/amd64
+          load: true
+          tags: abservice-cloudwatch:security
+          cache-from: type=gha,version=2,scope=monitoring-agent-amd64
+          cache-to: type=gha,version=2,scope=monitoring-agent-amd64,mode=min,ignore-error=true
+
       - name: Verify monitoring log transport on an isolated Docker network
         run: |
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s infra/monitoring/transport -p 'test_*.py' -v
-          sudo python3 infra/monitoring/transport/test_transport.py
+          image_id="$(docker image inspect abservice-cloudwatch:security --format '{{.Id}}')"
+          sudo python3 infra/monitoring/transport/test_transport.py --built-image "$image_id"
 
       - name: Check formatting
         run: terraform fmt -check -recursive infra
