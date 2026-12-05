@@ -27,7 +27,7 @@ const identifiers = [album.catalogNumber, album.isdn].filter((value) => value !=
     album.coverImageUrl ? (
       <img
         class="size-24 shrink-0 rounded object-cover"
-        {...cardCover(album.coverImageUrl)}
+        {...cardCover(album.coverImageUrl, Astro.request)}
         alt=""
         loading="lazy"
         decoding="async"

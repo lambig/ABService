@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,6 +8,11 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import { cardCover } from '../src/lib/api/card-cover.ts';
 import { assetUrl, buildCardCovers, cardCoverOptions, readBounded } from './card-covers.mjs';
+
+vi.mock('node:fs', async (importOriginal) => {
+  const original = await importOriginal();
+  return { ...original, readFileSync: vi.fn(original.readFileSync) };
+});
 
 const withRoot = async (action) => {
   const root = await mkdtemp(join(tmpdir(), 'card-covers-'));
@@ -54,7 +60,7 @@ test('all pages share one fetch per source, one variant set per content, and squ
       expect(metadata).toMatchObject({ format: 'webp', width: size, height: size });
     }
     vi.spyOn(process, 'cwd').mockReturnValue(root);
-    const attributes = cardCover('/assets/one.png');
+    const attributes = cardCover('/assets/one.png', new Request('https://example.test/albums'));
     expect(attributes).toEqual({
       width: 96,
       height: 96,
@@ -63,7 +69,9 @@ test('all pages share one fetch per source, one variant set per content, and squ
         .map((size, index) => `${manifest['/assets/one.png']}/${size}.webp ${index + 1}x`)
         .join(', '),
     });
-    expect(() => cardCover('/assets/missing.png')).toThrow(/not prepared/);
+    expect(() =>
+      cardCover('/assets/missing.png', new Request('https://example.test/albums')),
+    ).toThrow(/not prepared/);
   }));
 
 test('replacement changes the URL and failed regeneration cannot reuse the previous manifest', () =>
@@ -83,7 +91,9 @@ test('replacement changes the URL and failed regeneration cannot reuse the previ
     await expect(build(Buffer.from('not an image'))).rejects.toThrow();
     await expect(readFile(join(root, '.astro/card-covers.json'))).rejects.toThrow(/ENOENT/);
     vi.spyOn(process, 'cwd').mockReturnValue(root);
-    expect(() => cardCover('/assets/one.png')).toThrow(/ENOENT/);
+    expect(() => cardCover('/assets/one.png', new Request('https://example.test/albums'))).toThrow(
+      /ENOENT/,
+    );
   }));
 
 test.each([
@@ -150,7 +160,9 @@ test('a malformed manifest never supplies arbitrary URLs to card markup', () =>
       join(root, '.astro/card-covers.json'),
       JSON.stringify({ '/assets/one.png': 'https://other.example.test/one' }),
     );
-    expect(() => cardCover('/assets/one.png')).toThrow(/not prepared/);
+    expect(() => cardCover('/assets/one.png', new Request('https://example.test/albums'))).toThrow(
+      /not prepared/,
+    );
   }));
 
 test.each(['missing', 'stale'])(
@@ -208,4 +220,29 @@ test('development keeps the MinIO bucket prefix independently of the backend ori
       'http://localhost:18080/api/v1/albums',
       'http://localhost:19000/example-assets/assets/one.png',
     ]);
+  }));
+
+test('one page reads its cover manifest once and a new request sees regenerated covers', () =>
+  withRoot(async (root) => {
+    await buildCardCovers(options(root, async () => albums([])));
+    vi.spyOn(process, 'cwd').mockReturnValue(root);
+    const path = join(root, '.astro/card-covers.json');
+    const before = `/_astro/card-v1/${'a'.repeat(64)}`;
+    const after = `/_astro/card-v1/${'b'.repeat(64)}`;
+    await writeFile(path, JSON.stringify({ '/assets/one.png': before }));
+    const first = new Request('https://example.test/albums');
+    vi.mocked(readFileSync).mockClear();
+    const cards = Array.from({ length: 100 }, () => cardCover('/assets/one.png', first));
+    expect(new Set(cards.map((card) => card.src))).toEqual(new Set([`${before}/96.webp`]));
+    expect(readFileSync).toHaveBeenCalledTimes(1);
+
+    await writeFile(path, JSON.stringify({ '/assets/one.png': after }));
+    const next = new Request(first.url);
+    expect(cardCover('/assets/one.png', next).src).toBe(`${after}/96.webp`);
+    expect(cardCover('/assets/one.png', first).src).toBe(`${before}/96.webp`);
+    expect(readFileSync).toHaveBeenCalledTimes(2);
+    expect(() => cardCover('/assets/missing.png', first)).toThrow(/not prepared/);
+
+    await rm(path);
+    expect(() => cardCover('/assets/one.png', new Request(first.url))).toThrow(/ENOENT/);
   }));

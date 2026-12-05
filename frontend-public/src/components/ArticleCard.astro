@@ -34,7 +34,7 @@ const Heading = headingLevel;
     coverImageUrl === null ? null : (
       <img
         class="size-24 shrink-0 rounded object-cover"
-        {...cardCover(coverImageUrl)}
+        {...cardCover(coverImageUrl, Astro.request)}
         alt=""
         loading="lazy"
         decoding="async"
