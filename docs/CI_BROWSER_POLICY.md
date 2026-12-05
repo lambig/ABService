@@ -29,4 +29,4 @@ applicationジョブはブラウザ省略時もスタック準備、公開デー
 
 CI gateは選択されていないジョブのskipだけを認める。release・手動・日次CIは全ジョブと全ブラウザの成功を必須とし、デプロイ前にもapplicationの `Run E2E` 成功を確認する。候補変更・旧タグからのhotfixは [RELEASE_WORKFLOW](RELEASE_WORKFLOW.md) に従う。新しい検査が必要な旧候補はCI定義も揃える。
 
-日次CIは実行対象のmainのSHAで全件を検査し、通常pushとは別の排他グループを使う。日次で選択漏れが分かった場合は該当入力のPR選択規則を直す。日次成功を本番リリースの候補検証へ流用する判定やhotfixの出荷条件は、この選択規則とは別に扱う。
+日次CIは実行対象のmainのSHAで全件を検査し、通常pushとは別の排他グループを使う。日次で選択漏れが分かった場合は該当入力のPR選択規則を直す。同じ候補SHAの日次成功を本番リリース前の検証に使う条件は [RELEASE_WORKFLOW](RELEASE_WORKFLOW.md) に従う。hotfixの出荷条件は、この選択規則とは別に扱う。
