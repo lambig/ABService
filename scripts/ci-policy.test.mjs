@@ -343,3 +343,30 @@ test('daily CI is separate from pushes and its gate requires the full job set', 
     assert.equal(selected[key], true, key);
   }
 });
+
+
+test('Redocly config additions and deletions select API regeneration for both frontends', () => {
+  for (const location of ['frontend-public', 'frontend-admin']) {
+    for (const name of ['redocly.yaml', 'redocly.yml', '.redocly.yaml', '.redocly.yml']) {
+      for (const exists of [() => false, (file) => file === `${location}/${name}`]) {
+        const selected = selectCI({ event: 'pull_request', ref: 'refs/pull/1/merge',
+          files: [`${location}/${name}`], workspaces: fixtures, exists });
+        assert.equal(selected.api_types, true, `${location}/${name}`);
+        assert.equal(selected.backend, false);
+        assert.equal(selected.container, false);
+      }
+    }
+  }
+});
+
+test('existing Redocly settings keep referenced generator inputs covered', () => {
+  for (const file of ['frontend-public/schemas/source.yaml', 'frontend-admin/plugins/types.js',
+    'docs/schema.md', 'packages/player/src/schema.ts']) {
+    const selected = selectCI({ event: 'pull_request', ref: 'refs/pull/1/merge',
+      files: [file], workspaces: fixtures, exists: (path) => path === 'frontend-public/redocly.yaml' });
+    assert.equal(selected.api_types, true, file);
+  }
+  assert.equal(selectCI({ event: 'pull_request', ref: 'refs/pull/1/merge',
+    files: ['frontend-public/src/lib/api/json-fetcher.ts'], workspaces: fixtures,
+    exists: () => false }).api_types, false);
+});

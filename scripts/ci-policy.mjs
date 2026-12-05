@@ -94,10 +94,17 @@ export const selectCI = ({ event, ref, files, workspaces, exists, e2eSpecs }) =>
   const checks = Object.fromEntries(applicationChecks.map((key) => [key, selected.application && !frontendOnly]));
   // Generated types are a job output: editing either output still requires
   // regeneration even if no backend input changed.
-  checks.api_types ||= files.some((file) => /^frontend-(?:public|admin)\/src\/lib\/api\/schema\.d\.ts$/.test(file));
+  const redoclyConfigs = ['frontend-public', 'frontend-admin'].flatMap((location) =>
+    ['redocly.yaml', 'redocly.yml', '.redocly.yaml', '.redocly.yml'].map((name) => `${location}/${name}`));
+  // openapi-typescript auto-loads these files from each workspace. A config may
+  // reference schemas/plugins elsewhere, so keep regeneration for any diff when
+  // custom configuration exists instead of guessing its transitive inputs.
+  // Changed paths also cover deleted configs, which exists() can no longer see.
+  checks.api_types ||= redoclyConfigs.some((file) => files.includes(file) || exists?.(file))
+    || files.some((file) => /^frontend-(?:public|admin)\/src\/lib\/api\/schema\.d\.ts$/.test(file));
   const reasons = Object.fromEntries(Object.entries(jobs).map(([job, key]) => [job,
     { ...selected, ...checks, ...browsers }[key]
-      ? (applicationChecks.includes(key) && frontendOnly ? 'generated API output changed' : `selected by ${key}`)
+      ? (applicationChecks.includes(key) && frontendOnly ? 'API generator input or custom configuration' : `selected by ${key}`)
       : (applicationChecks.includes(key) && frontendOnly ? 'frontend files do not change this job input' : `${key} unchanged`)]));
   return { ...selected, ...checks, ...browsers, browser_plan: JSON.stringify(plan), job_reasons: JSON.stringify(reasons) };
 };

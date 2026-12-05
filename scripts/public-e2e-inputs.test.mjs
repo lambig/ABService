@@ -4,8 +4,17 @@ import test from 'node:test';
 import { publicFrontendSpecs } from './public-e2e-inputs.mjs';
 import { browserSelection } from './browser-policy.mjs';
 
-const present = readdirSync(new URL('../e2e/src/specs/', import.meta.url), { recursive: true })
-  .filter((file) => file.endsWith('.spec.ts')).map((file) => `e2e/src/specs/${file.replaceAll('\\', '/')}`);
+// Fixed inventory tests the known classification independently of new files.
+const present = [
+  'albums', 'articles', 'card-covers', 'color-scheme', 'font-loading', 'footer',
+  'home', 'markup-parity', 'navigation', 'page-kind', 'responsive',
+  'security-headers', 'site-content-output', 'site-marks', 'smoke', 'static-404',
+  'article-layout-preview', 'admin-audio-entry', 'admin-album-external-audios',
+  'admin-album-form', 'admin-album-recovery', 'admin-album-results', 'admin-album-sections',
+  'admin-album-tracks', 'admin-article-form', 'admin-editor-recovery',
+  'admin-external-audio-preview', 'admin-markdown-assistance', 'admin-sessions',
+  'admin-site-contents', 'admin-album-pagination', 'admin-albums', 'admin-articles',
+].map((name) => `e2e/src/specs/${name}.spec.ts`);
 const selected = publicFrontendSpecs(present);
 const workspaces = [
   { name: 'public', location: 'frontend-public', dependencies: { shared: '*' } },
@@ -47,4 +56,16 @@ test('changed scenarios keep their exact selection and main retains its existing
   const file = 'e2e/src/specs/admin-album-form.spec.ts';
   assert.deepEqual(select([file]).e2e, [file]);
   assert.deepEqual(select(['frontend-public/src/page.astro'], { event: 'push', ref: 'refs/heads/main' }).e2e, []);
+});
+
+
+test('the on-disk inventory may fall back without blocking CI selection', () => {
+  const actual = readdirSync(new URL('../e2e/src/specs/', import.meta.url), { recursive: true })
+    .filter((file) => file.endsWith('.spec.ts')).map((file) => `e2e/src/specs/${file.replaceAll('\\', '/')}`);
+  const plan = select(['frontend-public/src/page.astro'], { e2eSpecs: actual });
+  if (actual.length !== present.length || actual.some((file) => !present.includes(file))) {
+    assert.equal(plan.e2e, 'all');
+  } else {
+    assert.deepEqual(plan.e2e, selected);
+  }
 });
