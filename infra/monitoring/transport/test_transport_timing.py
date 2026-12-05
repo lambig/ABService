@@ -36,5 +36,27 @@ class TransportTimingTest(unittest.TestCase):
             'phase': 'agent_build', 'event': 'end', 'status': 'error', 'seconds': 2.0})
 
 
+    def test_failed_timing_output_does_not_skip_cleanup_body(self):
+        for error in (BrokenPipeError('reader closed'), OSError('output unavailable'),
+                      ValueError('closed output stream')):
+            with self.subTest(error=type(error).__name__):
+                cleaned = []
+                with patch('transport_timing.print', side_effect=error, create=True):
+                    with timed_phase('cleanup'):
+                        cleaned.append(True)
+                self.assertEqual(cleaned, [True])
+
+    def test_failed_end_output_does_not_replace_body_exception(self):
+        failure = RuntimeError('body failed')
+        for error in (BrokenPipeError('reader closed'), OSError('output unavailable'),
+                      ValueError('closed output stream')):
+            with self.subTest(error=type(error).__name__):
+                with patch('transport_timing.print', side_effect=[None, error], create=True):
+                    with self.assertRaises(RuntimeError) as raised:
+                        with timed_phase('remaining_scenarios'):
+                            raise failure
+                self.assertIs(raised.exception, failure)
+
+
 if __name__ == '__main__':
     unittest.main()

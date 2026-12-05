@@ -5,16 +5,26 @@ import json
 import time
 
 
+def emit_timing(record):
+    line = 'TRANSPORT_TIMING ' + json.dumps(record)
+    try:
+        print(line, flush=True)
+    except (OSError, ValueError):
+        # Timing output is best effort: a closed/broken stream must neither
+        # prevent cleanup nor replace the exception raised by the test body.
+        pass
+
+
 @contextmanager
 def timed_phase(name):
     started = time.monotonic()
-    print('TRANSPORT_TIMING ' + json.dumps({'phase': name, 'event': 'start'}), flush=True)
+    emit_timing({'phase': name, 'event': 'start'})
     status = 'error'
     try:
         yield
         status = 'ok'
     finally:
-        print('TRANSPORT_TIMING ' + json.dumps({
+        emit_timing({
             'phase': name, 'event': 'end', 'status': status,
             'seconds': round(time.monotonic() - started, 3),
-        }), flush=True)
+        })
