@@ -24,7 +24,7 @@ CI定義の全ジョブ名をmainの制御側から照合するため、CI構成
 
 frontendの `rebuild-public` は現在配布中のpublicのSHAを使う。`rollback` は保存済み成果物と現在の公開データ世代を照合し、`recover` はpendingのSHAから再生成する。いずれもmain上の **Deploy frontend** から行い、候補ブランチの存続には依存しない。backendとfrontend/DBの切り戻しは別操作。[配布・復旧手順](../infra/release/README.md) と [backendの復旧](../infra/README.md#ロールバックbackendデプロイ) を参照する。
 
-緊急修正は、本番タグから短命なhotfixブランチを作る。そこで直したcommitをPRでmainへ **commitを保持するmerge** で統合し、同じhotfixのSHAからpatch用release候補を作る。squash/rebaseでSHAを置き換えると候補がmainの祖先にならないため使わない。mainへ進んだ他の機能を取り込まずに、修正commitを共有できる。releaseの全件CI・タグ固定・明示配布は通常と同じ。完了後にhotfix/releaseブランチを削除する。
+緊急修正は、本番タグから短命なhotfixブランチを作る。そこで直したcommitをPRでmainへcommitを保持するmergeで統合し、同じhotfixのSHAからpatch用release候補を作る。squash/rebaseでSHAを置き換えると候補がmainの祖先にならないため使わない。mainへ進んだ他の機能を取り込まずに修正commitを共有できる。通常は全件CI成功後にタグを固定して明示的に本番リリースする。全件完了前に進める場合は下記の早期hotfix条件を満たす。完了後にhotfix/releaseブランチを削除する。
 
 移行前の本番タグにはreleaseへのpushトリガーがない。このタグからのhotfixでは、候補ブランチをpushした後にActionsの **CI** → **Run workflow** で **候補のreleaseブランチ** を選ぶ。CIの手動実行も全件検査になる。完了したrunのブランチ・full SHAが候補と一致することを確認し、そのrun IDをmainから起動するDeployへ渡す。mainやタグを選んだ手動CI、通常main push、PRのCIは代用できない。同一SHAのmain日次CIだけは上記の照合条件で利用できる。手動CIでも最新attemptの必要な全ジョブ成功・タグ・mainへの統合の照合は省略しない。古いCI定義に現在必要な検査が欠ける場合は、hotfix上の通常の修正commitでCI定義を揃え、そのcommitもmainへ統合してから候補を再検証する。
 
@@ -61,7 +61,15 @@ node infra/release/hotfix-ci.mjs check "$SOURCE_CHECKOUT" "$SOURCE_REPOSITORY" "
 
 終了コード0は観測成功であり、検査成功ではない。`affectedStatus` は共通の選択処理と影響する全matrix、`remainingStatus` は残りの検査、`gateStatus` と `fullStatus` は全体集約を区別する。`failures` と `missing` も確認する。残りが失敗していても影響する検査だけは成功し得るが、それをリリース許可として使わない。実行中は同じrunを再照合し、再実行時は **Re-run all jobs** を使う。部分attemptや古いattemptの成功で不足を埋めない。
 
-この観測は基点の稼働確認、修正有効性、緊急度、タグ・main統合の確認を代行しない。既存Deployの全件成功条件も変えない。先行する検査完了を実際の本番リリース判断へ接続する条件は、非公開側で扱う。
+この観測だけでは本番リリースを許可しない。非公開側で修正前の不具合再現・同じ条件での修正後成功・緊急度・引き受ける残CIのリスクを確認する。
+
+## 全件完了前のhotfix判断を本番入口へ渡す
+
+早期判断は、証拠を確認した運用側の明示的な起動からのみ渡す。通常のDeploy入力は全件CI成功を要求する。運用側の呼出しは、確認した基点・対象・候補run/attemptと早期判断を固定して渡し、同じ候補の残CIを別ジョブで追跡する。証拠の自己申告やダイジェストだけを本人承認の代わりにしない。
+
+cohostの早期経路は既存の本番リリース排他内で候補CI・タグ・main統合を照合し、backendの実コンテナ、public/adminの稼働版とpending状態を再確認する。待機中に稼働版が変わったら証拠と判断を作り直す。backendのビルド後にもCIを読み直し、ホスト上の変更直前に基点を再照合する。通常の受理履歴・DB履歴・イメージの検証を省略しない。
+
+残CIの追跡は本番リリース排他を保持せず、同じ候補run/attemptを全件成功まで確認する。残検査失敗、API読取り不能、attempt変更、追跡期限切れを成功として扱わない。本番リリース後にこれらが判明した場合は、運用側で影響と復旧を判断する。DB変更等を伴い得るため自動rollbackは行わない。ホストへ直接行う操作はworkflowの排他外なので、運用側で同時操作を避ける。
 
 ## 導入と確認
 
