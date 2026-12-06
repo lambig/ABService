@@ -21,6 +21,9 @@ import io.vertx.mutiny.sqlclient.Tuple;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import java.time.ZoneOffset;
+import java.time.OffsetDateTime;
+import java.time.Duration;
+import java.util.stream.Stream;
 import java.util.function.Function;
 import jakarta.inject.Inject;
 import java.util.Optional;
@@ -67,18 +70,27 @@ class AlbumQuery393IT {
     private Mutiny.SessionFactory factory;
     private final String id = "query393-" + UUID.randomUUID();
     private int sqlCount;
+    private ConnectionTrace trace;
 
     private Uni<RowSet<Row>> sql(
             SqlClient client,
             String text,
             Object... params) {
         sqlCount++;
-        return client.preparedQuery(text).execute(Tuple.tuple(Arrays.asList(params)));
+        return Optional.ofNullable(
+                text.startsWith("SELECT")
+                        ? trace
+                        : null)
+                .map(
+                        active -> client.preparedQuery(active.wrap(text))
+                                .execute(Tuple.tuple(Arrays.asList(params)))
+                                .invoke(result -> active.record(text, result)))
+                .orElseGet(() -> client.preparedQuery(text).execute(Tuple.tuple(Arrays.asList(params))));
     }
     private static <T> List<T> rows(
             RowSet<Row> result,
             Function<Row, T> map) {
-        return StreamSupport.stream(result.spliterator(), false).map(map).toList();
+        return dataRows(result).map(map).toList();
     }
     private Uni<List<AlbumExternalAudioRow>> audios(long albumId) {
         return sql(
@@ -187,7 +199,7 @@ class AlbumQuery393IT {
                 .flatMap(r -> directResult(r, parallel));
     }
     private Uni<GetAlbumResult> directResult(RowSet<Row> result, boolean parallel) {
-        return StreamSupport.stream(result.spliterator(), false).findFirst()
+        return dataRows(result).findFirst()
                 .map(AlbumQuery393IT::album)
                 .map(
                         a -> parallel
@@ -486,6 +498,229 @@ class AlbumQuery393IT {
                 rows -> assertThat(rows.iterator().next().getString("title")).isEqualTo("Changed"));
         a.execute(this::clean);
     }
+
+    private static Stream<Row> dataRows(RowSet<Row> result) {
+        return StreamSupport.stream(result.spliterator(), false)
+                .filter(
+                        row -> row.getColumnIndex("q393_present") < 0
+                                || Boolean.TRUE.equals(row.getBoolean("q393_present")));
+    }
+
+    private Uni<Void> traceRequest(
+            String name,
+            boolean parallel,
+            int delayMillis,
+            int expectedQueries) {
+        return traceRequest(
+                name,
+                parallel,
+                delayMillis,
+                expectedQueries,
+                2);
+    }
+
+    private Uni<Void> traceRequest(
+            String name,
+            boolean parallel,
+            int delayMillis,
+            int expectedQueries,
+            int availableConnections) {
+        return baseline(id, Audience.PUBLIC).flatMap(expected -> {
+            final ConnectionTrace observation = new ConnectionTrace(
+                    name,
+                    delayMillis,
+                    availableConnections);
+            trace = observation;
+            sqlCount = 0;
+            return direct(
+                    id,
+                    Audience.PUBLIC,
+                    parallel).invoke(actual -> {
+                        assertThat(actual).isEqualTo(expected);
+                        assertThat(sqlCount).isEqualTo(expectedQueries);
+                        observation.verify(expectedQueries, parallel);
+                    }).ifNoItem().after(Duration.ofSeconds(10)).fail().eventually(() -> trace = null);
+        }).replaceWithVoid();
+    }
+
+    @Test
+    @RunOnVertxContext
+    void albumRequestConnectionAssignments(UniAsserter a) {
+        a.execute(() -> seed(24, true));
+        a.execute(
+                () -> traceRequest(
+                        "sequential",
+                        false,
+                        0,
+                        4));
+        a.execute(
+                () -> traceRequest(
+                        "parallel",
+                        true,
+                        0,
+                        4));
+        a.execute(
+                () -> traceRequest(
+                        "sequential-held",
+                        false,
+                        50,
+                        4));
+        a.execute(
+                () -> traceRequest(
+                        "parallel-held",
+                        true,
+                        50,
+                        4));
+        a.execute(() -> pool.withConnection(reserved -> {
+            assertThat(reserved).isNotNull();
+            return traceRequest(
+                    "parallel-one-available",
+                    true,
+                    50,
+                    4,
+                    1);
+        }));
+        a.execute(this::clean);
+        a.execute(() -> seed(0, true));
+        a.execute(
+                () -> sql(
+                        pool,
+                        "DELETE FROM album_external_audio WHERE album_id IN "
+                                + "(SELECT album_id FROM album WHERE domain_id=$1)",
+                        id));
+        a.execute(
+                () -> traceRequest(
+                        "empty-relations-sequential",
+                        false,
+                        0,
+                        3));
+        a.execute(
+                () -> traceRequest(
+                        "empty-relations-parallel",
+                        true,
+                        0,
+                        3));
+        a.execute(this::clean);
+        a.execute(
+                () -> traceRequest(
+                        "missing-sequential",
+                        false,
+                        0,
+                        1));
+        a.execute(
+                () -> traceRequest(
+                        "missing-parallel",
+                        true,
+                        0,
+                        1));
+    }
+
+    /** Each probe is part of the data statement, including an empty result. */
+    private static final class ConnectionTrace {
+        private final String name;
+        private final int delayMillis;
+        private final int availableConnections;
+        private List<StatementObservation> statements = List.of();
+
+        private ConnectionTrace(
+                String name,
+                int delayMillis,
+                int availableConnections) {
+            this.name = name;
+            this.delayMillis = delayMillis;
+            this.availableConnections = availableConnections;
+        }
+
+        private String wrap(String query) {
+            // The pool still acquires/releases each statement's connection itself.
+            // The outer join retains telemetry when the data SELECT returns no rows.
+            return "WITH q393_hold AS MATERIALIZED (SELECT pg_sleep(" + delayMillis + " / 1000.0)) "
+                    + "SELECT pg_backend_pid() AS q393_pid, statement_timestamp() AS q393_start, "
+                    + "clock_timestamp() AS q393_observed, data.* FROM q393_hold "
+                    + "LEFT JOIN LATERAL (SELECT original.*, true AS q393_present, "
+                    + "row_number() OVER () AS q393_order FROM (" + query + ") original) data ON true "
+                    + "ORDER BY data.q393_order";
+        }
+
+        private void record(String query, RowSet<Row> result) {
+            final List<Row> all = StreamSupport.stream(result.spliterator(), false).toList();
+            assertThat(all).isNotEmpty();
+            final Row first = all.getFirst();
+            final int pid = first.getInteger("q393_pid");
+            assertThat(all).allSatisfy(row -> assertThat(row.getInteger("q393_pid")).isEqualTo(pid));
+            final StatementObservation statement = new StatementObservation(
+                    stage(query),
+                    pid,
+                    first.getOffsetDateTime("q393_start"),
+                    all.stream().map(row -> row.getOffsetDateTime("q393_observed"))
+                            .max(OffsetDateTime::compareTo).orElseThrow(),
+                    dataRows(result).count());
+            statements = Stream.concat(statements.stream(), Stream.of(statement)).toList();
+            System.out.printf(
+                    Locale.ROOT,
+                    "QUERY393_CONNECTION request=%s stage=%s pid=%d db_start=%s db_observed=%s data_rows=%d%n",
+                    name,
+                    statement.stage(),
+                    pid,
+                    statement.start(),
+                    statement.end(),
+                    statement.rows());
+        }
+
+        private static String stage(String query) {
+            return Stream.of(
+                    Map.entry("FROM album_external_audio", "external-audio"),
+                    Map.entry("FROM track_tune", "track-tune"),
+                    Map.entry("FROM track ", "track"))
+                    .filter(entry -> query.contains(entry.getKey())).map(Map.Entry::getValue).findFirst()
+                    .orElse("album");
+        }
+
+        private void verify(int expectedQueries, boolean parallel) {
+            assertThat(statements).hasSize(expectedQueries);
+            assertThat(statements.stream().map(StatementObservation::stage).distinct().count())
+                    .isEqualTo(expectedQueries);
+            final long distinct = statements.stream().map(StatementObservation::pid).distinct().count();
+            assertThat(distinct).isBetween(1L, (long) availableConnections);
+            final long peak = statements.stream().mapToLong(this::overlapAtStart).max().orElseThrow();
+            assertThat(peak).isBetween(
+                    1L,
+                    parallel
+                            ? (long) availableConnections
+                            : 1L);
+            final long expectedParallel = parallel && delayMillis > 0
+                    ? availableConnections
+                    : 0;
+            Optional.of(expectedParallel).filter(count -> count > 0).ifPresent(count -> {
+                assertThat(peak).isEqualTo(count);
+                assertThat(distinct).isEqualTo(count);
+            });
+            System.out.printf(
+                    Locale.ROOT,
+                    "QUERY393_CONNECTION_SUMMARY request=%s statements=%d distinct_backends=%d "
+                            + "peak_db_statements=%d added_hold_ms=%d available_connections=%d%n",
+                    name,
+                    statements.size(),
+                    distinct,
+                    peak,
+                    delayMillis,
+                    availableConnections);
+        }
+
+        private long overlapAtStart(StatementObservation at) {
+            return statements.stream()
+                    .filter(s -> !s.start().isAfter(at.start()) && s.end().isAfter(at.start())).count();
+        }
+    }
+
+    private record StatementObservation(
+            String stage,
+            int pid,
+            OffsetDateTime start,
+            OffsetDateTime end,
+            long rows) {
+    }
+
     private List<Uni<Integer>> sleepRequests() {
         return Collections.nCopies(6, pool).stream().map(this::sleepRequest).toList();
     }
