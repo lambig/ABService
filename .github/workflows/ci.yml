@@ -360,6 +360,11 @@ jobs:
       - name: Verify frontend delivery failure and recovery
         run: node --test infra/release/*.test.mjs infra/functions/*.test.mjs infra/headers/*.test.mjs infra/monitoring/*.test.mjs
 
+      - name: Verify hotfix runtime identity and host mutation boundaries without AWS
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s infra/release -p 'test_*.py'
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s infra/host/cohost -p 'test_install_release.py'
+
       - name: Verify monitoring credential refresh without AWS
         run: |
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s infra/monitoring/credentials -p 'test_*.py' -v

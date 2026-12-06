@@ -45,9 +45,7 @@ export const requiredJobs = requiredJobNames(workflowSource);
 assert.ok(requiredJobs.includes('CI gate'));
 assert.equal(new Set(requiredJobs).size, requiredJobs.length);
 
-/** Validate a pinned release, using read-only repository APIs before obtaining AWS credentials. */
-export const verifyCandidate = async (input, read, isOnMain) => {
-  const { repository, commit, branch, tag, runId } = input;
+export const validateCandidateInput = ({ repository, commit, branch, tag, runId }) => {
   for (const value of [repository, commit, branch, tag, runId]) {
     assert.equal(typeof value, 'string');
     assert.equal(value.trim(), value, 'Whitespace is not valid in candidate inputs');
@@ -58,6 +56,28 @@ export const verifyCandidate = async (input, read, isOnMain) => {
   assert.match(tag ?? '', /^v[0-9]+\.[0-9]+\.[0-9]+$/);
   assert.ok(tag.slice(1) === branch.slice(8) || tag.slice(1).startsWith(`${branch.slice(8)}.`), 'Tag must belong to the release line');
   assert.match(runId ?? '', /^[1-9][0-9]*$/);
+};
+
+export const verifyReleaseIdentity = async (input, read, isOnMain) => {
+  validateCandidateInput(input);
+  const { commit, branch, tag } = input;
+  const head = await read(`git/ref/heads/${branch}`);
+  assert.equal(head.object?.type, 'commit');
+  assert.equal(head.object.sha, commit, 'Release branch moved; validate a new candidate');
+  let target = (await read(`git/ref/tags/${tag}`)).object;
+  for (let depth = 0; target?.type === 'tag' && depth < 5; depth += 1) {
+    assert.match(target.sha, /^[a-f0-9]{40}$/);
+    target = (await read(`git/tags/${target.sha}`)).object;
+  }
+  assert.equal(target?.type, 'commit', 'Tag must resolve to a commit');
+  assert.equal(target.sha, commit, 'Tag does not identify the tested candidate');
+  assert.ok(await isOnMain(commit), 'Candidate must already be integrated into main');
+};
+
+/** Validate a pinned release, using read-only repository APIs before obtaining AWS credentials. */
+export const verifyCandidate = async (input, read, isOnMain) => {
+  const { repository, commit, branch, tag, runId } = input;
+  validateCandidateInput(input);
   const run = await read(`actions/runs/${runId}`);
   const workflow = await read('actions/workflows/ci.yml');
   assert.equal(run.workflow_id, workflow.id, 'Not the CI workflow');
@@ -98,17 +118,7 @@ export const verifyCandidate = async (input, read, isOnMain) => {
   const e2e = jobs.find((job) => job.name === 'E2E (Playwright / 実スタック)');
   assert.ok(e2e?.steps?.some((step) => step.name === 'Run E2E' && step.status === 'completed'
     && step.conclusion === 'success'), 'Release CI must execute Playwright, not only stack acceptance');
-  const head = await read(`git/ref/heads/${branch}`);
-  assert.equal(head.object?.type, 'commit');
-  assert.equal(head.object.sha, commit, 'Release branch moved; validate a new candidate');
-  let target = (await read(`git/ref/tags/${tag}`)).object;
-  for (let depth = 0; target?.type === 'tag' && depth < 5; depth += 1) {
-    assert.match(target.sha, /^[a-f0-9]{40}$/);
-    target = (await read(`git/tags/${target.sha}`)).object;
-  }
-  assert.equal(target?.type, 'commit', 'Tag must resolve to a commit');
-  assert.equal(target.sha, commit, 'Tag does not identify the tested candidate');
-  assert.ok(await isOnMain(commit), 'Candidate must already be integrated into main');
+  await verifyReleaseIdentity(input, read, isOnMain);
   return { version: 1, repository, codeSha: commit, branch, tag, ciRunId: runId, ciAttempt: run.run_attempt };
 };
 

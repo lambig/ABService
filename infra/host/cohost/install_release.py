@@ -112,8 +112,39 @@ def preflight(migrations, state, execute=subprocess.run):
         check_history(migrations, json.loads(output))
 
 
+def check_runtime(state, expected, execute=subprocess.run):
+    """Read only the running backend identity; never emit Compose/env values."""
+    if (set(expected) != {"base", "target"}
+            or not re.fullmatch(r"[a-f0-9]{40}", expected["base"])
+            or not re.fullmatch(r"[a-z][a-z0-9-]{0,39}", expected["target"])):
+        raise ValueError("Invalid hotfix runtime identity")
+    # Also share the app's lock while observing it. The caller owns the outer
+    # delivery lock, preventing another fixed-entrypoint update before mutation.
+    with (state / "deploy.lock").open("r") as stream:
+        fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        current = json.loads((state / "current.json").read_text())
+        if current["source"] != expected["base"] or current["name"] != expected["target"]:
+            raise ValueError("Hotfix base changed; regenerate evidence")
+        image = current["image"]
+        if not re.fullmatch(r"[a-zA-Z0-9._:/-]+@sha256:[a-f0-9]{64}", image):
+            raise ValueError("Current image is not immutable")
+        ids = captured(["docker", "ps", "-aq", "--filter", "label=com.docker.compose.project=" + expected["target"],
+                        "--filter", "label=com.docker.compose.service=backend"], execute).split()
+        if len(ids) != 1 or not re.fullmatch(r"[a-f0-9]{12,64}", ids[0]):
+            raise ValueError("Expected exactly one backend container")
+        # Docker inspect's full result contains environment secrets. Select only
+        # identity/running fields at the command boundary.
+        actual = json.loads(captured(["docker", "inspect", ids[0], "--format",
+            '[{{json .Image}},{{json .Config.Image}},{{json .State.Running}}]'], execute))
+        image_id = captured(["docker", "image", "inspect", image, "--format", "{{.Id}}"], execute).strip()
+        if (not re.fullmatch(r"sha256:[a-f0-9]{64}", image_id)
+                or actual != [image_id, image, True]):
+            raise ValueError("Running backend does not match its state")
+
+
 def validate(payload):
-    if set(payload) != {"source", "image", "files", "migrations"}:
+    if set(payload) not in ({"source", "image", "files", "migrations"},
+                            {"source", "image", "files", "migrations", "expected_runtime"}):
         raise ValueError("Invalid release fields")
     if not re.fullmatch(r"[a-f0-9]{40}", payload["source"]):
         raise ValueError("Invalid source")
@@ -180,6 +211,8 @@ def install(payload, root=Path("/"), execute=subprocess.run):
     with lock.open("a") as stream:
         os.chmod(lock, 0o600)
         fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if "expected_runtime" in payload:
+            check_runtime(state, payload["expected_runtime"], execute)
         preflight(payload["migrations"], state, execute)
         # Validate everything before changing either file. A failed install never
         # invokes the entrypoint; a retry writes the complete pair again.

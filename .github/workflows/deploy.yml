@@ -24,6 +24,20 @@ on:
         type: string
       ci_run_id:
         type: string
+      hotfix_base:
+        description: "Reviewed running source SHA; empty retains normal full-CI release"
+        type: string
+        default: ""
+      hotfix_target:
+        type: string
+        default: ""
+      hotfix_ci_attempt:
+        type: string
+        default: ""
+      hotfix_early_approved:
+        description: "Private caller verified explicit operator approval and regression evidence"
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       action:
@@ -66,11 +80,14 @@ jobs:
       github.event_name == 'workflow_dispatch' && inputs.action == 'release' &&
       vars.AWS_DEPLOY_ROLE_ARN != '' && vars.AWS_FRONTEND_DEPLOY_ROLE_ARN != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     outputs:
       attempt: ${{ steps.release-state.outputs.attempt }}
       deploy: ${{ steps.release-state.outputs.deploy }}
     env:
+      HOTFIX_BASE: ${{ inputs.hotfix_base }}
+      HOTFIX_TARGET: ${{ inputs.hotfix_target }}
+      BACKEND_DEPLOY_TARGET: ${{ vars.BACKEND_DEPLOY_TARGET }}
       RELEASE_SHA: ${{ inputs.commit_sha }}
       RELEASE_ID: ${{ github.run_id }}-${{ github.run_attempt }}
       FRONTEND_PUBLIC_BUCKET: ${{ vars.FRONTEND_PUBLIC_BUCKET }}
@@ -83,7 +100,20 @@ jobs:
           SOURCE_REPOSITORY: ${{ inputs.source_repository }}
           CONTROLLER_SHA: ${{ inputs.controller_sha }}
           TARGET: ${{ vars.BACKEND_DEPLOY_TARGET }}
+          HOTFIX_BASE: ${{ inputs.hotfix_base }}
+          HOTFIX_TARGET: ${{ inputs.hotfix_target }}
+          HOTFIX_CI_ATTEMPT: ${{ inputs.hotfix_ci_attempt }}
+          HOTFIX_EARLY_APPROVED: ${{ inputs.hotfix_early_approved }}
+          ACTION: ${{ inputs.action }}
         run: |
+          if [ -n "$HOTFIX_BASE$HOTFIX_TARGET$HOTFIX_CI_ATTEMPT" ] || [ "$HOTFIX_EARLY_APPROVED" = true ]; then
+            [[ "$ACTION" = release && "$TARGET" = cohost-amd64 ]]
+            [[ "$HOTFIX_BASE" =~ ^[a-f0-9]{40}$ ]]
+            [[ "$HOTFIX_TARGET" =~ ^[a-z][a-z0-9-]{0,39}$ ]]
+            [[ "$HOTFIX_CI_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+            [[ "$HOTFIX_EARLY_APPROVED" = true || "$HOTFIX_EARLY_APPROVED" = false ]]
+            [[ -n "$SOURCE_REPOSITORY" && -n "$CONTROLLER_SHA" ]]
+          fi
           if [ -n "$SOURCE_REPOSITORY$CONTROLLER_SHA" ]; then
             [[ "$SOURCE_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
             [[ "$CONTROLLER_SHA" =~ ^[a-f0-9]{40}$ ]]
@@ -102,6 +132,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Verify candidate, tag and complete CI before AWS access
+        if: inputs.hotfix_base == ''
         env:
           GITHUB_TOKEN: ${{ github.token }}
           SOURCE_REPOSITORY: ${{ inputs.source_repository || github.repository }}
@@ -110,10 +141,36 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
           CI_RUN_ID: ${{ inputs.ci_run_id }}
         run: node infra/release/candidate.mjs
+      - name: Recheck approved hotfix candidate and CI under the release lock
+        if: inputs.hotfix_base != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SOURCE_REPOSITORY: ${{ inputs.source_repository }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          RELEASE_BRANCH: ${{ inputs.release_branch }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
+          HOTFIX_CI_ATTEMPT: ${{ inputs.hotfix_ci_attempt }}
+          HOTFIX_EARLY_APPROVED: ${{ inputs.hotfix_early_approved }}
+        run: node infra/release/hotfix-release.mjs
+      - name: Configure backend observation credentials
+        if: inputs.hotfix_base != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-northeast-1
+      - name: Recheck running backend before any release mutation
+        if: inputs.hotfix_base != ''
+        env:
+          NODE: ${{ vars.COHOST_MANAGED_NODE_ID }}
+        run: python3 infra/release/hotfix-runtime.py --base "$HOTFIX_BASE" --target "$HOTFIX_TARGET" --node "$NODE"
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_FRONTEND_DEPLOY_ROLE_ARN }}
           aws-region: ap-northeast-1
+      - name: Recheck running frontend and pending state
+        if: inputs.hotfix_base != ''
+        run: node infra/release/hotfix-release.mjs frontend
       - name: Reject incomplete or unreadable frontend release state
         id: release-state
         run: |
@@ -147,7 +204,20 @@ jobs:
           SOURCE_REPOSITORY: ${{ inputs.source_repository }}
           CONTROLLER_SHA: ${{ inputs.controller_sha }}
           TARGET: ${{ vars.BACKEND_DEPLOY_TARGET }}
+          HOTFIX_BASE: ${{ inputs.hotfix_base }}
+          HOTFIX_TARGET: ${{ inputs.hotfix_target }}
+          HOTFIX_CI_ATTEMPT: ${{ inputs.hotfix_ci_attempt }}
+          HOTFIX_EARLY_APPROVED: ${{ inputs.hotfix_early_approved }}
+          ACTION: ${{ inputs.action }}
         run: |
+          if [ -n "$HOTFIX_BASE$HOTFIX_TARGET$HOTFIX_CI_ATTEMPT" ] || [ "$HOTFIX_EARLY_APPROVED" = true ]; then
+            [[ "$ACTION" = release && "$TARGET" = cohost-amd64 ]]
+            [[ "$HOTFIX_BASE" =~ ^[a-f0-9]{40}$ ]]
+            [[ "$HOTFIX_TARGET" =~ ^[a-z][a-z0-9-]{0,39}$ ]]
+            [[ "$HOTFIX_CI_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+            [[ "$HOTFIX_EARLY_APPROVED" = true || "$HOTFIX_EARLY_APPROVED" = false ]]
+            [[ -n "$SOURCE_REPOSITORY" && -n "$CONTROLLER_SHA" ]]
+          fi
           if [ -n "$SOURCE_REPOSITORY$CONTROLLER_SHA" ]; then
             [[ "$SOURCE_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
             [[ "$CONTROLLER_SHA" =~ ^[a-f0-9]{40}$ ]]
@@ -187,6 +257,7 @@ jobs:
           repository: ${{ inputs.source_repository || github.repository }}
           ref: ${{ inputs.controller_sha || github.sha }}
           path: .release-controller
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Resolve image tag
@@ -439,6 +510,23 @@ jobs:
             exit 1
           fi
 
+      - name: Recheck hotfix CI immediately before host mutation
+        if: inputs.hotfix_base != ''
+        working-directory: .release-controller
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SOURCE_REPOSITORY: ${{ inputs.source_repository }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          RELEASE_BRANCH: ${{ inputs.release_branch }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
+          HOTFIX_BASE: ${{ inputs.hotfix_base }}
+          HOTFIX_TARGET: ${{ inputs.hotfix_target }}
+          HOTFIX_CI_ATTEMPT: ${{ inputs.hotfix_ci_attempt }}
+          HOTFIX_EARLY_APPROVED: ${{ inputs.hotfix_early_approved }}
+          BACKEND_DEPLOY_TARGET: ${{ vars.BACKEND_DEPLOY_TARGET }}
+        run: node infra/release/hotfix-release.mjs
+
       - name: Deploy cohost via fixed SSM entrypoint
         if: vars.BACKEND_DEPLOY_TARGET == 'cohost-amd64'
         env:
@@ -447,10 +535,13 @@ jobs:
           DIGEST: ${{ steps.digest.outputs.digest }}
           SOURCE: ${{ steps.resolve.outputs.commit_sha }}
           NODE: ${{ vars.COHOST_MANAGED_NODE_ID }}
+          HOTFIX_BASE: ${{ inputs.hotfix_base }}
+          HOTFIX_TARGET: ${{ inputs.hotfix_target }}
         run: |
           python3 .release-controller/infra/release/cohost.py \
             --checkout "$GITHUB_WORKSPACE" --source "$SOURCE" \
-            --image "$REGISTRY/$REPOSITORY@$DIGEST" --node "$NODE"
+            --image "$REGISTRY/$REPOSITORY@$DIGEST" --node "$NODE" \
+            --expected-base "$HOTFIX_BASE" --expected-target "$HOTFIX_TARGET"
 
   frontend:
     needs: deploy
