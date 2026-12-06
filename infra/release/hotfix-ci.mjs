@@ -7,14 +7,14 @@ import { planHotfix } from './hotfix-plan.mjs';
 import { requiredJobNames } from './candidate.mjs';
 import { jobs } from '../../scripts/ci-policy.mjs';
 
-const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 export const jobNames = Object.fromEntries([...workflow.split('\njobs:\n')[1]
   .matchAll(/^  ([\w-]+):\n([\s\S]*?)(?=^  [\w-]+:|$(?![\s\S]))/gm)]
   .map(([block, id]) => [id, requiredJobNames('\njobs:\n' + block)]));
 assert.deepEqual(Object.keys(jobNames).sort(), ['changes', 'ci-gate', ...Object.keys(jobs)].sort());
 const allNames = Object.values(jobNames).flat();
 assert.equal(new Set(allNames).size, allNames.length);
-const digest = (text) => createHash('sha256').update(text).digest('hex');
+const digest = (text) => createHash('sha256').update(text.toString().replaceAll('\r\n', '\n')).digest('hex');
 const controllerHash = digest(readFileSync(fileURLToPath(import.meta.url)));
 
 const validate = ({ repository, source, plan }) => {

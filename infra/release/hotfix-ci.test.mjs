@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { planHotfix } from './hotfix-plan.mjs';
 import { checkHotfix, jobNames, startHotfix } from './hotfix-ci.mjs';
 
@@ -181,4 +182,37 @@ test('partial reruns cannot borrow success or report early completion with omitt
   assert.equal((await f.check()).affectedStatus, 'pending');
   Object.assign(f.run, { status: 'completed', conclusion: 'success' });
   await assert.rejects(f.check(), /Incomplete attempt/);
+});
+
+test('CRLF controller checkouts preserve the plan and verify LF or CRLF candidate contracts', async (t) => {
+  const f = fixture(t); f.jobs.forEach((job) => f.pass(job.name));
+  Object.assign(f.run, { status: 'completed', conclusion: 'success' });
+  const controller = mkdtempSync(join(tmpdir(), 'hotfix-controller-crlf-'));
+  t.after(() => rmSync(controller, { recursive: true, force: true }));
+  const files = ['infra/release/hotfix-ci.mjs', 'infra/release/hotfix-plan.mjs', 'infra/release/candidate.mjs',
+    '.github/workflows/ci.yml', 'scripts/ci.mjs', 'scripts/ci-policy.mjs',
+    'scripts/browser-policy.mjs', 'scripts/public-e2e-inputs.mjs'];
+  for (const file of files) {
+    const target = join(controller, file); mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, readFileSync(new URL('../../' + file, import.meta.url), 'utf8')
+      .replaceAll('\r\n', '\n').replaceAll('\n', '\r\n'));
+  }
+  const code = [
+    "import {readFileSync} from 'node:fs';",
+    'const {checkHotfix}=await import(' + JSON.stringify(pathToFileURL(join(controller, 'infra/release/hotfix-ci.mjs')).href) + ');',
+    "const {input,responses}=JSON.parse(readFileSync(0,'utf8'));",
+    'console.log(JSON.stringify(await checkHotfix(input,async(path)=>responses[path])));',
+  ].join('\n');
+  for (const crlfCandidate of [false, true]) {
+    if (crlfCandidate) for (const [path, value] of Object.entries(f.responses)) {
+      if (path.startsWith('contents/')) value.content = Buffer.from(
+        Buffer.from(value.content, 'base64').toString().replaceAll('\r\n', '\n').replaceAll('\n', '\r\n')).toString('base64');
+    }
+    const result = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], {
+      input: JSON.stringify({ input: f.input, responses: f.responses }), encoding: 'utf8',
+    }));
+    assert.equal(result.fullStatus, 'passed');
+    assert.deepEqual(result.policy, f.input.plan.policy);
+    assert.equal(result.controllerHash, (await f.check()).controllerHash);
+  }
 });
