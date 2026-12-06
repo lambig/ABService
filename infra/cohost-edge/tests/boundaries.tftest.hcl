@@ -77,6 +77,11 @@ run "disabled_preparation" {
 run "immutable_card_covers" {
   command = plan
   assert {
+    condition = (strcontains(aws_cloudfront_function.card_asset_request.code, "cf.selectRequestOriginById(\"public\")") &&
+    contains(["", null], one([for o in aws_cloudfront_distribution.main.origin : o if o.origin_id == "public"]).origin_path))
+    error_message = "The cohost selector must retain its configured root public origin."
+  }
+  assert {
     condition = length(aws_cloudfront_distribution.main.ordered_cache_behavior) == 4 && alltrue([
       for b in aws_cloudfront_distribution.main.ordered_cache_behavior :
       b.target_origin_id == "assets" && b.cache_policy_id == "658327ea-f89d-4fab-a63d-7e88639e58f6" &&

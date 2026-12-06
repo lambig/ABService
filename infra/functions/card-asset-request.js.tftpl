@@ -3,7 +3,7 @@ import cf from 'cloudfront';
 ${router}
 
 function handler(event) {
-  return routeCardAsset(event.request, function (originId) {
-    cf.selectRequestOriginById(originId);
+  return routeCardAsset(event.request, function () {
+    cf.selectRequestOriginById(${public_origin_id});
   });
 }

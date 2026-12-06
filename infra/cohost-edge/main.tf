@@ -102,7 +102,8 @@ resource "aws_cloudfront_function" "card_asset_request" {
   runtime = "cloudfront-js-2.0"
   publish = true
   code = templatefile("${path.module}/../functions/card-asset-request.js.tftpl", {
-    router = replace(file("${path.module}/../functions/card-asset-request.mjs"), "export function", "function")
+    router           = replace(file("${path.module}/../functions/card-asset-request.mjs"), "export function", "function")
+    public_origin_id = jsonencode("public")
   })
 }
 resource "aws_cloudfront_function" "resolve_static_uri" {

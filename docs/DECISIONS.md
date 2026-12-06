@@ -912,6 +912,7 @@ URL は `/assets/_public/card-v1/<元画像と変換条件の SHA-256>/<寸法>.
 CloudFront Free の 5 behavior に収めるため、カードは既存 assets 経路のキャッシュ方針を使い、
 厳密なカード URL だけを既存 public origin の `/_astro/card-v1/` キーへ解決する。
 公開バケットと既存 OAC を保持し、保存先・転送権限・画像生成条件を増やさない。
+既存構成 `infra/edge.tf` と `infra/cohost-edge` は同じ要求関数を使い、各構成の既存 public origin ID をテンプレートへ渡す。
 未一致要求の URI・header・cookie・query を変更せず、HTML・管理画面・API・試聴のキャッシュ方針も維持する。
 [Free の機能表](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html)には
 CloudFront Functions と OAC が含まれる。

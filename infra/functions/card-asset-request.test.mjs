@@ -15,7 +15,7 @@ test('canonical card GET and HEAD select the existing public origin and exact st
   for (const method of ['GET', 'HEAD']) for (const size of [96, 192, 288]) {
     const input = request(`/assets/_public/card-v1/${hash}/${size}.webp`, method);
     const before = structuredClone(input), selected = [];
-    assert.equal(routeCardAsset(input, id => selected.push(id)), input);
+    assert.equal(routeCardAsset(input, () => selected.push('public')), input);
     assert.deepEqual(selected, ['public']);
     assert.deepEqual(input, { ...before, uri: `/_astro/card-v1/${hash}/${size}.webp` });
   }
@@ -48,11 +48,24 @@ test('CloudFront template invokes only the configured-origin selector with the s
   const template = await readFile(new URL('./card-asset-request.js.tftpl', import.meta.url), 'utf8');
   assert.ok(template.startsWith("import cf from 'cloudfront';"));
   const router = (await readFile(new URL('./card-asset-request.mjs', import.meta.url), 'utf8')).replace('export function', 'function');
-  const selected = [];
-  const handler = runInNewContext(template.replace("import cf from 'cloudfront';", '').replace('${router}', router) + '\nhandler', { cf: { selectRequestOriginById: id => selected.push(id) } });
-  const input = request(`/assets/_public/card-v1/${hash}/192.webp`);
-  assert.equal(handler({ request: input }), input);
-  assert.deepEqual(selected, ['public']);
-  assert.equal(input.uri, `/_astro/card-v1/${hash}/192.webp`);
+  for (const originId of ['public', 's3-frontend-public']) {
+    const selected = [];
+    const code = template.replace("import cf from 'cloudfront';", '').replace('${router}', router)
+      .replace('${public_origin_id}', JSON.stringify(originId));
+    const handler = runInNewContext(code + '\nhandler', { cf: { selectRequestOriginById: id => selected.push(id) } });
+    for (const method of ['GET', 'HEAD']) {
+      const input = request(`/assets/_public/card-v1/${hash}/192.webp`, method);
+      const before = structuredClone(input);
+      assert.equal(handler({ request: input }), input);
+      assert.equal(selected.at(-1), originId);
+      assert.deepEqual(input, { ...before, uri: `/_astro/card-v1/${hash}/192.webp` });
+    }
+    for (const uri of ['/assets/example.webp', '/assets/private-audio/example.flac', `/assets/_public/card-v1/${hash}/../96.webp`]) {
+      const input = request(uri), before = structuredClone(input);
+      assert.equal(handler({ request: input }), input);
+      assert.deepEqual(input, before);
+    }
+    assert.deepEqual(selected, [originId, originId]);
+  }
   // This local test checks the call and request contract, not AWS OAC execution.
 });
