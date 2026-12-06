@@ -46,6 +46,23 @@ node infra/release/hotfix-plan.mjs "$SOURCE_CHECKOUT" "$BASE_SHA" "$CANDIDATE_SH
 
 既存Deployの全件成功条件はこの計画で置き換えない。緊急時の待機短縮には、非公開側の稼働版照合・修正有効性の証跡・緊急度の判断と、候補に固定した検査実行／結果照合を接続する必要がある。これは計画処理の出力だけで承認してよい操作ではない。
 
+## hotfixの候補CIを実行・照合する
+
+計画と同じ候補SHAを指すブランチで既存の全件CIを起動し、影響する検査と残りの検査を同じrunで進める。検査内容は候補側、照合はレビュー済み制御側を使う。候補のworkflow・選択・集約契約が制御側と異なる場合は停止し、互換性を確認して揃える。差分計画のブラウザ対象より広い全件Playwrightを実行するため、spec単位の待機短縮を保証する方式ではない。
+
+制御側から、対象ソースのActions書込み権限を持つ `SOURCE_GITHUB_TOKEN` を明示して起動する。運用リポジトリの `GITHUB_TOKEN` は転用しない。
+
+```sh
+node infra/release/hotfix-ci.mjs start "$SOURCE_CHECKOUT" "$SOURCE_REPOSITORY" "$PRIVATE_PLAN" "$CANDIDATE_BRANCH" > "$PRIVATE_RUN"
+node infra/release/hotfix-ci.mjs check "$SOURCE_CHECKOUT" "$SOURCE_REPOSITORY" "$PRIVATE_PLAN" "$CI_RUN_ID" > "$PRIVATE_OBSERVATION"
+```
+
+起動の応答に記録されたrun IDを照合に渡す。GitHub API 2026-03-10のdispatch応答を使い、最新runの検索で代用しない。通信失敗や応答欠落では自動で再送せず、Actionsで起動の有無を確認する。起動前に候補ブランチを照合し、実行後はrunと各jobのSHAを照合する。起動中にブランチが動いた場合も別候補の結果を受け入れない。既存の候補push CIまたは手動CIのrun IDを指定して照合だけ行うこともできる。公開ソースの照合には認証不要。実際の基点・計画・観測結果は非公開側に保存し、公開CIへ送るのは起動対象ブランチだけにする。
+
+終了コード0は観測成功であり、検査成功ではない。`affectedStatus` は共通の選択処理と影響する全matrix、`remainingStatus` は残りの検査、`gateStatus` と `fullStatus` は全体集約を区別する。`failures` と `missing` も確認する。残りが失敗していても影響する検査だけは成功し得るが、それをリリース許可として使わない。実行中は同じrunを再照合し、再実行時は **Re-run all jobs** を使う。部分attemptや古いattemptの成功で不足を埋めない。
+
+この観測は基点の稼働確認、修正有効性、緊急度、タグ・main統合の確認を代行しない。既存Deployの全件成功条件も変えない。先行する検査完了を実際の本番リリース判断へ接続する条件は、非公開側で扱う。
+
 ## 導入と確認
 
 この変更をmainへ統合すると、mainのCI完了による自動配布が止まる。この変更自体の本番配布やAWSの設定変更は移行の前提にしない。旧workflowで起動済み・待機中のDeployは自動で取り消されないため、切替時に完了を確認してから新候補を配布する。#312は従来経路での配布を妨げない既存変更として移行対象外。
