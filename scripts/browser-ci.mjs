@@ -57,20 +57,31 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const shard = shardArguments(id, process.env.BROWSER_SHARD);
   const list = (filters) => JSON.parse(execFileSync(process.execPath,
     [cli, 'test', '--list', '--reporter=json', ...filters], { cwd, encoding: 'utf8' }));
+  let selection;
+  const record = (execution) => {
+    if (!selection) return;
+    const output = resolve(cwd, 'test-results');
+    mkdirSync(output, { recursive: true });
+    writeFileSync(resolve(output, 'ci-shard.json'), JSON.stringify({ ...selection, execution }, null, 2) + '\n');
+  };
   if (shard.length || plan[id] !== 'all') {
     const report = list(args);
     if (plan[id] !== 'all') checkListedScenarios(plan[id], report);
-    if (shard.length && !shardHasTests(report, list([...args, ...shard]))) {
-      const output = resolve(cwd, 'test-results');
-      mkdirSync(output, { recursive: true });
-      writeFileSync(resolve(output, 'empty-shard.json'), JSON.stringify({
-        shard: process.env.BROWSER_SHARD, selectedTests: collectedCount(report), assignedTests: 0,
-      }, null, 2) + '\n');
-      console.log('Selected scenarios are assigned to the other offline-player shard.');
-      process.exit(0);
+    if (shard.length) {
+      const partition = list([...args, ...shard]);
+      const hasTests = shardHasTests(report, partition);
+      selection = {
+        shard: process.env.BROWSER_SHARD, selectedTests: collectedCount(report), assignedTests: collectedCount(partition),
+      };
+      if (!hasTests) {
+        record('empty');
+        console.log('Selected scenarios are assigned to the other offline-player shard.');
+        process.exit(0);
+      }
     }
   }
   // Preserve the application's three ordered projects and per-project worker counts.
   const command = id === 'e2e' ? [resolve(cwd, 'scripts/run-e2e.mjs'), ...args] : [cli, 'test', ...args, ...shard];
   execFileSync(process.execPath, command, { cwd, stdio: 'inherit' });
+  record('passed');
 }
