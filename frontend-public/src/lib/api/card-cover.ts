@@ -25,9 +25,10 @@ export const cardCover = (source: string, request: Request) => {
     typeof prefix === 'string' && /^\/_astro\/card-v1\/[a-f0-9]{64}$/u.test(prefix)
       ? prefix
       : missingCover();
+  const assetPrefix = validPrefix.replace(/^\/_astro/u, '/assets/_public');
   return {
-    src: `${validPrefix}/96.webp`,
-    srcset: `${validPrefix}/96.webp 1x, ${validPrefix}/192.webp 2x, ${validPrefix}/288.webp 3x`,
+    src: `${assetPrefix}/96.webp`,
+    srcset: `${assetPrefix}/96.webp 1x, ${assetPrefix}/192.webp 2x, ${assetPrefix}/288.webp 3x`,
     width: 96,
     height: 96,
   };

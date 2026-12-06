@@ -898,7 +898,7 @@ Gitフックを省略するJJの既定送信では公開前確認が起動しな
 この経路は HTML より先に転送され、旧 URL を残したまま immutable キャッシュを指定するため、
 別のアップロード権限や HTML 切替後の遅延生成を必要としない。
 
-URL は `/_astro/card-v1/<元画像と変換条件の SHA-256>/<寸法>.webp` とし、
+URL は `/assets/_public/card-v1/<元画像と変換条件の SHA-256>/<寸法>.webp` とし、
 トップ・記事一覧・作品一覧が同じ対応表を読む。変換条件には codec の版も含め、
 元画像や生成結果が変わり得る場合に同じ immutable URL を再利用しない。
 中央切り出し、WebP quality 82、表示幅 96 px と DPR 用 srcset を共通にする。
@@ -909,8 +909,17 @@ URL は `/_astro/card-v1/<元画像と変換条件の SHA-256>/<寸法>.webp` �
 50 MiB の取得上限、64 メガピクセルのデコード上限を設け、失敗時はビルドを止める。
 古い対応表や原寸画像への暗黙の代替はしない。開発サーバーも起動時に生成し、表紙を追加・差替えした場合は再起動して対応表を再生成する。
 
-CloudFront は `/_astro/card-v1/*` だけを公開バケット向けのキャッシュ有効な経路にする。
-HTML・管理画面・API のキャッシュ方針は変更しない。ブラウザの immutable 指定と CDN のキャッシュは別に検証する。
+CloudFront Free の 5 behavior に収めるため、カードは既存 assets 経路のキャッシュ方針を使い、
+厳密なカード URL だけを既存 public origin の `/_astro/card-v1/` キーへ解決する。
+公開バケットと既存 OAC を保持し、保存先・転送権限・画像生成条件を増やさない。
+既存構成 `infra/edge.tf` と `infra/cohost-edge` は同じ要求関数を使い、各構成の既存 public origin ID をテンプレートへ渡す。
+未一致要求の URI・header・cookie・query を変更せず、HTML・管理画面・API・試聴のキャッシュ方針も維持する。
+[Free の機能表](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html)には
+CloudFront Functions と OAC が含まれる。
+[origin 選択 API](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/helper-functions-origin-modification.html)は
+既存 origin の設定を使うが、Test API は実際の origin 切替を検証しないため、
+ローカルの経路契約と公開先での OAC・実画像 hash・ヘッダー確認を分ける。
+ブラウザの immutable 指定と CDN のキャッシュは別に検証する。
 リリースの画像取得元 `BUILD_ASSET_ORIGIN` は API と同じ `FRONTEND_BUILD_API_BASE_URL` から渡し、
 DNS 切替前の canonical URL にある旧画像や 404 を参照しない。
 開発時は `DEV_ASSET_ORIGIN` の MinIO バケット経路を維持する。

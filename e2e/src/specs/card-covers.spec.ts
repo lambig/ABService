@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { stack } from '../support/config.ts';
 import { expect, test } from '../support/fixtures.ts';
 
-const images = (page: Page) => page.locator('img[src^="/_astro/card-v1/"]');
+const images = (page: Page) => page.locator('img[src^="/assets/_public/card-v1/"]');
 const imageTransfers = (page: Page) =>
   page.evaluate(() =>
     performance
@@ -12,7 +12,7 @@ const imageTransfers = (page: Page) =>
         (entry): entry is PerformanceResourceTiming =>
           entry instanceof PerformanceResourceTiming &&
           entry.initiatorType === 'img' &&
-          entry.name.includes('/_astro/card-v1/'),
+          entry.name.includes('/assets/_public/card-v1/'),
       )
       .map((entry) => ({
         url: entry.name,
@@ -34,7 +34,7 @@ for (const density of [1, 2, 3]) {
     try {
       const page = await context.newPage();
       const responsePromise = page.waitForResponse((response) =>
-        response.url().includes('/_astro/card-v1/'),
+        response.url().includes('/assets/_public/card-v1/'),
       );
       await page.goto('/', { waitUntil: 'domcontentloaded' });
       await expect(images(page).first()).toHaveJSProperty('naturalWidth', 96);
