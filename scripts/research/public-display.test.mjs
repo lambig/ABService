@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { once } from "node:events";
+import { once, EventEmitter } from "node:events";
 import { createRequire } from "node:module";
 import test from "node:test";
-import { browserCache, runMeasurement, summarize } from "./public-display.mjs";
+import {
+  browserCache,
+  measure,
+  runMeasurement,
+  summarize,
+} from "./public-display.mjs";
 
 test("unknown transfer and cached CDN metadata cannot masquerade as new network evidence", () => {
   const rows = [
@@ -43,6 +48,141 @@ test("unknown transfer and cached CDN metadata cannot masquerade as new network 
     { url: "https://fixture.invalid/font", value: "Miss from fixture" },
   ]);
 });
+
+test(
+  "frame-tree capture includes same-process, cross-site and nested iframe requests without source-page traffic",
+  { skip: process.env.ABSERVICE_DISPLAY_BROWSER !== "true" },
+  async () => {
+    let origin, remote;
+    const seen = [];
+    const server = createServer((request, response) => {
+      const path = new URL(request.url, "http://fixture.invalid").pathname;
+      seen.push(path);
+      if (path === "/iframe-pending.css") return;
+      if (path.endsWith(".js")) {
+        response.writeHead(200, {
+          "content-type": "text/javascript",
+          "cache-control": "public,max-age=3600",
+          "x-cache": "Hit from fixture",
+        });
+        response.end(
+          "window.fixtureLoaded=true;" + "/* synthetic payload */".repeat(40),
+        );
+        return;
+      }
+      if (path === "/iframe-missing.png") {
+        response.writeHead(404, {
+          "content-type": "text/plain",
+          "cache-control": "no-store",
+        });
+        response.end("missing");
+        return;
+      }
+      response.writeHead(200, {
+        "content-type": "text/html",
+        "cache-control": "no-store",
+      });
+      if (path === "/source")
+        response.end(
+          `<main><a id="next" href="/destination" onmousedown="document.querySelector('iframe').contentWindow.fetch('/source-frame-late.js')">Next</a></main><iframe src="/source-frame"></iframe>`,
+        );
+      else if (path === "/source-frame")
+        response.end('<script src="/source-frame.js"></script>');
+      else if (path === "/destination")
+        response.end(
+          `<main>Destination</main><iframe src="/same-frame"></iframe><iframe src="${remote}/remote-frame"></iframe><iframe src="/stalled-frame"></iframe>`,
+        );
+      else if (path === "/same-frame")
+        response.end(
+          '<script src="/same-script.js"></script><img src="/iframe-missing.png">',
+        );
+      else if (path === "/remote-frame")
+        response.end(
+          `<script src="/remote-script.js"></script><iframe src="${origin}/nested-frame"></iframe>`,
+        );
+      else if (path === "/nested-frame")
+        response.end('<script src="/nested-script.js"></script>');
+      else if (path === "/stalled-frame")
+        response.end('<link rel="stylesheet" href="/iframe-pending.css">');
+      else response.end("<main>Fixture</main>");
+    });
+    server.listen(0, "0.0.0.0");
+    await once(server, "listening");
+    origin = "http://127.0.0.1:" + server.address().port;
+    remote = "http://localhost:" + server.address().port;
+    try {
+      const report = await runMeasurement({
+        url: origin + "/source",
+        linkSelector: "#next",
+        repeats: 1,
+        windowMs: 500,
+      });
+      assert.equal(report.schemaVersion, 3);
+      const [, linked, direct] = report.samples;
+      assert.deepEqual(direct.comparison, {
+        linkSample: "link-1",
+        sameFinalUrl: true,
+        sameStatus: true,
+        sameHtml: true,
+      });
+      assert(seen.includes("/source-frame-late.js"));
+      for (const sample of [linked, direct]) {
+        assert(
+          sample.frameCoverage.autoAttachedSessions >= 1,
+          "cross-site iframe must use a separate target",
+        );
+        for (const name of ["same", "remote", "nested"]) {
+          const rows = sample.iframeRequests.filter(
+            (r) => new URL(r.url).pathname === `/${name}-script.js`,
+          );
+          assert.equal(
+            rows.length,
+            1,
+            `${name} resource must be counted exactly once`,
+          );
+          assert.equal(rows[0].scope, "iframe");
+          assert.equal(rows[0].finished, true);
+          assert(rows[0].transferBytes > 0);
+        }
+        assert(
+          sample.iframeRequests.every((r) => !r.url.includes("/source-frame")),
+        );
+        assert(sample.requests.every((r) => r.scope === "main"));
+        assert.equal(sample.iframeCategories.Image.httpErrors, 1);
+        assert.equal(sample.iframeCategories.Stylesheet.pending, 1);
+        assert.equal(
+          sample.iframeCategories.Stylesheet.unknownTransferCount,
+          1,
+        );
+        assert.equal(sample.iframeCategories.Script.requests, 3);
+        const all = [...sample.requests, ...sample.iframeRequests];
+        assert.deepEqual(sample.frameTreeCategories, summarize(all));
+      }
+      const reloaded = await runMeasurement({
+        url: origin + "/destination",
+        repeats: 1,
+        windowMs: 500,
+      });
+      for (const sample of reloaded.samples) {
+        assert.equal(sample.iframeCategories.Script.requests, 3);
+        assert.equal(sample.iframeCategories.Stylesheet.pending, 1);
+        assert(sample.frameCoverage.autoAttachedSessions >= 1);
+      }
+      assert(
+        reloaded.samples[1].iframeRequests.some(
+          (row) => row.type === "Script" && browserCache(row),
+        ),
+      );
+      assert.equal(
+        reloaded.samples[1].iframeCategories.Script.cdnNetwork.length,
+        0,
+      );
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  },
+);
 
 test(
   "a real browser distinguishes cover delay, cached fonts and a document stalled before DOMContentLoaded",
@@ -240,3 +380,99 @@ test(
     }
   },
 );
+
+test("measurement freezes request rows before body reads and detaches on initialization failure", async () => {
+  const makePage = (failMethod) => {
+    const session = new EventEmitter();
+    const commands = [];
+    let detached = false;
+    session.send = async (method) => {
+      commands.push(method);
+      if (method === failMethod)
+        throw new Error("Synthetic initialization failure");
+      if (method === "Page.getFrameTree")
+        return { frameTree: { frame: { id: "main" } } };
+      return {};
+    };
+    session.detach = async () => {
+      detached = true;
+    };
+    return {
+      session,
+      commands,
+      get detached() {
+        return detached;
+      },
+      page: {
+        context: () => ({ newCDPSession: async () => session }),
+        waitForTimeout: async () => {},
+        evaluate: async () => ({
+          url: "https://fixture.invalid/",
+          observedUntilMs: 10,
+        }),
+      },
+    };
+  };
+  const fixture = makePage();
+  const emit = (method, event) => fixture.session.emit(method, event);
+  const sample = await measure(
+    fixture.page,
+    "snapshot",
+    async () => {
+      emit("Network.requestWillBeSent", {
+        requestId: "doc",
+        frameId: "main",
+        loaderId: "loader",
+        type: "Document",
+        request: { url: "https://fixture.invalid/" },
+      });
+      emit("Network.loadingFinished", {
+        requestId: "doc",
+        encodedDataLength: 100,
+      });
+      emit("Network.requestWillBeSent", {
+        requestId: "late",
+        frameId: "main",
+        loaderId: "loader",
+        type: "Image",
+        request: { url: "https://fixture.invalid/late.png" },
+      });
+      return {
+        url: () => "https://fixture.invalid/",
+        status: () => 200,
+        body: async () => {
+          emit("Network.loadingFinished", {
+            requestId: "late",
+            encodedDataLength: 999,
+          });
+          return Buffer.from("fixture");
+        },
+      };
+    },
+    10,
+  );
+  assert.equal(sample.categories.Image.pending, 1);
+  assert.equal(sample.categories.Image.knownTransferBytes, 0);
+  assert.equal(
+    sample.requests.find((row) => row.type === "Image").finished,
+    false,
+  );
+  assert(fixture.detached);
+  for (const failMethod of ["Page.enable", "Network.enable"]) {
+    const failing = makePage(failMethod);
+    await assert.rejects(
+      measure(
+        failing.page,
+        "failure",
+        async () => {
+          throw Error("must not navigate");
+        },
+        10,
+      ),
+      /Synthetic initialization failure/,
+    );
+    assert(failing.detached);
+    if (failMethod === "Network.enable")
+      assert(failing.commands.includes("Target.setAutoAttach"));
+  }
+});
