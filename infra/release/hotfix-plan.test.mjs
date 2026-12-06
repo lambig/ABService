@@ -32,7 +32,7 @@ const fixture = (t) => {
   const packages = { '': { workspaces } };
   put('package.json', { workspaces });
   for (const [location, manifest] of Object.entries(members)) {
-    put(location + '/package.json', manifest);
+    put(location + '/package.json', { ...manifest, abservice: { ciTracks: [location === 'packages/offline-player' ? 'listening' : 'application'] } });
     packages['node_modules/' + manifest.name] = { link: true, resolved: location };
   }
   put('package-lock.json', { packages });
@@ -68,6 +68,22 @@ test('public hotfix uses the supplied production tree, not current main or dirty
   assert.equal(f.git('status', '--porcelain'), before);
   const output = JSON.parse(execFileSync(process.execPath, [cli, f.repository, f.base, candidate], { encoding: 'utf8' }));
   assert.deepEqual(output, plan);
+});
+
+test('candidate manifests without ownership keep both workspace tracks', (t) => {
+  const f = fixture(t);
+  f.put('frontend-public/package.json', { name: 'public', dependencies: { shared: '*' } });
+  const base = f.commit();
+  f.put('frontend-public/src/page.ts', 'fix');
+  const plan = f.plan(f.commit(), { base });
+  assert.deepEqual(plan.affectedJobs, ['frontend-check', 'e2e', 'listening-check']);
+  assert.ok(plan.remainingJobs.includes('iac-check'));
+});
+
+test('candidate ownership declarations are validated before returning a hotfix plan', (t) => {
+  const f = fixture(t);
+  f.put('frontend-public/package.json', { name: 'public', abservice: { ciTracks: ['unknown'] } });
+  assert.throws(() => f.plan(f.commit()), /Invalid abservice.ciTracks/);
 });
 
 test('deleted paths and both sides of renames remain in the production delta', (t) => {

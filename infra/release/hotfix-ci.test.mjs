@@ -23,7 +23,7 @@ const fixture = (t, changed = 'frontend-public/src/page.ts') => {
   put('package.json', { workspaces });
   put('package-lock.json', { packages: { '': { workspaces }, ...Object.fromEntries(workspaces.map((name) =>
     ['node_modules/' + name, { link: true, resolved: name }])) } });
-  for (const name of workspaces) put(name + '/package.json', { name });
+  for (const name of workspaces) put(name + '/package.json', { name, abservice: { ciTracks: ['application'] } });
   const paths = ['.github/workflows/ci.yml', 'scripts/ci.mjs', 'scripts/ci-policy.mjs',
     'scripts/browser-policy.mjs', 'scripts/public-e2e-inputs.mjs'];
   for (const path of paths) put(path, readFileSync(new URL('../../' + path, import.meta.url), 'utf8'));
