@@ -34,6 +34,13 @@ export const requiredJobNames = (source) => {
     return expanded;
   });
 };
+// Daily evidence must use the controller's workflow and selection/aggregation rules.
+export const dailyContractPaths = [
+  '.github/workflows/ci.yml', 'scripts/ci.mjs',
+  'scripts/ci-policy.mjs', 'scripts/browser-policy.mjs',
+];
+const dailyContract = new Map(dailyContractPaths.map((path) => [path,
+  readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n')]));
 export const requiredJobs = requiredJobNames(workflowSource);
 assert.ok(requiredJobs.includes('CI gate'));
 assert.equal(new Set(requiredJobs).size, requiredJobs.length);
@@ -58,12 +65,23 @@ export const verifyCandidate = async (input, read, isOnMain) => {
   assert.equal(run.repository?.full_name, repository);
   assert.equal(run.head_repository?.full_name, repository, 'Fork CI is not release evidence');
   // Older production tags predate the release push trigger; dispatch CI on the candidate branch.
-  assert.ok(['push', 'workflow_dispatch'].includes(run.event), 'Only candidate push/manual CI is release evidence');
-  assert.equal(run.head_branch, branch);
+  const daily = run.event === 'schedule';
+  assert.ok(['push', 'workflow_dispatch', 'schedule'].includes(run.event), 'Only candidate push/manual or main daily CI is release evidence');
+  assert.equal(run.head_branch, daily ? 'main' : branch);
   assert.equal(run.head_sha, commit);
   assert.equal(run.status, 'completed');
   assert.equal(run.conclusion, 'success');
   assert.ok(Number.isSafeInteger(run.run_attempt) && run.run_attempt > 0);
+  if (daily) {
+    for (const [path, expected] of dailyContract) {
+      const file = await read(`contents/${path}?ref=${commit}`);
+      assert.equal(file.type, 'file');
+      assert.equal(file.encoding, 'base64');
+      assert.equal(typeof file.content, 'string');
+      assert.equal(Buffer.from(file.content, 'base64').toString('utf8').replaceAll('\r\n', '\n'),
+        expected, `Daily CI contract changed: ${path}; run candidate CI`);
+    }
+  }
   const jobs = [];
   for (let page = 1; ; page += 1) {
     const response = await read(`actions/runs/${runId}/attempts/${run.run_attempt}/jobs?per_page=100&page=${page}`);
