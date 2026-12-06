@@ -174,3 +174,32 @@ test('missing declared workspace and symlink manifests are rejected', (t) => {
   f.git('commit', '-m', 'symlink fixture');
   assert.throws(() => f.plan(f.git('rev-parse', 'HEAD')), /regular JSON/);
 });
+
+test('submodule updates cannot be hidden by local config or dirty .gitmodules', (t) => {
+  const f = fixture(t);
+  const modules = '[submodule "fixture"]\n\tpath = vendor/fixture\n\turl = https://example.test/fixture.git\n';
+  f.put('.gitmodules', modules);
+  f.git('add', '.gitmodules');
+  f.git('update-index', '--add', '--cacheinfo', '160000,' + f.base + ',vendor/fixture');
+  f.git('commit', '-m', 'base gitlink');
+  const base = f.git('rev-parse', 'HEAD');
+  f.git('update-index', '--cacheinfo', '160000,' + base + ',vendor/fixture');
+  f.put('frontend-public/src/page.ts', 'fix');
+  f.git('add', 'frontend-public/src/page.ts');
+  f.git('commit', '-m', 'candidate gitlink and frontend');
+  const candidate = f.git('rev-parse', 'HEAD');
+  const check = () => {
+    const plan = f.plan(candidate, { base });
+    assert.deepEqual(plan.files, ['frontend-public/src/page.ts', 'vendor/fixture']);
+    assert.deepEqual(plan.affectedJobs, Object.keys(jobs));
+  };
+  check();
+  f.git('config', 'diff.ignoreSubmodules', 'all');
+  check();
+  f.git('config', '--unset', 'diff.ignoreSubmodules');
+  f.git('config', 'submodule.fixture.ignore', 'all');
+  check();
+  f.git('config', '--unset', 'submodule.fixture.ignore');
+  f.put('.gitmodules', modules + '\tignore = all\n');
+  check();
+});

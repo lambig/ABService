@@ -24,7 +24,7 @@ export const planHotfix = ({ repository, base, candidate }) => {
   for (const commit of [base, candidate]) assert.equal(git('cat-file', '-t', commit).trim(), 'commit');
   git('merge-base', '--is-ancestor', base, candidate);
   // Compare the two trees directly. PR merge-base/main changes are not the production delta.
-  const files = git('diff', '--no-ext-diff', '--no-textconv', '--name-only', '--no-renames', '-z', base, candidate, '--')
+  const files = git('diff', '--no-ext-diff', '--no-textconv', '--name-only', '--no-renames', '--ignore-submodules=none', '-z', base, candidate, '--')
     .split('\0').filter(Boolean);
   assert.ok(files.length > 0, 'The candidate has no changes from the supplied base');
   const tree = new Map(git('ls-tree', '-r', '-z', '--full-tree', candidate).split('\0').filter(Boolean).map((entry) => {
