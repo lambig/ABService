@@ -54,8 +54,8 @@ const verify = (responses = fixture(), patch = {}, onMain = true) => verifyCandi
   return responses[path];
 }, () => onMain);
 
-test('neither a missing nor unsuccessful OS leg can pass release validation', async () => {
-  for (const name of ['Listening frontend (ubuntu-latest)', 'Listening frontend (windows-latest)']) {
+test('neither a missing nor unsuccessful OS or offline-player leg can pass release validation', async () => {
+  for (const name of requiredJobs.filter(name => name.startsWith('Listening frontend') || name.startsWith('Offline player integration'))) {
     for (const outcome of ['missing', 'duplicate', 'skipped', 'failure', 'cancelled']) {
       const responses = fixture();
       const page = responses['actions/runs/123/attempts/2/jobs?per_page=100&page=1'];
@@ -240,4 +240,17 @@ test('daily success cannot substitute a different candidate, partial attempt or 
     await assert.rejects(verify(responses));
   }
   await assert.rejects(verify(dailyFixture(), {}, false));
+});
+
+test('the fixed two-shard contract expands both names and rejects changed or dynamic shard shapes', () => {
+  const workflow = 'name: CI\njobs:\n  check:\n    name: Player (${{ matrix.shard }}/2)\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2]\n';
+  assert.deepEqual(requiredJobNames(workflow), ['Player (1/2)', 'Player (2/2)']);
+  assert.deepEqual(requiredJobs.filter(name => name.startsWith('Offline player integration')), [
+    'Offline player integration (Chromium / SW / OPFS / FLAC) (1/2)',
+    'Offline player integration (Chromium / SW / OPFS / FLAC) (2/2)',
+  ]);
+  for (const invalid of [workflow.replace('[1, 2]', '[1, 1]'), workflow.replace('[1, 2]', '[1, 2, 3]'),
+    workflow.replace('matrix.shard', 'matrix.other'), workflow.replace('        shard:', '        include: []\n        shard:')]) {
+    assert.throws(() => requiredJobNames(invalid));
+  }
 });
