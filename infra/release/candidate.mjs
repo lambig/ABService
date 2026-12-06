@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 // The controller's CI contract is authoritative. A partial rerun must not omit a required job.
 const workflowSource = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-// Only the workflow's current static jobs and single, literal OS matrix are supported.
+// Only static jobs, the literal OS matrix and the fixed two-shard matrix are supported.
 // Reject new matrix shapes until their expansion is explicitly covered here.
 export const requiredJobNames = (source) => {
   const jobs = source.replaceAll('\r\n', '\n').split('\njobs:\n');
@@ -25,11 +25,13 @@ export const requiredJobNames = (source) => {
     assert.equal(strategies.length, 1, 'Expected one CI strategy');
     const strategy = strategies[0][1];
     const matrix = strategy.match(/^(?:      fail-fast: (?:true|false)\n)?      matrix:\n        os: \[([a-z0-9-]+(?:, [a-z0-9-]+)*)\]\n$/);
-    assert.ok(matrix, 'Unsupported CI matrix; update the candidate contract');
-    const platforms = matrix[1].split(', ');
+    const shards = /^(?:      fail-fast: (?:true|false)\n)?      matrix:\n        shard: \[1, 2\]\n$/.test(strategy);
+    assert.ok(matrix || shards, 'Unsupported CI matrix; update the candidate contract');
+    const key = shards ? '${{ matrix.shard }}' : '${{ matrix.os }}';
+    const platforms = shards ? ['1', '2'] : matrix[1].split(', ');
     assert.equal(new Set(platforms).size, platforms.length, 'Duplicate CI matrix OS');
-    assert.equal(name.split('${{ matrix.os }}').length, 2, 'Matrix name must identify its OS');
-    const expanded = platforms.map((os) => name.replace('${{ matrix.os }}', os));
+    assert.equal(name.split(key).length, 2, 'Matrix name must identify its member');
+    const expanded = platforms.map((os) => name.replace(key, os));
     assert.ok(expanded.every((value) => !value.includes('${{')), 'Unsupported dynamic CI name');
     return expanded;
   });

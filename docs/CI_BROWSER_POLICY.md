@@ -27,6 +27,8 @@ applicationジョブはブラウザ省略時もスタック準備、公開デー
 
 シナリオは `e2e/src/specs/` またはブラウザworkspaceの `e2e/` に置く。共通処理は同じテストディレクトリかapplicationの `e2e/src/support/`・`e2e/scripts/` に置き、別workspaceの利用はpackage依存へ宣言する。新しい `test:browser` workspaceはsuite/jobへ、applicationシナリオはPlaywrightのproject分類へ登録する。
 
+offline-playerはCIで2つのrunnerへspec単位で分割し、それぞれ専用の試験サーバーと1 workerで実行する。サーバーが返す版の切替は同じrunner内で直列に保つ。限定選択は分割前に全指定specの収集を照合し、選択全体がゼロ件なら失敗する。選択全体が存在し、片側に割当がない場合だけ、その片側を正常終了する。PCから端末への準備フローは2側で一度実行する。候補CIの照合は両方のjob名の成功を要求する。
+
 CI gateは選択されていないジョブのskipだけを認める。release・手動・日次CIは全ジョブと全ブラウザの成功を必須とし、デプロイ前にもapplicationの `Run E2E` 成功を確認する。候補変更・旧タグからのhotfixは [RELEASE_WORKFLOW](RELEASE_WORKFLOW.md) に従う。新しい検査が必要な旧候補はCI定義も揃える。
 
 日次CIは実行対象のmainのSHAで全件を検査し、通常pushとは別の排他グループを使う。日次で選択漏れが分かった場合は該当入力のPR選択規則を直す。同じ候補SHAの日次成功を本番リリース前の検証に使う条件は [RELEASE_WORKFLOW](RELEASE_WORKFLOW.md) に従う。hotfixの出荷条件は、この選択規則とは別に扱う。
