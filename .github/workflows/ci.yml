@@ -50,7 +50,7 @@ jobs:
       - name: Verify CI selection and aggregation
         run: node --test scripts/ci-policy.test.mjs scripts/browser-*.test.mjs scripts/public-e2e-inputs.test.mjs scripts/admin-audio-bridge.test.mjs e2e/scripts/start-backend.test.mjs
       - name: Verify research input isolation
-        run: node --test scripts/research/build-memory-source.test.mjs
+        run: node --test scripts/research/build-memory-source.test.mjs scripts/research/public-performance-budget.test.mjs
       - name: Install pinned JJ for publication path checks
         run: |
           bash scripts/install-jj.sh "$RUNNER_TEMP/abservice-jj"
