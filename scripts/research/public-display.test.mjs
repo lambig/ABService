@@ -84,13 +84,19 @@ test(
       });
       if (path === "/source")
         response.end(
-          `<main><a id="next" href="/destination" onmousedown="document.querySelector('iframe').contentWindow.fetch('/source-frame-late.js')">Next</a></main><iframe src="/source-frame"></iframe>`,
+          `<main><a id="next" href="/destination" onmousedown="document.querySelector('iframe').contentWindow.fetch('/source-frame-late.js')" onclick="setTimeout(()=>{const frame=document.createElement('iframe');frame.src='/source-late-frame';document.body.append(frame)},50)">Next</a></main><iframe src="/source-frame"></iframe>`,
         );
       else if (path === "/source-frame")
         response.end('<script src="/source-frame.js"></script>');
+      else if (path === "/source-late-frame")
+        response.end('<script src="/source-frame-after-request.js"></script>');
       else if (path === "/destination")
-        response.end(
-          `<main>Destination</main><iframe src="/same-frame"></iframe><iframe src="${remote}/remote-frame"></iframe><iframe src="/stalled-frame"></iframe>`,
+        setTimeout(
+          () =>
+            response.end(
+              `<main>Destination</main><iframe src="/same-frame"></iframe><iframe src="${remote}/remote-frame"></iframe><iframe src="/stalled-frame"></iframe>`,
+            ),
+          250,
         );
       else if (path === "/same-frame")
         response.end(
@@ -126,6 +132,8 @@ test(
         sameHtml: true,
       });
       assert(seen.includes("/source-frame-late.js"));
+      assert(seen.includes("/source-late-frame"));
+      assert(seen.includes("/source-frame-after-request.js"));
       for (const sample of [linked, direct]) {
         assert(
           sample.frameCoverage.autoAttachedSessions >= 1,
@@ -145,7 +153,11 @@ test(
           assert(rows[0].transferBytes > 0);
         }
         assert(
-          sample.iframeRequests.every((r) => !r.url.includes("/source-frame")),
+          sample.iframeRequests.every(
+            (r) =>
+              !r.url.includes("/source-frame") &&
+              !r.url.includes("/source-late-frame"),
+          ),
         );
         assert(sample.requests.every((r) => r.scope === "main"));
         assert.equal(sample.iframeCategories.Image.httpErrors, 1);

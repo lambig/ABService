@@ -96,14 +96,21 @@ export async function measure(page, label, navigate, windowMs) {
     const requests = new Map();
     const destinationFrames = new Set([mainFrame]);
     let documentLoader;
+    let documentCommitted = false;
     observer = await observeFrameSessions(session, (target, targetSession) => {
       target.on("Page.frameAttached", ({ frameId, parentFrameId }) => {
-        if (documentLoader && destinationFrames.has(parentFrameId))
+        if (documentCommitted && destinationFrames.has(parentFrameId))
           destinationFrames.add(frameId);
       });
       target.on("Page.frameNavigated", ({ frame }) => {
-        if (documentLoader && destinationFrames.has(frame.parentId))
+        if (frame.id === mainFrame && frame.loaderId === documentLoader) {
+          // Request start precedes commit: the source can still create frames while waiting.
+          documentCommitted = true;
+          destinationFrames.clear();
+          destinationFrames.add(mainFrame);
+        } else if (documentCommitted && destinationFrames.has(frame.parentId)) {
           destinationFrames.add(frame.id);
+        }
       });
       target.on("Network.requestWillBeSent", (event) => {
         if (
@@ -112,6 +119,7 @@ export async function measure(page, label, navigate, windowMs) {
           event.loaderId !== documentLoader
         ) {
           documentLoader = event.loaderId;
+          documentCommitted = false;
           requests.clear();
           destinationFrames.clear();
           destinationFrames.add(mainFrame);
