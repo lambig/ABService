@@ -1,7 +1,15 @@
 import { Agent } from 'node:http';
+import { bypassCardAssetProxy } from '../infra/functions/card-asset-proxy.mjs';
 import svelte from '@astrojs/svelte';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, envField } from 'astro/config';
+
+const assetProxy = {
+  target: process.env.DEV_ASSET_ORIGIN ?? 'http://127.0.0.1:9000/abservice-assets',
+  changeOrigin: true,
+  agent: new Agent({ keepAlive: true }),
+  bypass: bypassCardAssetProxy,
+};
 
 /*
  * 公開サイトは静的出力（DECISIONS 24 / #125）。記事とアルバムはビルド時に取得して HTML へ焼き込み、
@@ -56,15 +64,13 @@ export default defineConfig({
      * 開発サーバでもアセットを配る。本番はこの経路を CloudFront の別のビヘイビアが受けて S3 を読むため、
      * 組み上がった成果物の中にこの経路のファイルは無い（`infra/README.md`）。取り次がないと、カバー画像は
      * 開発中だけ出ない。取り次ぎ先はローカルの MinIO で、配信対象の接頭辞だけが鍵なしで読める
-     * （`docker-compose.yml` の minio-init）。E2E の配信は同じことを `e2e/scripts/serve-app.mjs` が行う。
+     * （`docker-compose.yml` の minio-init）。生成カードの正規 URL だけは同じ保存キーのローカル画像を読む。
+     * E2E の配信は同じことを `e2e/scripts/serve-app.mjs` が行う。
      */
+    preview: { proxy: { '/assets': assetProxy } },
     server: {
       proxy: {
-        '/assets': {
-          target: process.env.DEV_ASSET_ORIGIN ?? 'http://127.0.0.1:9000/abservice-assets',
-          changeOrigin: true,
-          agent: new Agent({ keepAlive: true }),
-        },
+        '/assets': assetProxy,
       },
     },
   },

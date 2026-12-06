@@ -24,6 +24,11 @@ override_resource {
   target = aws_lambda_function.static_page_404
   values = { qualified_arn = "arn:aws:lambda:us-east-1:123456789012:function:example-edge:1" }
 }
+override_resource {
+  target          = aws_cloudfront_function.card_asset_request
+  override_during = plan
+  values          = { arn = "arn:aws:cloudfront::123456789012:function/example-card-assets" }
+}
 variables {
   region              = "us-east-1"
   account_id          = "123456789012"
@@ -45,8 +50,8 @@ run "disabled_preparation" {
     error_message = "Keep the existing default API response wait."
   }
   assert {
-    condition     = !aws_cloudfront_distribution.main.enabled && aws_cloudfront_distribution.main.price_class == "PriceClass_All" && length(aws_cloudfront_distribution.main.aliases) == 0 && length(aws_cloudfront_distribution.main.ordered_cache_behavior) == 5
-    error_message = "Preparation must keep global delivery disabled, without aliases, and retain all six routes."
+    condition     = !aws_cloudfront_distribution.main.enabled && aws_cloudfront_distribution.main.price_class == "PriceClass_All" && length(aws_cloudfront_distribution.main.aliases) == 0 && length(aws_cloudfront_distribution.main.ordered_cache_behavior) == 4
+    error_message = "Preparation must keep global delivery disabled, without aliases, and keep the five-behavior Free limit."
   }
   assert {
     condition     = alltrue([for b in concat(tolist(aws_cloudfront_distribution.main.default_cache_behavior), tolist(aws_cloudfront_distribution.main.ordered_cache_behavior)) : b.response_headers_policy_id == null && length(b.forwarded_values) == 0 && length(b.lambda_function_association) == 1 && length([for f in b.function_association : f if f.event_type == "viewer-response"]) == 1])
@@ -72,14 +77,14 @@ run "disabled_preparation" {
 run "immutable_card_covers" {
   command = plan
   assert {
-    condition = length([for b in aws_cloudfront_distribution.main.ordered_cache_behavior : b if b.path_pattern == "/_astro/card-v1/*"]) == 1 && alltrue([
+    condition = length(aws_cloudfront_distribution.main.ordered_cache_behavior) == 4 && alltrue([
       for b in aws_cloudfront_distribution.main.ordered_cache_behavior :
-      b.target_origin_id == "public" && b.cache_policy_id == "658327ea-f89d-4fab-a63d-7e88639e58f6" &&
+      b.target_origin_id == "assets" && b.cache_policy_id == "658327ea-f89d-4fab-a63d-7e88639e58f6" &&
       toset(b.allowed_methods) == toset(["GET", "HEAD"]) && b.origin_request_policy_id == null &&
-      length([for f in b.function_association : f if f.event_type == "viewer-request"]) == 0
-      if b.path_pattern == "/_astro/card-v1/*"
+      length([for f in b.function_association : f if f.event_type == "viewer-request" && f.function_arn == aws_cloudfront_function.card_asset_request.arn]) == 1
+      if b.path_pattern == "/assets/*"
     ])
-    error_message = "Immutable card covers must be cached at the public origin without HTML rewrites or API forwarding."
+    error_message = "Cards must reuse the assets cache behavior and a bounded public-origin selector without another behavior or forwarding policy."
   }
   assert {
     condition = one(aws_cloudfront_distribution.main.default_cache_behavior).cache_policy_id == "4135ea2d-6df8-44a3-9df3-4b5a84be39ad" && alltrue([
