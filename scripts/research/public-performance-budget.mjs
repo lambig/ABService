@@ -296,7 +296,8 @@ export function evaluatePerformanceBudget(report, contract) {
         if (
           scope === "main" &&
           row.type === "Document" &&
-          row.url === expected.url &&
+          // CDP request URLs omit fragments; page identity above remains exact.
+          row.url === expected.url.split("#", 1)[0] &&
           row.status === 200 &&
           row.finished === true
         )

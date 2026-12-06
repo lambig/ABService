@@ -395,3 +395,50 @@ test("invalid contracts fail early instead of silently disabling a limit", () =>
     );
   }
 });
+
+test("fragment navigation matches its fragment-free document request", () => {
+  const { report, contract } = fixture();
+  for (let index = 0; index < report.samples.length; index++) {
+    const fragment = index === 0 ? "#top" : "#section";
+    report.samples[index].metrics.url += fragment;
+    contract.samples[index].url += fragment;
+  }
+  assert.equal(
+    evaluatePerformanceBudget(report, contract).networkOutcome,
+    "PASS",
+  );
+});
+
+test("fragment differences still invalidate page identity", () => {
+  const { report, contract } = fixture();
+  report.samples[1].metrics.url += "#different";
+  const result = evaluatePerformanceBudget(report, contract);
+  assert.equal(result.networkOutcome, "INDETERMINATE");
+  assert.ok(
+    result.findings.some(
+      (finding) => finding.code === "sample-identity-mismatch",
+    ),
+  );
+});
+
+test("document matching retains query strings and encoded hash characters", () => {
+  for (const suffix of ["?edition=2", "%23section"]) {
+    const { report, contract } = fixture();
+    for (const index of [1, 2]) {
+      report.samples[index].metrics.url += suffix + "#section";
+      contract.samples[index].url += suffix + "#section";
+    }
+    const missing = evaluatePerformanceBudget(report, contract);
+    assert.equal(missing.networkOutcome, "INDETERMINATE");
+    assert.ok(
+      missing.findings.some(
+        (finding) => finding.code === "main-document-incomplete",
+      ),
+    );
+    for (const index of [1, 2]) report.samples[index].requests[0].url += suffix;
+    assert.equal(
+      evaluatePerformanceBudget(report, contract).networkOutcome,
+      "PASS",
+    );
+  }
+});
