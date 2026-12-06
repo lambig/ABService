@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
+import { observeFrameSessions } from "./frame-network.mjs";
 
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 export const browserCache = (row) =>
@@ -87,77 +88,114 @@ function observeDisplay() {
 
 export async function measure(page, label, navigate, windowMs) {
   const session = await page.context().newCDPSession(page);
-  await session.send("Page.enable");
-  const { frameTree } = await session.send("Page.getFrameTree");
-  const mainFrame = frameTree.frame.id;
-  await session.send("Network.enable");
-  const requests = new Map();
-  let documentLoader;
-  session.on("Network.requestWillBeSent", (event) => {
-    if (event.frameId !== mainFrame) return;
-    if (event.type === "Document" && event.loaderId !== documentLoader) {
-      documentLoader = event.loaderId;
-      requests.clear();
-    }
-    // Clicking a link can scroll the source and trigger lazy resources before navigation.
-    // Only requests belonging to the measured destination document count.
-    if (documentLoader === undefined || event.loaderId !== documentLoader)
-      return;
-    // Redirect responses are not separately itemized. Mark them so totals cannot imply completeness.
-    requests.set(event.requestId, {
-      url: event.request.url,
-      type: event.type,
-      transferBytes: null,
-      finished: false,
-      redirected: Boolean(event.redirectResponse),
-    });
-  });
-  session.on("Network.requestServedFromCache", (event) => {
-    const row = requests.get(event.requestId);
-    if (row) row.servedFromCache = true;
-  });
-  session.on("Network.responseReceived", (event) => {
-    const row = requests.get(event.requestId);
-    if (!row) return;
-    const headers = Object.fromEntries(
-      Object.entries(event.response.headers).map(([k, v]) => [
-        k.toLowerCase(),
-        v,
-      ]),
-    );
-    Object.assign(row, {
-      status: event.response.status,
-      mimeType: event.response.mimeType,
-      fromDiskCache: event.response.fromDiskCache ?? false,
-      fromServiceWorker: event.response.fromServiceWorker ?? false,
-      headers: Object.fromEntries(
-        [
-          "cache-control",
-          "content-length",
-          "content-encoding",
-          "age",
-          "x-cache",
-          "vary",
-        ]
-          .filter((key) => key in headers)
-          .map((key) => [key, headers[key]]),
-      ),
-    });
-  });
-  session.on("Network.loadingFinished", (event) => {
-    const row = requests.get(event.requestId);
-    if (row)
-      Object.assign(row, {
-        finished: true,
-        transferBytes: event.encodedDataLength,
-      });
-  });
-  session.on("Network.loadingFailed", (event) => {
-    const row = requests.get(event.requestId);
-    if (row) row.failure = event.errorText;
-  });
-  const startedAt = new Date().toISOString();
+  let observer;
   try {
+    await session.send("Page.enable");
+    const { frameTree } = await session.send("Page.getFrameTree");
+    const mainFrame = frameTree.frame.id;
+    const requests = new Map();
+    const destinationFrames = new Set([mainFrame]);
+    let documentLoader;
+    let documentCommitted = false;
+    observer = await observeFrameSessions(session, (target, targetSession) => {
+      target.on("Page.frameAttached", ({ frameId, parentFrameId }) => {
+        if (documentCommitted && destinationFrames.has(parentFrameId))
+          destinationFrames.add(frameId);
+      });
+      target.on("Page.frameNavigated", ({ frame }) => {
+        if (frame.id === mainFrame && frame.loaderId === documentLoader) {
+          // Request start precedes commit: the source can still create frames while waiting.
+          documentCommitted = true;
+          destinationFrames.clear();
+          destinationFrames.add(mainFrame);
+        } else if (documentCommitted && destinationFrames.has(frame.parentId)) {
+          destinationFrames.add(frame.id);
+        }
+      });
+      target.on("Network.requestWillBeSent", (event) => {
+        if (
+          event.frameId === mainFrame &&
+          event.type === "Document" &&
+          event.loaderId !== documentLoader
+        ) {
+          documentLoader = event.loaderId;
+          documentCommitted = false;
+          requests.clear();
+          destinationFrames.clear();
+          destinationFrames.add(mainFrame);
+        }
+        // Source-page work before the destination navigation remains outside this sample.
+        if (!documentLoader || !destinationFrames.has(event.frameId)) return;
+        if (event.frameId === mainFrame && event.loaderId !== documentLoader)
+          return;
+        const previous = requests.get(event.requestId);
+        // A document request can move between the parent and an OOPIF session.
+        // Chromium retains its requestId; do not count that handoff twice.
+        if (
+          previous &&
+          !event.redirectResponse &&
+          previous.url === event.request.url &&
+          previous.frameId === event.frameId
+        )
+          return;
+        requests.set(event.requestId, {
+          url: event.request.url,
+          type: event.type,
+          frameId: event.frameId,
+          scope: event.frameId === mainFrame ? "main" : "iframe",
+          targetSession,
+          transferBytes: null,
+          finished: false,
+          redirected:
+            Boolean(event.redirectResponse) || Boolean(previous?.redirected),
+        });
+      });
+      target.on("Network.requestServedFromCache", (event) => {
+        const row = requests.get(event.requestId);
+        if (row) row.servedFromCache = true;
+      });
+      target.on("Network.responseReceived", (event) => {
+        const row = requests.get(event.requestId);
+        if (!row) return;
+        const headers = Object.fromEntries(
+          Object.entries(event.response.headers).map(([k, v]) => [
+            k.toLowerCase(),
+            v,
+          ]),
+        );
+        Object.assign(row, {
+          status: event.response.status,
+          mimeType: event.response.mimeType,
+          fromDiskCache: event.response.fromDiskCache ?? false,
+          fromServiceWorker: event.response.fromServiceWorker ?? false,
+          headers: Object.fromEntries(
+            [
+              "cache-control",
+              "content-length",
+              "content-encoding",
+              "age",
+              "x-cache",
+              "vary",
+            ]
+              .filter((key) => key in headers)
+              .map((key) => [key, headers[key]]),
+          ),
+        });
+      });
+      target.on("Network.loadingFinished", (event) => {
+        const row = requests.get(event.requestId);
+        if (row)
+          Object.assign(row, {
+            finished: true,
+            transferBytes: event.encodedDataLength,
+          });
+      });
+      target.on("Network.loadingFailed", (event) => {
+        const row = requests.get(event.requestId);
+        if (row) row.failure = event.errorText;
+      });
+    });
+    const startedAt = new Date().toISOString();
     const response = await navigate();
     // A fixed observation window also completes when fonts or another resource never respond.
     await page.waitForTimeout(windowMs);
@@ -177,7 +215,12 @@ export async function measure(page, label, navigate, windowMs) {
       fontCoverPresent:
         document.documentElement.hasAttribute("data-fonts-loading"),
     }));
-    const rows = [...requests.values()];
+    // Freeze the window before validation or response.body can await more events.
+    const frameRows = structuredClone([...requests.values()]);
+    const attachedAtCutoff = observer.attached;
+    await observer.verify();
+    const rows = frameRows.filter((row) => row.scope === "main");
+    const iframeRows = frameRows.filter((row) => row.scope === "iframe");
     const documentComplete = rows.some(
       (row) =>
         row.type === "Document" && row.url === response?.url() && row.finished,
@@ -191,10 +234,21 @@ export async function measure(page, label, navigate, windowMs) {
       metrics,
       requests: rows,
       categories: summarize(rows),
-      redirectsObserved: rows.some((row) => row.redirected),
+      iframeRequests: iframeRows,
+      iframeCategories: summarize(iframeRows),
+      frameTreeCategories: summarize(frameRows),
+      frameCoverage: {
+        requestedIframeIds: [...new Set(iframeRows.map((row) => row.frameId))],
+        autoAttachedSessions: attachedAtCutoff,
+      },
+      redirectsObserved: frameRows.some((row) => row.redirected),
     };
   } finally {
-    await session.detach();
+    try {
+      await observer?.stop();
+    } finally {
+      await session.detach();
+    }
   }
 }
 
@@ -256,7 +310,10 @@ export async function runMeasurement({
   ) {
     throw new Error("Positive integer repeats and windowMs required");
   }
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({
+    headless: true,
+    args: ["--site-per-process"],
+  });
   try {
     const samples = [];
     for (let index = 1; index <= repeats; index++) {
@@ -334,11 +391,14 @@ export async function runMeasurement({
       }
     }
     return {
-      schemaVersion: 2,
+      schemaVersion: 3,
       target: url,
       browser: await browser.version(),
       node: process.version,
       harnessSha256: hash(await readFile(fileURLToPath(import.meta.url))),
+      frameNetworkSha256: hash(
+        await readFile(new URL("./frame-network.mjs", import.meta.url)),
+      ),
       conditions: {
         repeats,
         windowMsAfterCommit: windowMs,
@@ -346,6 +406,7 @@ export async function runMeasurement({
         height: 844,
         deviceScaleFactor: 2,
         headless: true,
+        siteIsolation: "site-per-process",
         cpuThrottling: "none",
         networkThrottling: "none",
         scroll:
@@ -364,7 +425,8 @@ export async function runMeasurement({
       },
       limits: [
         "DOM/frame observation after DOMContentLoaded, not exact paint time or a performance budget.",
-        "Only main-frame network traffic is counted; iframe traffic and redirect-hop bytes are not complete.",
+        "Main-frame and descendant iframe traffic are separated. Workers, unrelated tabs and redirect-hop bytes are not covered.",
+        "OOPIF targets are briefly paused to attach observers; timings include instrumentation overhead.",
         "Resource Timing zero sizes can mean unavailable cross-origin data, not zero transfer.",
         "Null byte counts and pending requests remain unknown. The fixed window can miss late work.",
         "HTML hashes identify responses; the running source revision is not inferred.",
