@@ -92,8 +92,17 @@ export async function measure(page, label, navigate, windowMs) {
   const mainFrame = frameTree.frame.id;
   await session.send("Network.enable");
   const requests = new Map();
+  let documentLoader;
   session.on("Network.requestWillBeSent", (event) => {
     if (event.frameId !== mainFrame) return;
+    if (event.type === "Document" && event.loaderId !== documentLoader) {
+      documentLoader = event.loaderId;
+      requests.clear();
+    }
+    // Clicking a link can scroll the source and trigger lazy resources before navigation.
+    // Only requests belonging to the measured destination document count.
+    if (documentLoader === undefined || event.loaderId !== documentLoader)
+      return;
     // Redirect responses are not separately itemized. Mark them so totals cannot imply completeness.
     requests.set(event.requestId, {
       url: event.request.url,
@@ -189,7 +198,54 @@ export async function measure(page, label, navigate, windowMs) {
   }
 }
 
-export async function runMeasurement({ url, repeats = 3, windowMs = 5000 }) {
+async function followDocumentLink(page, selector) {
+  const link = page.locator(selector);
+  if ((await link.count()) !== 1)
+    throw new Error("Link selector must match exactly one anchor");
+  const destination = await link.evaluate((element) => {
+    if (
+      !(element instanceof HTMLAnchorElement) ||
+      !element.hasAttribute("href")
+    )
+      throw new Error("A document anchor is required");
+    const target =
+      element.getAttribute("target") ??
+      document.querySelector("base[target]")?.target;
+    const href = new URL(element.href);
+    const current = new URL(location.href);
+    if (
+      element.hasAttribute("download") ||
+      (target && target !== "_self") ||
+      !["http:", "https:"].includes(href.protocol) ||
+      href.origin !== current.origin ||
+      (href.pathname === current.pathname && href.search === current.search)
+    )
+      throw new Error(
+        "A same-origin, same-tab link to another document is required",
+      );
+    return { from: location.href, href: href.href };
+  });
+  return {
+    destination,
+    navigate: async () => {
+      const [response] = await Promise.all([
+        page.waitForNavigation({ waitUntil: "commit", timeout: 30000 }),
+        link.click({ noWaitAfter: true, timeout: 30000 }),
+      ]);
+      if (!response) throw new Error("Link did not load a new document");
+      if (new URL(response.url()).origin !== new URL(destination.from).origin)
+        throw new Error("Link redirected outside the source origin");
+      return response;
+    },
+  };
+}
+
+export async function runMeasurement({
+  url,
+  repeats = 3,
+  windowMs = 5000,
+  linkSelector,
+}) {
   if (!["http:", "https:"].includes(new URL(url).protocol))
     throw new Error("HTTP(S) URL required");
   if (
@@ -204,13 +260,14 @@ export async function runMeasurement({ url, repeats = 3, windowMs = 5000 }) {
   try {
     const samples = [];
     for (let index = 1; index <= repeats; index++) {
-      const context = await browser.newContext({
+      const contextOptions = {
         viewport: { width: 390, height: 844 },
         deviceScaleFactor: 2,
         locale: "ja-JP",
         timezoneId: "Asia/Tokyo",
         serviceWorkers: "block",
-      });
+      };
+      const context = await browser.newContext(contextOptions);
       try {
         await context.addInitScript(observeDisplay);
         const page = await context.newPage();
@@ -222,20 +279,62 @@ export async function runMeasurement({ url, repeats = 3, windowMs = 5000 }) {
             windowMs,
           ),
         );
-        samples.push(
-          await measure(
+        if (linkSelector !== undefined) {
+          const { destination, navigate } = await followDocumentLink(
             page,
-            "reload-" + index,
-            () => page.reload({ waitUntil: "commit", timeout: 30000 }),
+            linkSelector,
+          );
+          const linked = await measure(
+            page,
+            "link-" + index,
+            navigate,
             windowMs,
-          ),
-        );
+          );
+          linked.link = destination;
+          samples.push(linked);
+          // An independent context measures the same destination without the source page's cache.
+          const coldContext = await browser.newContext(contextOptions);
+          try {
+            await coldContext.addInitScript(observeDisplay);
+            const coldPage = await coldContext.newPage();
+            const direct = await measure(
+              coldPage,
+              "target-cold-" + index,
+              () =>
+                coldPage.goto(destination.href, {
+                  waitUntil: "commit",
+                  timeout: 30000,
+                }),
+              windowMs,
+            );
+            direct.comparison = {
+              linkSample: linked.label,
+              sameFinalUrl: direct.metrics.url === linked.metrics.url,
+              sameHtml:
+                direct.htmlSha256 !== null &&
+                direct.htmlSha256 === linked.htmlSha256,
+              sameStatus: direct.status === linked.status,
+            };
+            samples.push(direct);
+          } finally {
+            await coldContext.close();
+          }
+        } else {
+          samples.push(
+            await measure(
+              page,
+              "reload-" + index,
+              () => page.reload({ waitUntil: "commit", timeout: 30000 }),
+              windowMs,
+            ),
+          );
+        }
       } finally {
         await context.close();
       }
     }
     return {
-      schemaVersion: 1,
+      schemaVersion: 2,
       target: url,
       browser: await browser.version(),
       node: process.version,
@@ -249,9 +348,19 @@ export async function runMeasurement({ url, repeats = 3, windowMs = 5000 }) {
         headless: true,
         cpuThrottling: "none",
         networkThrottling: "none",
-        scroll: "none",
+        scroll:
+          linkSelector === undefined
+            ? "none"
+            : "link click may scroll the anchor into view",
         cold: "new browser context; not a forced CDN miss",
-        reload: "same page/context reload; not link navigation",
+        mode: linkSelector === undefined ? "reload" : "document-link",
+        ...(linkSelector === undefined
+          ? { reload: "same page/context reload; not link navigation" }
+          : {
+              linkSelector,
+              order:
+                "source cold, link in same context, target cold in separate context",
+            }),
       },
       limits: [
         "DOM/frame observation after DOMContentLoaded, not exact paint time or a performance budget.",
@@ -259,6 +368,8 @@ export async function runMeasurement({ url, repeats = 3, windowMs = 5000 }) {
         "Resource Timing zero sizes can mean unavailable cross-origin data, not zero transfer.",
         "Null byte counts and pending requests remain unknown. The fixed window can miss late work.",
         "HTML hashes identify responses; the running source revision is not inferred.",
+        "Link comparisons require matching final URL, status and HTML; cache warmth is observed, not assumed.",
+        "Sequential samples do not isolate network/CDN variation or establish a performance budget.",
         "Reports contain target URLs and content identifiers; retain operational reports privately.",
       ],
       samples,
@@ -275,6 +386,7 @@ if (
   const { values } = parseArgs({
     options: {
       url: { type: "string" },
+      link: { type: "string" },
       out: { type: "string" },
       repeats: { type: "string", default: "3" },
       "window-ms": { type: "string", default: "5000" },
@@ -284,6 +396,7 @@ if (
     throw new Error("--url and --out are required");
   const report = await runMeasurement({
     url: values.url,
+    linkSelector: values.link,
     repeats: Number(values.repeats),
     windowMs: Number(values["window-ms"]),
   });

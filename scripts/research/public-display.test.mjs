@@ -52,7 +52,12 @@ test(
     const font = await readFile(
       require.resolve("@fontsource/klee-one/files/klee-one-latin-400-normal.woff2"),
     );
+    const navigationRequests = [];
     const server = createServer((request, response) => {
+      navigationRequests.push({
+        url: request.url,
+        referer: request.headers.referer ?? null,
+      });
       const path = new URL(request.url, "http://fixture.invalid").pathname;
       if (path === "/pending.css") return;
       if (path === "/missing.png") {
@@ -80,7 +85,12 @@ test(
         <style>@font-face{font-family:Fixture;src:url('/font.woff2')}main{font-family:Fixture}
         .font-loading-cover{display:none}html[data-fonts-loading] .font-loading-cover{display:block;position:fixed;inset:0;background:white}</style>
         ${path === "/stalled" ? '<link rel="stylesheet" href="/pending.css">' : ""}
-        </head><body><main><h1>Readable synthetic content</h1>
+        </head><body><main><h1>Readable synthetic content: ${path}</h1>
+        <a id="next" href="/destination" onmousedown="fetch('/source-only-before-navigation')">Next page</a>
+        <a id="external" href="https://fixture.invalid/other">External</a>
+        <a id="fragment" href="#section">Section</a>
+        <a id="download" download href="/destination">Download</a>
+        <a id="new-tab" target="_blank" href="/destination">New tab</a>
         ${path === "/image404" ? '<img src="/missing.png" alt="Missing fixture">' : ""}</main><div class="font-loading-cover"></div>
         <script>setTimeout(()=>document.documentElement.removeAttribute('data-fonts-loading'),250)</script>
         </body></html>`);
@@ -110,6 +120,80 @@ test(
         reload.requests.some((row) => row.type === "Font" && browserCache(row)),
       );
       assert.equal(reload.categories.Font.cdnNetwork.length, 0);
+
+      const journey = await runMeasurement({
+        url: origin + "/source",
+        repeats: 1,
+        windowMs: 650,
+        linkSelector: "#next",
+      });
+      const [source, linked, targetCold] = journey.samples;
+      assert.equal(journey.conditions.mode, "document-link");
+      assert.deepEqual(
+        journey.samples.map((sample) => sample.label),
+        ["cold-1", "link-1", "target-cold-1"],
+      );
+      assert.equal(source.metrics.url, origin + "/source");
+      assert.notEqual(source.htmlSha256, linked.htmlSha256);
+      assert.deepEqual(
+        navigationRequests.filter((request) => request.url === "/destination"),
+        [
+          { url: "/destination", referer: origin + "/source" },
+          { url: "/destination", referer: null },
+        ],
+      );
+      assert.equal(linked.metrics.url, origin + "/destination");
+      assert(
+        navigationRequests.some(
+          (request) => request.url === "/source-only-before-navigation",
+        ),
+      );
+      assert(
+        !linked.requests.some((request) =>
+          request.url.endsWith("/source-only-before-navigation"),
+        ),
+      );
+      assert.equal(linked.metrics.navigation[0].type, "navigate");
+      assert.equal(linked.metrics.navigation[0].redirectCount, 0);
+      assert.deepEqual(linked.link, {
+        from: origin + "/source",
+        href: origin + "/destination",
+      });
+      assert.deepEqual(targetCold.comparison, {
+        linkSample: "link-1",
+        sameFinalUrl: true,
+        sameHtml: true,
+        sameStatus: true,
+      });
+      assert(
+        linked.requests.some((row) => row.type === "Font" && browserCache(row)),
+      );
+      assert.equal(linked.categories.Font.cdnNetwork.length, 0);
+      assert(
+        targetCold.requests.some(
+          (row) =>
+            row.type === "Font" && row.transferBytes > 0 && !browserCache(row),
+        ),
+      );
+      for (const selector of [
+        "#external",
+        "#fragment",
+        "#download",
+        "#new-tab",
+        "main",
+        "a",
+        "#absent",
+      ]) {
+        await assert.rejects(
+          runMeasurement({
+            url: origin + "/source",
+            repeats: 1,
+            windowMs: 10,
+            linkSelector: selector,
+          }),
+          /anchor|link|selector/i,
+        );
+      }
 
       const missing = await runMeasurement({
         url: origin + "/image404",
