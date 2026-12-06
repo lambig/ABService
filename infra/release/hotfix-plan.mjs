@@ -12,7 +12,7 @@ const policyFiles = [
   'scripts/browser-policy.mjs', 'scripts/public-e2e-inputs.mjs',
 ];
 const policy = Object.fromEntries(policyFiles.map((file) => [file, createHash('sha256')
-  .update(readFileSync(new URL('../../' + file, import.meta.url))).digest('hex')]));
+  .update(readFileSync(new URL('../../' + file, import.meta.url), 'utf8').replaceAll('\r\n', '\n')).digest('hex')]));
 const sha = (value) => assert.match(value ?? '', /^[a-f0-9]{40}$/, 'Use a full lowercase commit SHA');
 
 export const planHotfix = ({ repository, base, candidate }) => {
