@@ -1,7 +1,6 @@
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
-import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dev, preview } from 'astro';
 import { expect, test, vi } from 'vitest';
@@ -28,7 +27,7 @@ const requestBytes = (url, options) =>
   });
 
 test('actual Astro dev and preview serve canonical cards locally and retain the asset proxy', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'abservice-card-proxy-'));
+  const root = await mkdtemp(join(fileURLToPath(new URL('../', import.meta.url)), '.card-proxy-'));
   const body = Buffer.from('synthetic-card-body');
   const upstream = createServer((request, response) => {
     response.setHeader('content-type', 'application/json');
@@ -47,7 +46,7 @@ test('actual Astro dev and preview serve canonical cards locally and retain the 
     await writeFile(join(root, 'dist/index.html'), '<html><body>fixture</body></html>');
     const config = {
       root,
-      configFile: relative(root, fileURLToPath(new URL('../astro.config.mjs', import.meta.url))),
+      configFile: '../astro.config.mjs',
       server: { host: '127.0.0.1', port: 0 },
       logLevel: 'error',
     };
