@@ -1,0 +1,353 @@
+{
+  "sourceRevision": "75e13fa6292b6a0996a6cac53435e271983339de",
+  "node": "v24.22.3",
+  "npm": "11.19.1",
+  "astro": "7.4.10",
+  "vite": "8.2.4",
+  "tailwindcss": "4.3.3",
+  "sharp": "0.35.5",
+  "platform": "linux",
+  "architecture": "x64",
+  "heapLimitMiB": 1024,
+  "sampleIntervalMs": 20,
+  "sourceManifestSha256": "b9503b16b54baf4cb6820b55350746f1612d173a5687f3b7bf504e3af87a97fe",
+  "limits": [
+    "Synthetic API; no DB, cover images, audio or production data.",
+    "Astro process peak RSS is not a container/process-tree total; fixture-server memory is excluded.",
+    "Sampled JS heap can miss short peaks. End-of-process forced-GC heap is not cache-only retention.",
+    "The heap ceiling is an experimental safety bound, not an accepted product limit."
+  ],
+  "cases": [
+    {
+      "name": "small",
+      "spec": {
+        "albums": 25,
+        "articles": 50,
+        "textBytes": 8192
+      },
+      "htmlPages": 81,
+      "htmlManifestSha256": "a9e246bb9c05220826c44bba22258e44b8ffbfd30897f0045ef80403b9b05600",
+      "htmlByteIdentical": true,
+      "runs": [
+        {
+          "round": 1,
+          "memoize": true,
+          "requests": 79,
+          "uniquePaths": 78,
+          "responseBytes": 661817,
+          "peakActive": 1,
+          "maxRssKiB": 1333672,
+          "sampledPeakHeapBytes": 158902392,
+          "afterGcHeapBytes": 103943296
+        },
+        {
+          "round": 1,
+          "memoize": false,
+          "requests": 268,
+          "uniquePaths": 78,
+          "responseBytes": 1610427,
+          "peakActive": 1,
+          "maxRssKiB": 1101292,
+          "sampledPeakHeapBytes": 160713864,
+          "afterGcHeapBytes": 104689640
+        },
+        {
+          "round": 2,
+          "memoize": false,
+          "requests": 268,
+          "uniquePaths": 78,
+          "responseBytes": 1610427,
+          "peakActive": 1,
+          "maxRssKiB": 1106912,
+          "sampledPeakHeapBytes": 160942608,
+          "afterGcHeapBytes": 104696456
+        },
+        {
+          "round": 2,
+          "memoize": true,
+          "requests": 79,
+          "uniquePaths": 78,
+          "responseBytes": 661817,
+          "peakActive": 1,
+          "maxRssKiB": 1127100,
+          "sampledPeakHeapBytes": 160683528,
+          "afterGcHeapBytes": 103703832
+        }
+      ]
+    },
+    {
+      "name": "medium",
+      "spec": {
+        "albums": 100,
+        "articles": 500,
+        "textBytes": 8192
+      },
+      "htmlPages": 628,
+      "htmlManifestSha256": "f66950f632cf691330bab02e49de255b0d136432c3bd102fc4c008669a958688",
+      "htmlByteIdentical": true,
+      "runs": [
+        {
+          "round": 1,
+          "memoize": true,
+          "requests": 608,
+          "uniquePaths": 607,
+          "responseBytes": 5225349,
+          "peakActive": 1,
+          "maxRssKiB": 1182716,
+          "sampledPeakHeapBytes": 171620216,
+          "afterGcHeapBytes": 110362928
+        },
+        {
+          "round": 1,
+          "memoize": false,
+          "requests": 2256,
+          "uniquePaths": 607,
+          "responseBytes": 14261609,
+          "peakActive": 1,
+          "maxRssKiB": 1155756,
+          "sampledPeakHeapBytes": 180833272,
+          "afterGcHeapBytes": 115632448
+        },
+        {
+          "round": 2,
+          "memoize": false,
+          "requests": 2256,
+          "uniquePaths": 607,
+          "responseBytes": 14261609,
+          "peakActive": 1,
+          "maxRssKiB": 1174712,
+          "sampledPeakHeapBytes": 180849736,
+          "afterGcHeapBytes": 115670288
+        },
+        {
+          "round": 2,
+          "memoize": true,
+          "requests": 608,
+          "uniquePaths": 607,
+          "responseBytes": 5225349,
+          "peakActive": 1,
+          "maxRssKiB": 1167032,
+          "sampledPeakHeapBytes": 173010176,
+          "afterGcHeapBytes": 110369344
+        }
+      ]
+    },
+    {
+      "name": "large",
+      "spec": {
+        "albums": 300,
+        "articles": 1500,
+        "textBytes": 8192
+      },
+      "htmlPages": 1878,
+      "htmlManifestSha256": "bf10e13b2c0544517f4ab261839f954fd1292d2a793d619d213b4a75db1eb1d0",
+      "htmlByteIdentical": true,
+      "runs": [
+        {
+          "round": 1,
+          "memoize": true,
+          "requests": 1822,
+          "uniquePaths": 1819,
+          "responseBytes": 15682308,
+          "peakActive": 1,
+          "maxRssKiB": 1175500,
+          "sampledPeakHeapBytes": 193315320,
+          "afterGcHeapBytes": 120946368
+        },
+        {
+          "round": 1,
+          "memoize": false,
+          "requests": 6752,
+          "uniquePaths": 1819,
+          "responseBytes": 42716935,
+          "peakActive": 1,
+          "maxRssKiB": 1209252,
+          "sampledPeakHeapBytes": 220052344,
+          "afterGcHeapBytes": 134031080
+        },
+        {
+          "round": 2,
+          "memoize": false,
+          "requests": 6752,
+          "uniquePaths": 1819,
+          "responseBytes": 42716935,
+          "peakActive": 1,
+          "maxRssKiB": 1212740,
+          "sampledPeakHeapBytes": 221285880,
+          "afterGcHeapBytes": 133999168
+        },
+        {
+          "round": 2,
+          "memoize": true,
+          "requests": 1822,
+          "uniquePaths": 1819,
+          "responseBytes": 15682308,
+          "peakActive": 1,
+          "maxRssKiB": 1211384,
+          "sampledPeakHeapBytes": 194833792,
+          "afterGcHeapBytes": 120919120
+        }
+      ]
+    },
+    {
+      "name": "large-body",
+      "spec": {
+        "albums": 100,
+        "articles": 500,
+        "textBytes": 65536
+      },
+      "htmlPages": 628,
+      "htmlManifestSha256": "03262a0bd4bcc12257dd6dded18182bf257b2f8fbeabec72b3d8c91178d0dc49",
+      "htmlByteIdentical": true,
+      "runs": [
+        {
+          "round": 1,
+          "memoize": true,
+          "requests": 608,
+          "uniquePaths": 607,
+          "responseBytes": 39631749,
+          "peakActive": 1,
+          "maxRssKiB": 1228988,
+          "sampledPeakHeapBytes": 189111712,
+          "afterGcHeapBytes": 140862504
+        },
+        {
+          "round": 1,
+          "memoize": false,
+          "requests": 2256,
+          "uniquePaths": 607,
+          "responseBytes": 106298729,
+          "peakActive": 1,
+          "maxRssKiB": 1287168,
+          "sampledPeakHeapBytes": 237231032,
+          "afterGcHeapBytes": 173910592
+        },
+        {
+          "round": 2,
+          "memoize": false,
+          "requests": 2256,
+          "uniquePaths": 607,
+          "responseBytes": 106298729,
+          "peakActive": 1,
+          "maxRssKiB": 1271724,
+          "sampledPeakHeapBytes": 236724632,
+          "afterGcHeapBytes": 173941912
+        },
+        {
+          "round": 2,
+          "memoize": true,
+          "requests": 608,
+          "uniquePaths": 607,
+          "responseBytes": 39631749,
+          "peakActive": 1,
+          "maxRssKiB": 1215052,
+          "sampledPeakHeapBytes": 192151152,
+          "afterGcHeapBytes": 140856776
+        }
+      ]
+    },
+    {
+      "name": "plain-body",
+      "spec": {
+        "albums": 100,
+        "articles": 500,
+        "textBytes": 65536,
+        "albumReferences": false
+      },
+      "htmlPages": 628,
+      "htmlManifestSha256": "7286db71865561e13536855b1418b7ac4717e4bec2aa669c42de40d84ff0dec5",
+      "htmlByteIdentical": true,
+      "runs": [
+        {
+          "round": 1,
+          "memoize": true,
+          "requests": 608,
+          "uniquePaths": 607,
+          "responseBytes": 39609849,
+          "peakActive": 1,
+          "maxRssKiB": 1407840,
+          "sampledPeakHeapBytes": 188052616,
+          "afterGcHeapBytes": 141039264
+        },
+        {
+          "round": 1,
+          "memoize": false,
+          "requests": 1251,
+          "uniquePaths": 607,
+          "responseBytes": 39931274,
+          "peakActive": 1,
+          "maxRssKiB": 1218016,
+          "sampledPeakHeapBytes": 192229720,
+          "afterGcHeapBytes": 140903656
+        },
+        {
+          "round": 2,
+          "memoize": false,
+          "requests": 1251,
+          "uniquePaths": 607,
+          "responseBytes": 39931274,
+          "peakActive": 1,
+          "maxRssKiB": 1235652,
+          "sampledPeakHeapBytes": 191966128,
+          "afterGcHeapBytes": 140841256
+        },
+        {
+          "round": 2,
+          "memoize": true,
+          "requests": 608,
+          "uniquePaths": 607,
+          "responseBytes": 39609849,
+          "peakActive": 1,
+          "maxRssKiB": 1243104,
+          "sampledPeakHeapBytes": 189962456,
+          "afterGcHeapBytes": 140826320
+        }
+      ]
+    }
+  ],
+  "supplementaryOrderValidation": {
+    "purpose": "Validate selecting large-body before large; separate from the two-round comparison matrix.",
+    "runs": [
+      {
+        "case": "large-body",
+        "round": 1,
+        "memoize": true,
+        "requests": 608,
+        "maxRssKiB": 1435348,
+        "sampledPeakHeapBytes": 189494088,
+        "afterGcHeapBytes": 141109840,
+        "htmlPages": 628
+      },
+      {
+        "case": "large-body",
+        "round": 1,
+        "memoize": false,
+        "requests": 2256,
+        "maxRssKiB": 1280236,
+        "sampledPeakHeapBytes": 239078336,
+        "afterGcHeapBytes": 174026376,
+        "htmlPages": 628
+      },
+      {
+        "case": "large",
+        "round": 1,
+        "memoize": true,
+        "requests": 1822,
+        "maxRssKiB": 1187500,
+        "sampledPeakHeapBytes": 197390888,
+        "afterGcHeapBytes": 120943680,
+        "htmlPages": 1878
+      },
+      {
+        "case": "large",
+        "round": 1,
+        "memoize": false,
+        "requests": 6752,
+        "maxRssKiB": 1211064,
+        "sampledPeakHeapBytes": 220291000,
+        "afterGcHeapBytes": 134050328,
+        "htmlPages": 1878
+      }
+    ]
+  }
+}

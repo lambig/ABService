@@ -21,7 +21,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 
@@ -164,6 +164,10 @@ const relayAsset = async (pathname, response) => {
 const respondFile = (file, response) =>
   readFile(file).then((body) => {
     response.writeHead(200, {
+      'Cache-Control':
+        relative(distDir, file).split(sep)[0] === '_astro'
+          ? 'public,max-age=31536000,immutable'
+          : 'public,max-age=0,must-revalidate',
       'Content-Type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream',
       'Content-Length': body.byteLength,
     });

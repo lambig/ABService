@@ -29,7 +29,7 @@ def command(args):
     return json.loads(result.stdout)
 
 
-def parameters(checkout, source, image):
+def parameters(checkout, source, image, expected_runtime=None):
     if not re.fullmatch(r"[a-f0-9]{40}", source):
         raise ValueError("Use a full source SHA")
     if not re.fullmatch(r"[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/[a-z0-9][a-z0-9._/-]*@sha256:[a-f0-9]{64}", image):
@@ -44,8 +44,10 @@ def parameters(checkout, source, image):
                        "sha256": hashlib.sha256(result.stdout).hexdigest()}
     installer = Path(__file__).resolve().parents[1] / "host/cohost/install_release.py"
     migrations = runpy.run_path(str(installer))["image_migrations"](image)
-    payload = base64.b64encode(json.dumps({"source": source, "image": image, "files": files,
-                                         "migrations": migrations}).encode()).decode()
+    record = {"source": source, "image": image, "files": files, "migrations": migrations}
+    if expected_runtime is not None:
+        record["expected_runtime"] = expected_runtime
+    payload = base64.b64encode(json.dumps(record).encode()).decode()
     code = base64.b64encode(installer.read_bytes()).decode()
     # Both substitutions are base64, never shell fragments supplied by an operator.
     # timeout terminates the remote process group before the SSM execution limit.
@@ -57,7 +59,7 @@ def parameters(checkout, source, image):
     return result
 
 
-def deliver(node, source, params, aws=command, clock=time.monotonic, sleep=time.sleep):
+def deliver(node, source, params, aws=command, clock=time.monotonic, sleep=time.sleep, operation="Deploy"):
     if not re.fullmatch(r"mi-[a-f0-9]{17}", node):
         raise ValueError("Use an explicit managed-node ID")
     with tempfile.TemporaryDirectory(prefix="cohost-delivery-") as directory:
@@ -65,7 +67,7 @@ def deliver(node, source, params, aws=command, clock=time.monotonic, sleep=time.
         path.write_text(json.dumps(params))
         path.chmod(0o600)
         sent = aws(["aws", "ssm", "send-command", "--instance-ids", node,
-                    "--document-name", "AWS-RunShellScript", "--comment", "Deploy sha-" + source,
+                    "--document-name", "AWS-RunShellScript", "--comment", operation + " sha-" + source,
                     "--timeout-seconds", str(DELIVERY_TIMEOUT), "--parameters", "file://" + str(path),
                     "--query", "Command.CommandId", "--output", "json", "--no-cli-pager"])
     if not isinstance(sent, str) or not re.fullmatch(r"[a-f0-9-]{36}", sent):
@@ -77,7 +79,7 @@ def deliver(node, source, params, aws=command, clock=time.monotonic, sleep=time.
                       "--instance-id", node, "--query", "{Status:Status,ResponseCode:ResponseCode}",
                       "--output", "json", "--no-cli-pager"])
         if status.get("Status") == "Success" and status.get("ResponseCode") == 0:
-            print("SSM verified host update succeeded", flush=True)
+            print("SSM " + operation + " completed", flush=True)
             return
         if status.get("Status") not in TRANSIENT:
             raise RuntimeError("SSM update did not succeed; inspect host privately")
@@ -91,9 +93,12 @@ def main():
     parser.add_argument("--source", required=True)
     parser.add_argument("--image", required=True)
     parser.add_argument("--node", required=True)
+    parser.add_argument("--expected-base", default="")
+    parser.add_argument("--expected-target", default="")
     args = parser.parse_args()
     try:
-        deliver(args.node, args.source, parameters(args.checkout, args.source, args.image))
+        expected = {"base": args.expected_base, "target": args.expected_target} if args.expected_base or args.expected_target else None
+        deliver(args.node, args.source, parameters(args.checkout, args.source, args.image, expected))
     except Exception:
         print("Cohost delivery failed; no frontend delivery is permitted", file=sys.stderr)
         return 1

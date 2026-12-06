@@ -3,19 +3,20 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { frontendTasks, gateFailures, jobs, selectCI, selectTracks, trackWorkspaces } from './ci-policy.mjs';
+import { applicationChecks, frontendTasks, gateFailures, jobs, selectCI, selectTracks, trackWorkspaces } from './ci-policy.mjs';
 import { browserKeys, browserSuites } from './browser-policy.mjs';
 
-const workspace = (name, location, dependencies = {}) => ({
-  name, location, dependencies, scripts: { lint: 'lint', typecheck: 'types', test: 'test', build: 'build' },
+const workspace = (name, location, dependencies = {}, ciTracks = ['application']) => ({
+  name, location, dependencies, abservice: { ciTracks },
+  scripts: { lint: 'lint', typecheck: 'types', test: 'test', build: 'build' },
 });
 const fixtures = [
   workspace('site', 'frontend-public', { markup: '*', presentation: '*' }),
   workspace('presentation', 'packages/public-presentation', { markup: '*' }),
   workspace('markup', 'packages/markup', { rules: '*' }),
-  workspace('player', 'packages/player', { rules: '*' }),
-  workspace('offline', 'packages/offline-player', { player: '*' }),
-  workspace('rules', 'packages/eslint-config'),
+  workspace('player', 'packages/player', { rules: '*' }, ['listening']),
+  workspace('offline', 'packages/offline-player', { player: '*' }, ['listening']),
+  workspace('rules', 'packages/eslint-config', {}, ['application', 'listening']),
   workspace('e2e', 'e2e'),
 ];
 
@@ -77,7 +78,7 @@ test('main scenario changes still execute their browser suites and containing jo
 });
 
 test('browser fallback cannot select application E2E inside a skipped application job', () => {
-  const orphan = [...fixtures, workspace('dsp', 'packages/audio-dsp')];
+  const orphan = [...fixtures, workspace('dsp', 'packages/audio-dsp', {}, ['listening'])];
   const selected = mainSelection(['packages/audio-dsp/src/index.ts'], orphan);
   assert.equal(selected.browser_e2e, true);
   assert.equal(selected.application, true);
@@ -87,6 +88,7 @@ test('release and manual CI always select all tracks and complete browser suites
   for (const context of [
     { event: 'push', ref: 'refs/heads/release/1.10' },
     { event: 'workflow_dispatch', ref: 'refs/heads/main' },
+    { event: 'schedule', ref: 'refs/heads/main' },
     { event: 'unknown', ref: 'refs/heads/main' },
   ]) {
     const selected = selectCI({ ...context, files: ['docs/DECISIONS.md'], workspaces: fixtures });
@@ -150,10 +152,45 @@ test('metadata selects the workspace tracks; unknown files, empty diffs and unkn
   ['.github/workflows/ci.yml', '.nvmrc', 'scripts/new.mjs', 'packages/deleted/src/file.ts'].forEach((file) =>
     assert.deepEqual(selectTracks([file], fixtures), every, file));
   assert.deepEqual(selectTracks([], fixtures), every);
-  const added = [...fixtures, workspace('new', 'packages/new')];
+  const added = [...fixtures, { ...workspace('new', 'packages/new'), abservice: undefined }];
   assert.deepEqual(selectTracks(['packages/new/index.ts'], added), workspacesOnly);
   assert.ok(frontendTasks(added, 'application').some((task) => task.workspace === 'new'));
   assert.ok(frontendTasks(added, 'listening').some((task) => task.workspace === 'new'));
+});
+
+test('new workspace ownership and ownership-only changes never select infrastructure', () => {
+  const added = [...fixtures, workspace('new', 'packages/new', {}, ['listening'])];
+  assert.deepEqual(selectTracks(['packages/new/package.json', 'packages/new/index.ts'], added), workspacesOnly);
+  assert.deepEqual(selectTracks(['packages/new/index.ts'], added), only('listening'));
+  assert.ok(!frontendTasks(added, 'application').some((task) => task.workspace === 'new'));
+  assert.ok(frontendTasks(added, 'listening').some((task) => task.workspace === 'new'));
+  const moved = added.map((item) => item.name === 'new'
+    ? { ...item, abservice: { ciTracks: ['application'] } } : item);
+  assert.deepEqual(selectTracks(['packages/new/package.json'], moved), workspacesOnly);
+  assert.deepEqual(selectTracks(['packages/new/index.ts'], moved), only('application'));
+});
+
+test('removed or relocated workspace source paths retain conservative selection', () => {
+  const removed = fixtures.filter((item) => item.name !== 'player');
+  assert.deepEqual(selectTracks(['packages/player/package.json'], removed), workspacesOnly);
+  assert.deepEqual(selectTracks(['packages/player/src/player.ts'], removed), every);
+  const relocated = fixtures.map((item) => item.name === 'player'
+    ? { ...item, location: 'packages/moved-player' } : item);
+  assert.deepEqual(selectTracks(['packages/moved-player/src/player.ts'], relocated), only('listening'));
+  assert.deepEqual(selectTracks(['packages/player/src/player.ts', 'packages/moved-player/src/player.ts'], relocated), every);
+});
+
+test('invalid ownership fails selection even for documentation, release and manual runs', () => {
+  for (const ciTracks of [[], ['unknown'], ['infrastructure'], ['application', 'typo'], 'listening', null]) {
+    const invalid = [...fixtures, workspace('new', 'packages/new', {}, ciTracks)];
+    assert.throws(() => selectTracks(['README.md'], invalid), /Invalid abservice.ciTracks/);
+    assert.throws(() => frontendTasks(invalid, 'application'), /Invalid abservice.ciTracks/);
+    for (const context of [{ event: 'workflow_dispatch', ref: 'refs/heads/main' },
+      { event: 'push', ref: 'refs/heads/release/1.12' },
+      { event: 'schedule', ref: 'refs/heads/main' }]) {
+      assert.throws(() => selectCI({ ...context, files: [], workspaces: invalid }), /Invalid abservice.ciTracks/);
+    }
+  }
 });
 
 test('both paths of a rename select both owners; documentation exclusion does not hide executable docs', () => {
@@ -183,10 +220,11 @@ test('frontend checks include declared package builds and tests, without startin
 const results = (application, listening, infrastructure = application) => ({
   changes: { result: 'success', outputs: { application: String(application), listening: String(listening),
     infrastructure: String(infrastructure),
+    ...Object.fromEntries(applicationChecks.map((key) => [key, String(application)])),
     browser_plan: JSON.stringify(Object.fromEntries(Object.keys(browserSuites).map((id) => [id, listening ? 'all' : []]))),
     ...Object.fromEntries(browserKeys.map((key) => [key, String(listening)])) } },
   ...Object.fromEntries(Object.entries(jobs).map(([job, track]) =>
-    [job, { result: (track.startsWith('browser_') ? listening : { application, listening, infrastructure }[track])
+    [job, { result: (track.startsWith('browser_') ? listening : { application, listening, infrastructure, backend: application, api_types: application, container: application }[track])
       ? 'success' : 'skipped' }])),
 });
 
@@ -203,7 +241,7 @@ test('release/manual gate refuses omitted browser suites even when PR/main would
 });
 
 test('release/manual gate rejects omitted tracks even with all browser suites successful', () => {
-  for (const track of ['application', 'listening', 'infrastructure']) {
+  for (const track of ['application', 'listening', 'infrastructure', ...applicationChecks]) {
     const needs = results(true, true);
     needs.changes.outputs[track] = 'false';
     Object.entries(jobs).filter(([, owner]) => owner === track)
@@ -213,6 +251,7 @@ test('release/manual gate rejects omitted tracks even with all browser suites su
       ['push', 'refs/heads/main', true],
       ['push', 'refs/heads/release/1.10', false],
       ['workflow_dispatch', 'refs/heads/main', false],
+      ['schedule', 'refs/heads/main', false],
     ]) {
       const result = spawnSync(process.execPath, [fileURLToPath(new URL('./ci.mjs', import.meta.url)), 'gate'], {
         env: { ...process.env, GITHUB_EVENT_NAME: event, GITHUB_REF: ref, CI_NEEDS: JSON.stringify(needs) },
@@ -262,7 +301,7 @@ test('failed selection or missing/invalid selection outputs never produce a gree
 test('every workflow job is selected, awaited and checked by the gate', () => {
   const yaml = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   const actual = [...yaml.matchAll(/^  ([\w-]+):$/gm)].map((match) => match[1])
-    .filter((name) => !['push', 'pull_request', 'workflow_dispatch'].includes(name));
+    .filter((name) => !['push', 'pull_request', 'workflow_dispatch', 'schedule'].includes(name));
   assert.deepEqual(actual.sort(), ['changes', 'ci-gate', ...Object.keys(jobs)].sort());
   const gate = yaml.slice(yaml.indexOf('  ci-gate:'));
   const awaited = gate.match(/needs: \[([^\]]+)\]/)[1].split(',').map((name) => name.trim());
@@ -271,4 +310,99 @@ test('every workflow job is selected, awaited and checked by the gate', () => {
   Object.entries(jobs).forEach(([job, track]) => {
     assert.ok(yaml.includes(`  ${job}:\n    needs: changes\n    if: \${{ needs.changes.outputs.${track} == 'true' }}`), job);
   });
+});
+
+
+test('ordinary frontend inputs skip backend and container checks but retain frontend and real-stack acceptance', () => {
+  for (const event of ['pull_request', 'push']) {
+    for (const files of [
+      ['frontend-public/src/lib/api/http.ts', 'frontend-public/src/lib/api/http.test.ts', 'docs/DECISIONS.md'],
+      ['frontend-public/src/styles/public.css'],
+      ['frontend-admin/src/components/AlbumForm.svelte'],
+    ]) {
+      const selected = selectCI({ event, ref: 'refs/heads/main', files, workspaces: fixtures });
+      assert.equal(selected.application, true);
+      for (const key of applicationChecks) assert.equal(selected[key], false, key);
+      assert.equal(selected.infrastructure, false);
+      assert.match(JSON.parse(selected.job_reasons)['backend-check'], /frontend files/);
+    }
+  }
+});
+
+test('generated outputs require regeneration; backend, shared and unknown inputs retain broad checks', () => {
+  for (const location of ['frontend-public', 'frontend-admin']) {
+    const selected = mainSelection([`${location}/src/lib/api/schema.d.ts`]);
+    assert.equal(selected.api_types, true);
+    assert.equal(selected.backend, false);
+    assert.equal(selected.container, false);
+  }
+  for (const file of ['backend/src/main/Endpoint.java', 'backend/src/main/resources/application.properties',
+    'docker/minio/Dockerfile', 'docker-compose.yml', 'infra/host/deploy.sh',
+    'package-lock.json', 'frontend-public/package.json', 'packages/markup/src/index.ts',
+    'packages/eslint-config/index.js', 'scripts/ci-policy.mjs', '.github/workflows/ci.yml',
+    'scripts/unknown.mjs', 'packages/removed/index.ts']) {
+    const selected = mainSelection(['frontend-public/src/lib/api/http.ts', file]);
+    for (const key of applicationChecks) assert.equal(selected[key], true, `${file}: ${key}`);
+  }
+  for (const key of applicationChecks) {
+    const needs = results(true, true);
+    delete needs.changes.outputs[key];
+    assert.ok(gateFailures(needs).length > 0);
+    needs.changes.outputs[key] = 'false';
+    assert.ok(gateFailures(needs, true).length > 0);
+  }
+});
+
+test('the gate enforces the finer job selection instead of the old application umbrella', () => {
+  const selected = mainSelection(['frontend-public/src/lib/api/http.ts']);
+  const needs = { changes: { result: 'success', outputs: Object.fromEntries(
+    Object.entries(selected).map(([key, value]) => [key, String(value)])) },
+    ...Object.fromEntries(Object.entries(jobs).map(([job, key]) =>
+      [job, { result: selected[key] ? 'success' : 'skipped' }])) };
+  assert.deepEqual(gateFailures(needs), []);
+  for (const job of ['frontend-check', 'e2e']) {
+    for (const result of ['failure', 'skipped', 'cancelled', undefined]) {
+      assert.ok(gateFailures({ ...needs, [job]: { result } }).length > 0);
+    }
+  }
+  assert.ok(gateFailures(needs, true).length > 0);
+  assert.ok(gateFailures({ ...needs, 'backend-check': { result: 'failure' } }).length > 0);
+});
+
+test('daily CI is separate from pushes and its gate requires the full job set', () => {
+  const yaml = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  assert.match(yaml, /schedule:\n    - cron: '[^']+'/);
+  assert.ok(yaml.includes('group: ci-${{ github.event_name }}-${{ github.ref }}'));
+  const selected = selectCI({ event: 'schedule', ref: 'refs/heads/main',
+    files: ['frontend-public/src/lib/api/http.ts'], workspaces: fixtures });
+  for (const key of ['application', 'listening', 'infrastructure', ...applicationChecks, ...browserKeys]) {
+    assert.equal(selected[key], true, key);
+  }
+});
+
+
+test('Redocly config additions and deletions select API regeneration for both frontends', () => {
+  for (const location of ['frontend-public', 'frontend-admin']) {
+    for (const name of ['redocly.yaml', 'redocly.yml', '.redocly.yaml', '.redocly.yml']) {
+      for (const exists of [() => false, (file) => file === `${location}/${name}`]) {
+        const selected = selectCI({ event: 'pull_request', ref: 'refs/pull/1/merge',
+          files: [`${location}/${name}`], workspaces: fixtures, exists });
+        assert.equal(selected.api_types, true, `${location}/${name}`);
+        assert.equal(selected.backend, false);
+        assert.equal(selected.container, false);
+      }
+    }
+  }
+});
+
+test('existing Redocly settings keep referenced generator inputs covered', () => {
+  for (const file of ['frontend-public/schemas/source.yaml', 'frontend-admin/plugins/types.js',
+    'docs/schema.md', 'packages/player/src/schema.ts']) {
+    const selected = selectCI({ event: 'pull_request', ref: 'refs/pull/1/merge',
+      files: [file], workspaces: fixtures, exists: (path) => path === 'frontend-public/redocly.yaml' });
+    assert.equal(selected.api_types, true, file);
+  }
+  assert.equal(selectCI({ event: 'pull_request', ref: 'refs/pull/1/merge',
+    files: ['frontend-public/src/lib/api/json-fetcher.ts'], workspaces: fixtures,
+    exists: () => false }).api_types, false);
 });

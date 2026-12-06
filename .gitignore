@@ -211,3 +211,6 @@ infra/**/*_override.tf.json
 
 # Per-workspace Compose state, ports and logs
 .dev-env/
+
+# Generated card covers
+frontend-public/public/_astro/card-v1/

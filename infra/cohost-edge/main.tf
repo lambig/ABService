@@ -87,7 +87,7 @@ locals {
     listeningOriginPath = "/offline-player"
   }
   # A list preserves behavior precedence. Admin deliberately includes /admin.
-  ordered_behaviors = [{ kind = "admin", path = "/admin*" }, { kind = "listening", path = "/offline-player*" }, { kind = "assets", path = "/assets/*" }, { kind = "api", path = "/api/*" }]
+  ordered_behaviors = [{ kind = "admin", path = "/admin*" }, { kind = "listening", path = "/offline-player*" }, { kind = "assets", path = "/assets/*" }, { kind = "public", path = "/_astro/card-v1/*" }, { kind = "api", path = "/api/*" }]
 }
 resource "aws_cloudfront_function" "listening_request" {
   name    = "${var.name}-listening-request"
@@ -201,7 +201,7 @@ resource "aws_cloudfront_distribution" "main" {
       allowed_methods          = ordered_cache_behavior.value.kind == "api" ? ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"] : ["GET", "HEAD"]
       cached_methods           = ["GET", "HEAD"]
       compress                 = true
-      cache_policy_id          = ordered_cache_behavior.value.kind == "assets" ? local.managed_cache_optimized : local.managed_cache_disabled
+      cache_policy_id          = contains(["assets", "public"], ordered_cache_behavior.value.kind) ? local.managed_cache_optimized : local.managed_cache_disabled
       origin_request_policy_id = ordered_cache_behavior.value.kind == "api" ? local.managed_origin_api : null
       dynamic "function_association" {
         for_each = contains(["admin", "listening"], ordered_cache_behavior.value.kind) ? [true] : []

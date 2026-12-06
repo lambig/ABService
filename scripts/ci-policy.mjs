@@ -5,26 +5,24 @@ import { browserJobs, browserKeys, browserSuites, browserOutputs, browserSelecti
 // its checks read infra/ and the tooling around it, never installed packages.
 const workspaceTracks = ['application', 'listening'];
 export const tracks = [...workspaceTracks, 'infrastructure'];
+export const applicationChecks = ['backend', 'api_types', 'container'];
 
-// Ownership is deliberately coarse. Unknown workspaces belong to both tracks
-// until their boundary is decided; checks must not disappear when packages grow.
-const ownership = {
-  application: ['frontend-public', 'frontend-admin', 'e2e', 'packages/markup', 'packages/patterns',
-    'packages/public-presentation', 'packages/admin-api', 'packages/seed-loader'],
-  listening: [
-    'packages/audio-dsp', 'packages/audio-worklet', 'packages/installation', 'packages/distribution-client',
-    'packages/listening-preparation', 'packages/listening-presentation',
-    'packages/player', 'packages/offline-storage', 'packages/offline-shell',
-    'packages/offline-player', 'packages/visualizer',
-  ],
+// Missing ownership keeps both tracks. An invalid declaration must never hide checks.
+const owners = (workspace) => {
+  const declared = workspace.abservice?.ciTracks;
+  if (declared === undefined) return workspaceTracks;
+  assert.ok(Array.isArray(declared) && declared.length > 0
+    && declared.every((track) => workspaceTracks.includes(track)),
+  `Invalid abservice.ciTracks for ${workspace.name}`);
+  return declared;
 };
 
 export const jobs = {
-  'backend-check': 'application',
+  'backend-check': 'backend',
   'frontend-check': 'application',
-  'api-types-check': 'application',
-  'container-check': 'application',
-  'container-check-amd64': 'application',
+  'api-types-check': 'api_types',
+  'container-check': 'container',
+  'container-check-amd64': 'container',
   'iac-check': 'infrastructure',
   e2e: 'application',
   'listening-check': 'listening',
@@ -38,9 +36,7 @@ const dependencies = (workspace) => Object.keys({
 
 export const trackWorkspaces = (workspaces, track) => {
   assert.ok(workspaceTracks.includes(track), `Unknown CI track: ${track}`);
-  const known = Object.values(ownership).flat();
-  const roots = workspaces.filter((workspace) =>
-    ownership[track].includes(workspace.location) || !known.includes(workspace.location));
+  const roots = workspaces.filter((workspace) => owners(workspace).includes(track));
   const expand = (selected) => {
     const names = new Set(selected.flatMap(dependencies));
     const next = workspaces.filter((workspace) => selected.includes(workspace) || names.has(workspace.name));
@@ -75,15 +71,38 @@ export const selectTracks = (files, workspaces) => {
   return Object.fromEntries(tracks.map((track) => [track, selected.has(track)]));
 };
 
-export const selectCI = ({ event, ref, files, workspaces, exists }) => {
-  const plan = browserSelection({ event, ref, files, workspaces, exists });
+export const selectCI = ({ event, ref, files, workspaces, exists, e2eSpecs }) => {
+  workspaces.forEach(owners);
+  const plan = browserSelection({ event, ref, files, workspaces, exists, e2eSpecs });
   const selected = event === 'pull_request' || (event === 'push' && ref === 'refs/heads/main')
     ? selectTracks(files, workspaces) : Object.fromEntries(tracks.map((track) => [track, true]));
   const browsers = browserOutputs(plan);
   // Application E2E is a step within the application job, not a separate job.
   // A conservative browser fallback must never be hidden by track selection.
   selected.application ||= browsers.browser_e2e;
-  return { ...selected, ...browsers, browser_plan: JSON.stringify(plan) };
+  // These jobs consume backend/Gradle, Docker/Compose and infra inputs, not
+  // ordinary files inside the two frontend workspaces. Keep broad selection
+  // for shared packages, metadata, tooling and any unclassified input.
+  const frontendOnly = (event === 'pull_request' || (event === 'push' && ref === 'refs/heads/main'))
+    && files.length > 0 && files.every((file) =>
+      /^docs\/.*\.md$|^[^/]+\.md$/.test(file)
+      || (/^frontend-(?:public|admin)\//.test(file) && !/(^|\/)package(?:-lock)?\.json$/.test(file)));
+  const checks = Object.fromEntries(applicationChecks.map((key) => [key, selected.application && !frontendOnly]));
+  // Generated types are a job output: editing either output still requires
+  // regeneration even if no backend input changed.
+  const redoclyConfigs = ['frontend-public', 'frontend-admin'].flatMap((location) =>
+    ['redocly.yaml', 'redocly.yml', '.redocly.yaml', '.redocly.yml'].map((name) => `${location}/${name}`));
+  // openapi-typescript auto-loads these files from each workspace. A config may
+  // reference schemas/plugins elsewhere, so keep regeneration for any diff when
+  // custom configuration exists instead of guessing its transitive inputs.
+  // Changed paths also cover deleted configs, which exists() can no longer see.
+  checks.api_types ||= redoclyConfigs.some((file) => files.includes(file) || exists?.(file))
+    || files.some((file) => /^frontend-(?:public|admin)\/src\/lib\/api\/schema\.d\.ts$/.test(file));
+  const reasons = Object.fromEntries(Object.entries(jobs).map(([job, key]) => [job,
+    { ...selected, ...checks, ...browsers }[key]
+      ? (applicationChecks.includes(key) && frontendOnly ? 'API generator input or custom configuration' : `selected by ${key}`)
+      : (applicationChecks.includes(key) && frontendOnly ? 'frontend files do not change this job input' : `${key} unchanged`)]));
+  return { ...selected, ...checks, ...browsers, browser_plan: JSON.stringify(plan), job_reasons: JSON.stringify(reasons) };
 };
 
 export const frontendTasks = (workspaces, track) => trackWorkspaces(workspaces, track).flatMap((workspace) => {
@@ -103,9 +122,9 @@ export const gateFailures = (needs, fullChecks = false) => {
     assert.ok(Object.entries(browserOutputs(plan)).every(([key, selected]) => outputs[key] === String(selected)));
   } catch { return ['Browser selection is missing, invalid or inconsistent']; }
   const validSelection = needs.changes?.result === 'success'
-    && [...tracks, ...browserKeys].every((track) => ['true', 'false'].includes(outputs?.[track]));
-  if (fullChecks && Object.keys(browserSuites).some((id) => plan[id] !== 'all')) return ['Release/manual CI requires all browser suites'];
-  if (fullChecks && tracks.some((track) => outputs[track] !== 'true')) return ['Release/manual CI requires all tracks'];
+    && [...tracks, ...applicationChecks, ...browserKeys].every((track) => ['true', 'false'].includes(outputs?.[track]));
+  if (fullChecks && Object.keys(browserSuites).some((id) => plan[id] !== 'all')) return ['Full CI requires all browser suites'];
+  if (fullChecks && [...tracks, ...applicationChecks].some((track) => outputs[track] !== 'true')) return ['Full CI requires all tracks'];
   return validSelection ? Object.entries(jobs).flatMap(([job, track]) => {
     const result = needs[job]?.result;
     const selected = outputs[track] === 'true';

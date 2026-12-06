@@ -45,8 +45,8 @@ run "disabled_preparation" {
     error_message = "Keep the existing default API response wait."
   }
   assert {
-    condition     = !aws_cloudfront_distribution.main.enabled && aws_cloudfront_distribution.main.price_class == "PriceClass_All" && length(aws_cloudfront_distribution.main.aliases) == 0 && length(aws_cloudfront_distribution.main.ordered_cache_behavior) == 4
-    error_message = "Preparation must keep global delivery disabled, without aliases, and retain all five routes."
+    condition     = !aws_cloudfront_distribution.main.enabled && aws_cloudfront_distribution.main.price_class == "PriceClass_All" && length(aws_cloudfront_distribution.main.aliases) == 0 && length(aws_cloudfront_distribution.main.ordered_cache_behavior) == 5
+    error_message = "Preparation must keep global delivery disabled, without aliases, and retain all six routes."
   }
   assert {
     condition     = alltrue([for b in concat(tolist(aws_cloudfront_distribution.main.default_cache_behavior), tolist(aws_cloudfront_distribution.main.ordered_cache_behavior)) : b.response_headers_policy_id == null && length(b.forwarded_values) == 0 && length(b.lambda_function_association) == 1 && length([for f in b.function_association : f if f.event_type == "viewer-response"]) == 1])
@@ -67,6 +67,27 @@ run "disabled_preparation" {
   assert {
     condition     = strcontains(aws_cloudfront_function.listening_request.code, "var enabled = false;") && alltrue([for o in aws_cloudfront_distribution.main.origin : o.origin_path == "/offline-player" if o.origin_id == "listening"])
     error_message = "Listening must start closed and use only its private prefix."
+  }
+}
+run "immutable_card_covers" {
+  command = plan
+  assert {
+    condition = length([for b in aws_cloudfront_distribution.main.ordered_cache_behavior : b if b.path_pattern == "/_astro/card-v1/*"]) == 1 && alltrue([
+      for b in aws_cloudfront_distribution.main.ordered_cache_behavior :
+      b.target_origin_id == "public" && b.cache_policy_id == "658327ea-f89d-4fab-a63d-7e88639e58f6" &&
+      toset(b.allowed_methods) == toset(["GET", "HEAD"]) && b.origin_request_policy_id == null &&
+      length([for f in b.function_association : f if f.event_type == "viewer-request"]) == 0
+      if b.path_pattern == "/_astro/card-v1/*"
+    ])
+    error_message = "Immutable card covers must be cached at the public origin without HTML rewrites or API forwarding."
+  }
+  assert {
+    condition = one(aws_cloudfront_distribution.main.default_cache_behavior).cache_policy_id == "4135ea2d-6df8-44a3-9df3-4b5a84be39ad" && alltrue([
+      for b in aws_cloudfront_distribution.main.ordered_cache_behavior :
+      b.cache_policy_id == "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
+      if contains(["/admin*", "/offline-player*", "/api/*"], b.path_pattern)
+    ])
+    error_message = "Enabling immutable image caching must not cache public HTML, protected pages or API responses."
   }
 }
 run "private_audio_body_size_opt_in" {
