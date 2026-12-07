@@ -450,9 +450,9 @@ test('only Document identity omits a fragment; request and final-page identity r
   assert.equal(matchesDocumentUrl(request, page), true);
   assert.equal(samePageUrl(page, page), true);
   assert.equal(sameRequestUrl(request, request), true);
-  for (const changed of [request, page.replace('#section', '#other'), page.replace('q=1', 'q=2'), page.replace('%23', '#')])
+  for (const changed of [request, page.replace('#section', '#other'), page.replace('q=1', 'q=2'), 'https://fixture.invalid/a#b?q=1#section'])
     assert.equal(samePageUrl(page, changed), false);
   assert.equal(sameRequestUrl(request, page), false);
-  for (const changed of [request.replace('q=1', 'q=2'), request.replace('%23', '#'), page])
+  for (const changed of [request.replace('q=1', 'q=2'), 'https://fixture.invalid/a#b?q=1', page])
     assert.equal(matchesDocumentUrl(changed, page), false);
 });
