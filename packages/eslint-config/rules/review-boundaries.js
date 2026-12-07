@@ -13,8 +13,13 @@ export const externalCommand = {
       ImportDeclaration(node) {
         if (/^(?:node:)?fs(?:\/promises)?$/.test(node.source.value)) {
           for (const specifier of node.specifiers) {
-            if (specifier.type !== 'ImportSpecifier' || ['cp', 'cpSync', 'copyFile', 'copyFileSync'].includes(property(specifier.imported))) report(specifier);
+            if (specifier.type !== 'ImportSpecifier' || ['cp', 'cpSync', 'copyFile', 'copyFileSync', 'promises', 'default'].includes(property(specifier.imported))) report(specifier);
           }
+          return;
+        }
+        if (['node:module', 'module'].includes(node.source.value)) {
+          for (const specifier of node.specifiers)
+            if (specifier.type !== 'ImportSpecifier' || ['createRequire', 'default', 'Module'].includes(property(specifier.imported))) report(specifier);
           return;
         }
         if (!['node:child_process', 'child_process'].includes(node.source.value)) return;
@@ -46,18 +51,43 @@ export const urlIdentity = {
     boundary: 'Compare URLs through samePageUrl, sameRequestUrl or matchesDocumentUrl; only Document matching omits a fragment.',
   } },
   create(context) {
+    const stringTransforms = new Set(['split', 'replace', 'replaceAll', 'slice', 'substring', 'substr',
+      'trim', 'trimStart', 'trimEnd', 'toLowerCase', 'toUpperCase', 'toString', 'normalize', 'concat']);
+    const comparisons = new Set(['samePageUrl', 'sameRequestUrl', 'matchesDocumentUrl']);
+    const urlBinding = (pattern, name, derived = false) => {
+      if (!pattern) return false;
+      if (pattern.type === 'Identifier') return derived && pattern.name === name;
+      if (pattern.type === 'AssignmentPattern') return urlBinding(pattern.left, name, derived);
+      if (pattern.type === 'ObjectPattern') return pattern.properties.some(p => p.type === 'Property'
+        && urlBinding(p.value, name, derived || ['url', 'href'].includes(property(p.key))));
+      if (pattern.type === 'ArrayPattern') return pattern.elements.some(p => urlBinding(p, name, derived));
+      return false;
+    };
     const isUrl = (node, seen = new Set()) => {
       if (!node || seen.has(node)) return false;
       seen.add(node);
       if (node.type === 'ChainExpression') return isUrl(node.expression, seen);
-      if (member(node) === 'url' && node.object.type !== 'MetaProperty') return true;
-      if (node.type === 'CallExpression') return isUrl(node.callee, seen);
+      if (node.type === 'MemberExpression') {
+        if (node.object.type === 'MetaProperty') return false;
+        if (['url', 'href'].includes(member(node))) return true;
+        // Numeric indexing preserves split URL parts; origin/path comparisons do not compare page identity.
+        return node.computed && isUrl(node.object, seen);
+      }
+      if (node.type === 'CallExpression') {
+        if (node.callee.type === 'Identifier' && comparisons.has(node.callee.name)) return false;
+        if (node.callee.type === 'MemberExpression') {
+          if (member(node.callee) === 'url') return true;
+          return stringTransforms.has(member(node.callee)) && isUrl(node.callee.object, seen);
+        }
+        return isUrl(node.callee, seen);
+      }
       if (node.type !== 'Identifier') return false;
       if (/Url$/.test(node.name)) return true;
       let scope = context.sourceCode.getScope(node);
       while (scope) {
         const value = scope.set.get(node.name);
-        if (value) return value.defs.some(def => isUrl(def.node.init, seen));
+        if (value) return value.defs.some(def =>
+          urlBinding(def.node.id, node.name) || (def.node.id?.type !== 'ObjectPattern' && isUrl(def.node.init, seen)));
         scope = scope.upper;
       }
       return false;
@@ -107,8 +137,10 @@ export const workspaceOwnership = {
     return { ObjectExpression(node) {
       const fields = new Map(node.properties.filter(p => p.type === 'Property').map(p => [property(p.key), p.value]));
       const ownership = fields.get('abservice');
+      const tracks = ownership?.type === 'ObjectExpression'
+        ? ownership.properties.findLast(p => p.type === 'Property' && property(p.key) === 'ciTracks')?.value : undefined;
       const absent = !ownership || ownership.name === 'undefined' || ownership.type === 'Literal'
-        || (ownership.type === 'ObjectExpression' && !ownership.properties.some(p => property(p.key) === 'ciTracks'));
+        || (ownership.type === 'ObjectExpression' && (!tracks || tracks.name === 'undefined'));
       const workspace = fields.has('name') && fields.has('location');
       if (!(workspace && absent) && !(fields.has('abservice') && absent)) return;
       const explicit = context.sourceCode.getCommentsBefore(node).some(comment =>
