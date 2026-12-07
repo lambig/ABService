@@ -87,7 +87,8 @@ export const urlIdentity = {
       while (scope) {
         const value = scope.set.get(node.name);
         if (value) return value.defs.some(def =>
-          urlBinding(def.node.id, node.name) || (def.node.id?.type !== 'ObjectPattern' && isUrl(def.node.init, seen)));
+          (def.type === 'Parameter' && def.node.params.some(param => urlBinding(param, node.name)))
+          || urlBinding(def.node.id, node.name) || (def.node.id?.type !== 'ObjectPattern' && isUrl(def.node.init, seen)));
         scope = scope.upper;
       }
       return false;

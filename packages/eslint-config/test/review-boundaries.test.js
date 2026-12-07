@@ -76,6 +76,9 @@ describe('review regressions through the actual script configuration', () => {
     ['external-command', 'scripts/research/build-memory-source.mjs', "import { promises as fs } from 'node:fs'; await fs.cp(source, target, { recursive: true });"],
     ['external-command', 'scripts/research/build-memory-source.mjs', "import { default as fs } from 'node:fs'; fs.cpSync(source, target, { recursive: true });"],
     ['external-command', 'scripts/research/build-memory-source.mjs', "import { createRequire as loader } from 'node:module'; const load = loader(import.meta.url); load('node:fs').cpSync(source, target);"],
+    ['url-identity', 'scripts/research/public-display.mjs', 'rows.some(({ url }) => url === expected)'],
+    ['url-identity', 'scripts/research/public-display.mjs', "const same = ({ url: actual }, { url: expected }) => actual.split('#', 1)[0] === expected.split('#', 1)[0]"],
+    ['url-identity', 'scripts/research/public-display.mjs', 'function same({ metrics: { href: actual } } = {}) { return actual === expected; }'],
     ['url-identity', 'scripts/research/public-display.mjs', "direct.metrics.url.split('#', 1)[0] === linked.metrics.url.split('#', 1)[0]"],
     ['url-identity', 'scripts/research/public-display.mjs', 'const { url: actual } = row; const { url: expected } = sample; actual === expected'],
     ['url-identity', 'scripts/research/public-display.mjs', 'const { metrics: { url: actual } } = row; actual.slice(0, 3) === expected.url.slice(0, 3)'],
@@ -87,6 +90,8 @@ describe('review regressions through the actual script configuration', () => {
   test.each([
     ['scripts/research/build-memory-source.mjs', "import { readFile } from 'node:fs/promises'; await readFile(source);"],
     ['scripts/research/public-display.mjs', 'samePageUrl(row.url, sample.url) === true'],
+    ['scripts/research/public-display.mjs', 'const same = ({ url: actual }, { url: expected }) => samePageUrl(actual, expected)'],
+    ['scripts/research/public-display.mjs', 'rows.some(({ origin }) => origin === expectedOrigin)'],
     ['scripts/research/public-display.mjs', "row.url.startsWith('https:') === true"],
     ['scripts/research/public-display.mjs', 'url.origin === targetOrigin'],
     ['scripts/research/public-display.mjs', 'const { origin } = pageUrl; origin === targetOrigin'],
