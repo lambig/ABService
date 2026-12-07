@@ -34,10 +34,7 @@ fn downsample(y:&[f32],factor:usize,c:&Config)->Vec<f32>{
  for &(oi,si,delta) in &d.boundary {if oi<valid&&si<y.len(){result[oi]+=y[si] as f64*delta as f64;}}
  result.into_iter().map(|v|(v*gain) as f32).collect()
 }
-fn hcqt(pcm:&[f32])->Vec<f32>{
- let c=config();let frames=pcm.len()/256+1;let mut out=vec![0_f32;360*frames*6];
- let mut planner=FftPlanner::<f32>::new();
- for (h,harmonic) in c.harmonics.iter().enumerate(){
+fn project(pcm:&[f32],harmonic:&Harmonic,c:&Config,frames:usize,out:&mut [f32],stride:usize,channel:usize,planner:&mut FftPlanner<f32>){
    let mut y=downsample(pcm,harmonic.factor,&c);
    for (octave,b) in harmonic.banks.iter().enumerate(){
      if octave>0 {y=downsample(&y,2,&c);}
@@ -47,10 +44,31 @@ fn hcqt(pcm:&[f32])->Vec<f32>{
        for (i,v) in window.iter_mut().enumerate(){let j=(t*b.hop+i) as isize-b.nfft as isize/2;*v=Complex32::new(if j>=0&&(j as usize)<y.len(){y[j as usize]}else{0.},0.);}
        fft.process_with_scratch(&mut window,&mut scratch);
        for row in 0..60{let mut v=Complex32::new(0.,0.);for k in b.rows[row]..b.rows[row+1]{v+=b.weights[k]*window[b.indices[k]];}
-         out[((b.start+row)*frames+t)*6+h]=(v/b.scale[row]).norm();
+         out[((b.start+row)*frames+t)*stride+channel]=(v/b.scale[row]).norm();
        }
      }
    }
+}
+fn hcqt(pcm:&[f32])->Vec<f32>{
+ let c=config();let frames=pcm.len()/256+1;let mut out=vec![0_f32;360*frames*6];
+ #[cfg(not(feature="pc"))]
+ {
+   let mut planner=FftPlanner::<f32>::new();
+   for (h,harmonic) in c.harmonics.iter().enumerate(){project(pcm,harmonic,&c,frames,&mut out,6,h,&mut planner);}
+ }
+ #[cfg(feature="pc")]
+ {
+   let projected=std::thread::scope(|scope|{
+     let tasks:Vec<_>=c.harmonics.iter().map(|harmonic|{
+       let config=&c;
+       scope.spawn(move || {
+         let mut values=vec![0_f32;360*frames];
+         project(pcm,harmonic,config,frames,&mut values,1,0,&mut FftPlanner::new());values
+       })
+     }).collect();
+     tasks.into_iter().map(|task|task.join().expect("HCQT worker failed")).collect::<Vec<_>>()
+   });
+   for (h,values) in projected.into_iter().enumerate(){for (i,value) in values.into_iter().enumerate(){out[i*6+h]=value;}}
  }
  let peak=out.iter().copied().fold(0_f32,f32::max);let reference=10.*(peak*peak).max(1e-10).log10();
  for v in &mut out{let db=10.*(*v**v).max(1e-10).log10()-reference;*v=db.max(-80.)/80.+1.;}

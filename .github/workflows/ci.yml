@@ -57,6 +57,8 @@ jobs:
           echo "$RUNNER_TEMP/abservice-jj" >> "$GITHUB_PATH"
       - name: Verify workspace isolation and Git/JJ publication checks
         run: npm run test:workspace
+      - name: Verify PC analysis process and result protection
+        run: node --test tools/musical-analysis/pc/pc.test.mjs
       - name: Verify Java denylist preservation
         run: sh backend/security/update-java-blocklist.test.sh
       - name: Verify local commit identity boundary
