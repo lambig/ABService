@@ -61,12 +61,14 @@ test('all pages share one fetch per source, one variant set per content, and squ
     }
     vi.spyOn(process, 'cwd').mockReturnValue(root);
     const attributes = cardCover('/assets/one.png', new Request('https://example.test/albums'));
+    const contentHash = manifest['/assets/one.png'].split('/').at(-1);
+    const displayPrefix = `/assets/_public/card-v1/${contentHash}`;
     expect(attributes).toEqual({
       width: 96,
       height: 96,
-      src: `${manifest['/assets/one.png']}/96.webp`,
+      src: `${displayPrefix}/96.webp`,
       srcset: [96, 192, 288]
-        .map((size, index) => `${manifest['/assets/one.png']}/${size}.webp ${index + 1}x`)
+        .map((size, index) => `${displayPrefix}/${size}.webp ${index + 1}x`)
         .join(', '),
     });
     expect(() =>
@@ -233,13 +235,19 @@ test('one page reads its cover manifest once and a new request sees regenerated 
     const first = new Request('https://example.test/albums');
     vi.mocked(readFileSync).mockClear();
     const cards = Array.from({ length: 100 }, () => cardCover('/assets/one.png', first));
-    expect(new Set(cards.map((card) => card.src))).toEqual(new Set([`${before}/96.webp`]));
+    expect(new Set(cards.map((card) => card.src))).toEqual(
+      new Set([`/assets/_public/card-v1/${'a'.repeat(64)}/96.webp`]),
+    );
     expect(readFileSync).toHaveBeenCalledTimes(1);
 
     await writeFile(path, JSON.stringify({ '/assets/one.png': after }));
     const next = new Request(first.url);
-    expect(cardCover('/assets/one.png', next).src).toBe(`${after}/96.webp`);
-    expect(cardCover('/assets/one.png', first).src).toBe(`${before}/96.webp`);
+    expect(cardCover('/assets/one.png', next).src).toBe(
+      `/assets/_public/card-v1/${'b'.repeat(64)}/96.webp`,
+    );
+    expect(cardCover('/assets/one.png', first).src).toBe(
+      `/assets/_public/card-v1/${'a'.repeat(64)}/96.webp`,
+    );
     expect(readFileSync).toHaveBeenCalledTimes(2);
     expect(() => cardCover('/assets/missing.png', first)).toThrow(/not prepared/);
 

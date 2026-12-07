@@ -25,6 +25,7 @@ import { extname, join, normalize, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 
+import { routeCardAsset } from '../../infra/functions/card-asset-request.mjs';
 import { renderStaticNotFound } from '../../infra/functions/static-page-404.mjs';
 import { securityHeaders } from '../../infra/headers/security.mjs';
 import { apps, basePathOf, portOf, stack } from '../src/support/config.ts';
@@ -193,9 +194,17 @@ createServer((request, response) => {
     }),
   ).forEach(([key, value]) => response.setHeader(key, value));
 
-  return pathname.startsWith(ASSET_PREFIX)
-    ? relayAsset(pathname, response)
-    : respondStatic(pathname, request.method, response);
+  const cardRequest = { uri: pathname, method: request.method };
+  let publicCard = false;
+  if (appName === 'public')
+    routeCardAsset(cardRequest, () => {
+      publicCard = true;
+    });
+  return publicCard
+    ? respondStatic(cardRequest.uri, request.method, response)
+    : pathname.startsWith(ASSET_PREFIX)
+      ? relayAsset(pathname, response)
+      : respondStatic(pathname, request.method, response);
 }).listen(port, '127.0.0.1', () => {
   console.log(`${appName} を配信しています: http://127.0.0.1:${String(port)}`);
 });

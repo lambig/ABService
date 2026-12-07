@@ -64,6 +64,17 @@ run "prepare_free_dependencies" {
 
 run "free_compatible_preserves_security" {
   command = apply
+  assert {
+    condition = (strcontains(aws_cloudfront_function.card_asset_request.code, "cf.selectRequestOriginById(\"s3-frontend-public\")") &&
+      contains(["", null], one([for o in aws_cloudfront_distribution.main.origin : o if o.origin_id == "s3-frontend-public"]).origin_path) &&
+      one([for b in aws_cloudfront_distribution.main.ordered_cache_behavior : b if b.path_pattern == "/assets/*"]).target_origin_id == "s3-assets" &&
+    length([for b in aws_cloudfront_distribution.main.ordered_cache_behavior : b if b.path_pattern == "/assets/*"]) == 1)
+    error_message = "Canonical cards must select the existing root public origin; other assets must retain their origin."
+  }
+  assert {
+    condition     = length([for f in one([for b in aws_cloudfront_distribution.main.ordered_cache_behavior : b if b.path_pattern == "/assets/*"]).function_association : f if f.event_type == "viewer-request" && f.function_arn == aws_cloudfront_function.card_asset_request.arn]) == 1
+    error_message = "Free-compatible assets must use the shared card request function as well as the security response function."
+  }
   plan_options {
     target = [aws_cloudfront_distribution.main, aws_route53_record.root, aws_route53_record.www]
   }
