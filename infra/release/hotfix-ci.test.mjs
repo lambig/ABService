@@ -25,7 +25,7 @@ const fixture = (t, changed = 'frontend-public/src/page.ts') => {
     ['node_modules/' + name, { link: true, resolved: name }])) } });
   for (const name of workspaces) put(name + '/package.json', { name, abservice: { ciTracks: ['application'] } });
   const paths = ['.github/workflows/ci.yml', 'scripts/ci.mjs', 'scripts/ci-policy.mjs',
-    'scripts/browser-policy.mjs', 'scripts/public-e2e-inputs.mjs'];
+    'scripts/browser-policy.mjs', 'scripts/public-e2e-inputs.mjs', 'scripts/source-input.mjs'];
   for (const path of paths) put(path, readFileSync(new URL('../../' + path, import.meta.url), 'utf8'));
   for (const spec of readdirSync(new URL('../../e2e/src/specs/', import.meta.url), { recursive: true })
     .filter((file) => file.endsWith('.spec.ts'))) put('e2e/src/specs/' + spec, '// fixture');
@@ -191,7 +191,7 @@ test('CRLF controller checkouts preserve the plan and verify LF or CRLF candidat
   t.after(() => rmSync(controller, { recursive: true, force: true }));
   const files = ['infra/release/hotfix-ci.mjs', 'infra/release/hotfix-plan.mjs', 'infra/release/candidate.mjs',
     '.github/workflows/ci.yml', 'scripts/ci.mjs', 'scripts/ci-policy.mjs',
-    'scripts/browser-policy.mjs', 'scripts/public-e2e-inputs.mjs'];
+    'scripts/browser-policy.mjs', 'scripts/public-e2e-inputs.mjs', 'scripts/source-input.mjs'];
   for (const file of files) {
     const target = join(controller, file); mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, readFileSync(new URL('../../' + file, import.meta.url), 'utf8')

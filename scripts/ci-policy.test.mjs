@@ -152,7 +152,8 @@ test('metadata selects the workspace tracks; unknown files, empty diffs and unkn
   ['.github/workflows/ci.yml', '.nvmrc', 'scripts/new.mjs', 'packages/deleted/src/file.ts'].forEach((file) =>
     assert.deepEqual(selectTracks([file], fixtures), every, file));
   assert.deepEqual(selectTracks([], fixtures), every);
-  const added = [...fixtures, { ...workspace('new', 'packages/new'), abservice: undefined }];
+  const added = [...fixtures, /* workspace-fixture: legacy - omitted ownership must retain both tracks */
+    { ...workspace('new', 'packages/new'), abservice: undefined }];
   assert.deepEqual(selectTracks(['packages/new/index.ts'], added), workspacesOnly);
   assert.ok(frontendTasks(added, 'application').some((task) => task.workspace === 'new'));
   assert.ok(frontendTasks(added, 'listening').some((task) => task.workspace === 'new'));

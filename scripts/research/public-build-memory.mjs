@@ -7,6 +7,7 @@ import { dirname, join, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { exportFrontend } from './build-memory-source.mjs';
+import { sourceInput } from '../source-input.mjs';
 
 const { values } = parseArgs({ options: {
   output: { type: 'string' }, revision: { type: 'string' },
@@ -31,8 +32,8 @@ const cases = {
 const selected = values.cases.split(',');
 assert.ok(selected.every(name => Object.hasOwn(cases, name)));
 // The experimental scripts may be uncommitted; product code must match the named revision.
-execFileSync('git', ['-C', repo, 'diff', '--exit-code', values.revision, '--',
-  'frontend-public', 'packages', 'package.json', 'package-lock.json'], { stdio: 'pipe' });
+sourceInput(repo).assertTrackedMatch(values.revision, [
+  'frontend-public', 'packages', 'package.json', 'package-lock.json']);
 const requestedOutput = resolve(repo, values.output);
 const output = join(await realpath(dirname(requestedOutput)), basename(requestedOutput));
 const frontend = await realpath(join(repo, 'frontend-public'));
@@ -56,7 +57,10 @@ await writeFile(join(output, 'source-manifest.json'), JSON.stringify(manifest, n
 const report = { sourceRevision: values.revision, node: process.version,
   lockSha256: hash(await readFile(join(repo, 'package-lock.json'))),
   harnessSha256: hash(await readFile(fileURLToPath(import.meta.url))),
-  sourceExporterSha256: hash(await readFile(join(repo, 'scripts/research/build-memory-source.mjs'))),
+  sourceExporterSha256: hash(Buffer.concat(await Promise.all([
+    readFile(join(repo, 'scripts/research/build-memory-source.mjs')),
+    readFile(join(repo, 'scripts/source-input.mjs')),
+  ]))),
   profilerSha256: hash(await readFile(join(repo, 'scripts/research/build-memory-profile.cjs'))),
   npm: execFileSync('npm', ['--version'], { encoding: 'utf8' }).trim(), platform: process.platform,
   architecture: process.arch, sourceManifestSha256: hash(JSON.stringify(manifest)),

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
+import { samePageUrl, matchesDocumentUrl } from "./url-identity.mjs";
 
 const hashPattern = /^[a-f0-9]{64}$/;
 const shaPattern = /^[a-f0-9]{40}$/;
@@ -194,7 +195,7 @@ export function evaluatePerformanceBudget(report, contract) {
       ["status", sample.status],
       ["htmlSha256", sample.htmlSha256],
     ]) {
-      if (actual !== expected[key]) {
+      if (key === "url" ? !samePageUrl(actual, expected[key]) : actual !== expected[key]) {
         add(
           "indeterminate",
           "sample-identity-mismatch",
@@ -297,7 +298,7 @@ export function evaluatePerformanceBudget(report, contract) {
           scope === "main" &&
           row.type === "Document" &&
           // CDP request URLs omit fragments; page identity above remains exact.
-          row.url === expected.url.split("#", 1)[0] &&
+          matchesDocumentUrl(row.url, expected.url) &&
           row.status === 200 &&
           row.finished === true
         )

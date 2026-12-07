@@ -1,3 +1,4 @@
+import { samePageUrl, sameRequestUrl, matchesDocumentUrl } from './url-identity.mjs';
 import assert from "node:assert/strict";
 import test from "node:test";
 import { evaluatePerformanceBudget } from "./public-performance-budget.mjs";
@@ -441,4 +442,17 @@ test("document matching retains query strings and encoded hash characters", () =
       "PASS",
     );
   }
+});
+
+test('only Document identity omits a fragment; request and final-page identity retain every byte', () => {
+  const page = 'https://fixture.invalid/a%23b?q=1#section';
+  const request = 'https://fixture.invalid/a%23b?q=1';
+  assert.equal(matchesDocumentUrl(request, page), true);
+  assert.equal(samePageUrl(page, page), true);
+  assert.equal(sameRequestUrl(request, request), true);
+  for (const changed of [request, page.replace('#section', '#other'), page.replace('q=1', 'q=2'), 'https://fixture.invalid/a#b?q=1#section'])
+    assert.equal(samePageUrl(page, changed), false);
+  assert.equal(sameRequestUrl(request, page), false);
+  for (const changed of [request.replace('q=1', 'q=2'), 'https://fixture.invalid/a#b?q=1', page])
+    assert.equal(matchesDocumentUrl(changed, page), false);
 });

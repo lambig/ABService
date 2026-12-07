@@ -104,7 +104,8 @@
     "test:public-presentation": "npm run test -w abservice-public-presentation"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2"
+    "concurrently": "^8.2.2",
+    "yaml": "2.9.1"
   },
   "overrides": {
     "eslint-plugin-functional": {

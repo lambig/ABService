@@ -50,7 +50,7 @@ jobs:
       - name: Verify CI selection and aggregation
         run: node --test scripts/ci-policy.test.mjs scripts/browser-*.test.mjs scripts/public-e2e-inputs.test.mjs scripts/admin-audio-bridge.test.mjs e2e/scripts/start-backend.test.mjs
       - name: Verify research input isolation
-        run: node --test scripts/research/build-memory-source.test.mjs scripts/research/public-performance-budget.test.mjs
+        run: node --test scripts/source-input.test.mjs scripts/research/build-memory-source.test.mjs scripts/research/public-performance-budget.test.mjs
       - name: Install pinned JJ for publication path checks
         run: |
           bash scripts/install-jj.sh "$RUNNER_TEMP/abservice-jj"
@@ -169,6 +169,11 @@ jobs:
       - run: npm ci
       - name: Check application workspaces and their dependencies
         run: node scripts/ci.mjs frontend application
+      - name: Check review boundaries and measurement contracts
+        run: |
+          npx --no-install eslint --config scripts/eslint.config.mjs scripts infra/release/hotfix-plan.mjs
+          node scripts/review-config.mjs
+          node --test scripts/review-config.test.mjs scripts/research/public-display.test.mjs
 
   listening-check:
     needs: changes
@@ -512,6 +517,12 @@ jobs:
       - name: Install Playwright browsers
         if: needs.changes.outputs.browser_e2e == 'true'
         run: npm exec -w abservice-e2e -- playwright install --with-deps chromium
+
+      - name: Verify measurement contracts with synthetic pages
+        if: needs.changes.outputs.browser_e2e == 'true'
+        env:
+          ABSERVICE_DISPLAY_BROWSER: 'true'
+        run: node --test --test-name-pattern="frame-tree|a real browser" scripts/research/public-display.test.mjs
 
       - name: Build backend
         run: backend/gradlew -p backend --no-daemon --console=plain quarkusBuild

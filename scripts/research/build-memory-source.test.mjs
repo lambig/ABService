@@ -27,7 +27,7 @@ test('the named tree is identical with untracked middleware and generated images
     const dirty = join(root, 'dirty');
     await exportFrontend(repo, revision, dirty);
     const files = async directory => (await readdir(directory, { recursive: true, withFileTypes: true }))
-      .filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name).slice(directory.length + 1)).sort();
+      .filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name).slice(directory.length + 1).replaceAll('\\', '/')).sort();
     const names = await files(clean);
     assert.deepEqual(names, ['public/robots.txt', 'src/page.ts']);
     assert.deepEqual(await files(dirty), names);

@@ -17,10 +17,10 @@ const present = [
 ].map((name) => `e2e/src/specs/${name}.spec.ts`);
 const selected = publicFrontendSpecs(present);
 const workspaces = [
-  { name: 'public', location: 'frontend-public', dependencies: { shared: '*' } },
-  { name: 'admin', location: 'frontend-admin', dependencies: { shared: '*' } },
-  { name: 'shared', location: 'packages/markup' },
-  { name: 'e2e', location: 'e2e' },
+  { name: 'public', location: 'frontend-public', abservice: { ciTracks: ['application'] }, dependencies: { shared: '*' } },
+  { name: 'admin', location: 'frontend-admin', abservice: { ciTracks: ['application'] }, dependencies: { shared: '*' } },
+  { name: 'shared', location: 'packages/markup', abservice: { ciTracks: ['application'] } },
+  { name: 'e2e', location: 'e2e', abservice: { ciTracks: ['application'] } },
 ];
 const select = (files, extra = {}) => browserSelection({ event: 'pull_request',
   ref: 'refs/pull/1/merge', files, workspaces, e2eSpecs: present, ...extra });

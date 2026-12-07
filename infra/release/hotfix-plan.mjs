@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { jobs, selectCI } from '../../scripts/ci-policy.mjs';
+import { sourceInput } from '../../scripts/source-input.mjs';
 
 // The reviewed controller selects checks; candidate files are data, never imported or executed.
 const policyFiles = [
   'infra/release/hotfix-plan.mjs', '.github/workflows/ci.yml', 'scripts/ci.mjs', 'scripts/ci-policy.mjs',
-  'scripts/browser-policy.mjs', 'scripts/public-e2e-inputs.mjs',
+  'scripts/browser-policy.mjs', 'scripts/public-e2e-inputs.mjs', 'scripts/source-input.mjs',
 ];
 const policy = Object.fromEntries(policyFiles.map((file) => [file, createHash('sha256')
   .update(readFileSync(new URL('../../' + file, import.meta.url), 'utf8').replaceAll('\r\n', '\n')).digest('hex')]));
@@ -17,17 +17,12 @@ const sha = (value) => assert.match(value ?? '', /^[a-f0-9]{40}$/, 'Use a full l
 
 export const planHotfix = ({ repository, base, candidate }) => {
   sha(base); sha(candidate);
-  const git = (...args) => execFileSync('git', ['--no-replace-objects', '-C', repository, ...args], {
-    encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  assert.equal(git('rev-parse', '--is-shallow-repository').trim(), 'false', 'Fetch complete history before planning');
-  for (const commit of [base, candidate]) assert.equal(git('cat-file', '-t', commit).trim(), 'commit');
-  git('merge-base', '--is-ancestor', base, candidate);
-  // Compare the two trees directly. PR merge-base/main changes are not the production delta.
-  const files = git('diff', '--no-ext-diff', '--no-textconv', '--name-only', '--no-renames', '--ignore-submodules=none', '-z', base, candidate, '--')
-    .split('\0').filter(Boolean);
+  const source = sourceInput(repository);
+  source.assertAncestry(base, candidate);
+  // The production delta compares the two supplied trees, never current main.
+  const files = source.changedPaths(base, candidate);
   assert.ok(files.length > 0, 'The candidate has no changes from the supplied base');
-  const tree = new Map(git('ls-tree', '-r', '-z', '--full-tree', candidate).split('\0').filter(Boolean).map((entry) => {
+  const tree = new Map(source.tree(candidate).split('\0').filter(Boolean).map((entry) => {
     const match = entry.match(/^(\d{6}) (blob|commit) ([a-f0-9]{40})\t([\s\S]+)$/);
     assert.ok(match, 'Unsupported Git tree entry');
     return [match[4], { mode: match[1], type: match[2], oid: match[3] }];
@@ -35,7 +30,7 @@ export const planHotfix = ({ repository, base, candidate }) => {
   const json = (file) => {
     const entry = tree.get(file);
     assert.ok(entry?.type === 'blob' && ['100644', '100755'].includes(entry.mode), 'Missing regular JSON file: ' + file);
-    return JSON.parse(git('cat-file', 'blob', entry.oid));
+    return JSON.parse(source.blob(entry.oid));
   };
   const root = json('package.json');
   const lock = json('package-lock.json');
