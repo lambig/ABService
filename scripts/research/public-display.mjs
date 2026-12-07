@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 import { observeFrameSessions } from "./frame-network.mjs";
+import { samePageUrl, sameRequestUrl } from "./url-identity.mjs";
 
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 export const browserCache = (row) =>
@@ -134,7 +135,7 @@ export async function measure(page, label, navigate, windowMs) {
         if (
           previous &&
           !event.redirectResponse &&
-          previous.url === event.request.url &&
+          sameRequestUrl(previous.url, event.request.url) &&
           previous.frameId === event.frameId
         )
           return;
@@ -223,7 +224,7 @@ export async function measure(page, label, navigate, windowMs) {
     const iframeRows = frameRows.filter((row) => row.scope === "iframe");
     const documentComplete = rows.some(
       (row) =>
-        row.type === "Document" && row.url === response?.url() && row.finished,
+        row.type === "Document" && sameRequestUrl(row.url, response?.url()) && row.finished,
     );
     const htmlSha256 = documentComplete ? hash(await response.body()) : null;
     return {
@@ -366,7 +367,7 @@ export async function runMeasurement({
             );
             direct.comparison = {
               linkSample: linked.label,
-              sameFinalUrl: direct.metrics.url === linked.metrics.url,
+              sameFinalUrl: samePageUrl(direct.metrics.url, linked.metrics.url),
               sameHtml:
                 direct.htmlSha256 !== null &&
                 direct.htmlSha256 === linked.htmlSha256,
@@ -395,7 +396,11 @@ export async function runMeasurement({
       target: url,
       browser: await browser.version(),
       node: process.version,
-      harnessSha256: hash(await readFile(fileURLToPath(import.meta.url))),
+      // Include the identity helper so the existing contract fingerprint pins both sources.
+      harnessSha256: hash(Buffer.concat(await Promise.all([
+        readFile(fileURLToPath(import.meta.url)),
+        readFile(new URL("./url-identity.mjs", import.meta.url)),
+      ]))),
       frameNetworkSha256: hash(
         await readFile(new URL("./frame-network.mjs", import.meta.url)),
       ),

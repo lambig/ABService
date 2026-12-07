@@ -1,5 +1,6 @@
 import { astroSvelteWorkspace } from 'abservice-eslint-config/astro-svelte';
 import tseslint from 'typescript-eslint';
+import { reviewPlugin } from '../packages/eslint-config/rules/review-boundaries.js';
 
 /**
  * ルールの正は `packages/eslint-config`。ここが持つのは、このアプリが「何を検査の対象から外すか」だけ。
@@ -26,4 +27,10 @@ export default tseslint.config(
   },
 
   ...astroSvelteWorkspace({ tsconfigRootDir: import.meta.dirname }),
+  {
+    files: ['src/**/*.{js,mjs,cjs,ts,astro,svelte}'],
+    ignores: ['src/lib/site/site.ts', 'src/lib/api/client.ts'],
+    plugins: { review: reviewPlugin },
+    rules: { 'review/site-contents': 'error' },
+  },
 );
