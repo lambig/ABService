@@ -47,6 +47,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+      - name: Use the declared npm version
+        shell: bash
+        run: npm install --global "npm@$(node -p "require('./package.json').engines.npm")" --registry=https://npm.flatt.tech/
       - name: Verify CI selection and aggregation
         run: node --test scripts/ci-policy.test.mjs scripts/browser-*.test.mjs scripts/public-e2e-inputs.test.mjs scripts/admin-audio-bridge.test.mjs e2e/scripts/start-backend.test.mjs
       - name: Verify research input isolation
@@ -166,6 +169,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Use the declared npm version
+        shell: bash
+        run: npm install --global "npm@$(node -p "require('./package.json').engines.npm")" --registry=https://npm.flatt.tech/
       - run: npm ci
       - name: Check application workspaces and their dependencies
         run: node scripts/ci.mjs frontend application
@@ -190,6 +196,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Use the declared npm version
+        shell: bash
+        run: npm install --global "npm@$(node -p "require('./package.json').engines.npm")" --registry=https://npm.flatt.tech/
       - run: npm ci
         if: ${{ runner.os == 'Linux' }}
       - name: Install pinned audio Rust toolchain
@@ -239,6 +248,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
+      - name: Use the declared npm version
+        shell: bash
+        run: npm install --global "npm@$(node -p "require('./package.json').engines.npm")" --registry=https://npm.flatt.tech/
       # 生成器の検査が npm へワークスペースの集合を聞くため、依存の取得はその前に置く
       - name: Install dependencies
         run: npm ci
@@ -361,6 +373,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+      - name: Use the declared npm version
+        shell: bash
+        run: npm install --global "npm@$(node -p "require('./package.json').engines.npm")" --registry=https://npm.flatt.tech/
 
       - name: Verify frontend delivery failure and recovery
         run: node --test infra/release/*.test.mjs infra/functions/*.test.mjs infra/headers/*.test.mjs infra/monitoring/*.test.mjs
@@ -488,6 +503,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Use the declared npm version
+        shell: bash
+        run: npm install --global "npm@$(node -p "require('./package.json').engines.npm")" --registry=https://npm.flatt.tech/
 
       - name: Ensure gradlew is executable
         run: chmod +x backend/gradlew
@@ -586,6 +604,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Use the declared npm version
+        shell: bash
+        run: npm install --global "npm@$(node -p "require('./package.json').engines.npm")" --registry=https://npm.flatt.tech/
       - name: Install dependencies
         run: npm ci
       - name: Install Chromium
@@ -618,6 +639,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Use the declared npm version
+        shell: bash
+        run: npm install --global "npm@$(node -p "require('./package.json').engines.npm")" --registry=https://npm.flatt.tech/
       - name: Install dependencies
         run: npm ci
       - name: Install Chromium
@@ -650,6 +674,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Use the declared npm version
+        shell: bash
+        run: npm install --global "npm@$(node -p "require('./package.json').engines.npm")" --registry=https://npm.flatt.tech/
       - name: Install dependencies
         run: npm ci
       - name: Install Chromium
@@ -686,6 +713,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Use the declared npm version
+        shell: bash
+        run: npm install --global "npm@$(node -p "require('./package.json').engines.npm")" --registry=https://npm.flatt.tech/
       - name: Install dependencies
         run: npm ci
       - name: Install Chromium
@@ -724,6 +754,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Use the declared npm version
+        shell: bash
+        run: npm install --global "npm@$(node -p "require('./package.json').engines.npm")" --registry=https://npm.flatt.tech/
       - name: Install dependencies
         run: npm ci
       - name: Install Chromium
@@ -756,6 +789,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Use the declared npm version
+        shell: bash
+        run: npm install --global "npm@$(node -p "require('./package.json').engines.npm")" --registry=https://npm.flatt.tech/
       - name: Install dependencies
         run: npm ci
       - name: Install Chromium
@@ -787,6 +823,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+      - name: Use the declared npm version
+        shell: bash
+        run: npm install --global "npm@$(node -p "require('./package.json').engines.npm")" --registry=https://npm.flatt.tech/
       - name: Require success from every selected job
         env:
           CI_NEEDS: ${{ toJSON(needs) }}

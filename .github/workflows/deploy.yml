@@ -131,6 +131,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+      - name: Use the declared npm version
+        shell: bash
+        run: npm install --global "npm@$(node -p "require('./package.json').engines.npm")" --registry=https://npm.flatt.tech/
       - name: Verify candidate, tag and complete CI before AWS access
         if: inputs.hotfix_base == ''
         env:
