@@ -373,9 +373,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - name: Use the declared npm version
-        shell: bash
-        run: npm install --global "npm@$(node -p "require('./package.json').engines.npm")" --registry=https://npm.flatt.tech/
 
       - name: Verify frontend delivery failure and recovery
         run: node --test infra/release/*.test.mjs infra/functions/*.test.mjs infra/headers/*.test.mjs infra/monitoring/*.test.mjs
@@ -823,9 +820,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - name: Use the declared npm version
-        shell: bash
-        run: npm install --global "npm@$(node -p "require('./package.json').engines.npm")" --registry=https://npm.flatt.tech/
       - name: Require success from every selected job
         env:
           CI_NEEDS: ${{ toJSON(needs) }}

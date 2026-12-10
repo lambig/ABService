@@ -83,10 +83,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: delivery/.nvmrc
-      - name: Use the declared npm version
-        shell: bash
-        working-directory: delivery
-        run: npm install --global "npm@$(node -p "require('./package.json').engines.npm")" --registry=https://npm.flatt.tech/
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_FRONTEND_DEPLOY_ROLE_ARN }}
