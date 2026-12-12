@@ -3,16 +3,16 @@ package com.abservice.architecture;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 
 import com.abservice.test.CleanDatabase;
+import com.tngtech.archunit.ArchConfiguration;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
-import com.tngtech.archunit.core.domain.JavaClasses;
-import com.tngtech.archunit.junit.AnalyzeClasses;
-import com.tngtech.archunit.junit.ArchTest;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import io.quarkus.test.junit.QuarkusTest;
 import java.util.Arrays;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
@@ -23,18 +23,22 @@ import org.junit.jupiter.api.extension.ExtendWith;
  * 他のテストの残したデータを含む母集団を見る（#252）。付け忘れを人の注意に委ねず、ここで落とす。
  * </p>
  */
-@AnalyzeClasses(packages = "com.abservice")
 class IntegrationTestConventionsArchTest {
 
     /**
      * {@code @QuarkusTest} のクラスは {@code @ExtendWith(CleanDatabase.class)} を付ける。
      */
-    @ArchTest
-    void quarkusTestsShouldResetDatabase(JavaClasses classes) {
-        classes().that().areAnnotatedWith(QuarkusTest.class)
-                .should(resetDatabaseBeforeEachTest())
-                .as("@QuarkusTest のクラスは @ExtendWith(CleanDatabase.class) を付ける")
-                .check(classes);
+    @Test
+    void quarkusTestsShouldResetDatabase() {
+        // This rule reads declared annotations only; dependency graphs are unnecessary.
+        ArchConfiguration.withThreadLocalScope(configuration -> {
+            configuration.setResolveMissingDependenciesFromClassPath(false);
+            final var imported = new ClassFileImporter().importPackages("com.abservice");
+            classes().that().areAnnotatedWith(QuarkusTest.class)
+                    .should(resetDatabaseBeforeEachTest())
+                    .as("@QuarkusTest のクラスは @ExtendWith(CleanDatabase.class) を付ける")
+                    .check(imported);
+        });
     }
 
     private static ArchCondition<JavaClass> resetDatabaseBeforeEachTest() {
