@@ -1,7 +1,7 @@
-import { render, screen, within, waitFor } from '@testing-library/svelte';
+import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { requestJson, CONFLICTING_UPDATE_TYPE } from '$lib/api/http';
+import { requestJson, CONFLICTING_UPDATE_TYPE, type ApiResult } from '$lib/api/http';
 import type { DistributionDetail } from '$lib/api/distributions';
 import DistributionEditor from './DistributionEditor.svelte';
 import { recoveryKey } from '$lib/editor/editor-recovery';
@@ -179,9 +179,9 @@ describe('頒布機会の編集', () => {
     expect(screen.queryByRole('button', { name: '確定する' })).toBeNull();
   });
 
-  it('応答を失った登録を繰り返さず一覧の確認へ誘導する', async () => {
+  it('結果不明の登録は一覧へ移動して新規画面で復元しても再送できない', async () => {
     window.history.replaceState({}, '', '/admin/distributions/new');
-    render(DistributionEditor, { mode: 'new' });
+    const mounted = render(DistributionEditor, { mode: 'new' });
     await userEvent.type(screen.getByLabelText('頒布機会名'), '通販');
     await userEvent.type(screen.getByLabelText('経路'), 'オンライン');
     vi.mocked(requestJson).mockResolvedValueOnce({
@@ -191,10 +191,114 @@ describe('頒布機会の編集', () => {
     });
     await userEvent.click(screen.getByRole('button', { name: '草案を登録' }));
     expect(await screen.findByText('頒布一覧で登録結果を確認してください。')).not.toBeNull();
-    expect(screen.getByRole('button', { name: '草案を登録' })).toHaveProperty('disabled', true);
+    window.dispatchEvent(new Event('pagehide'));
+    mounted.unmount();
+    window.history.replaceState({}, '', '/admin/distributions');
+    window.history.replaceState({}, '', '/admin/distributions/new');
+    render(DistributionEditor, { mode: 'new' });
+    await userEvent.click(await screen.findByRole('button', { name: '退避した入力を復元する' }));
     expect(screen.getByLabelText('頒布機会名')).toHaveProperty('value', '通販');
+    const register = screen.getByRole('button', { name: '草案を登録' });
+    expect(register).toHaveProperty('disabled', true);
+    expect(screen.getByText('頒布一覧で登録結果を確認してください。')).not.toBeNull();
+    await fireEvent.submit(register);
     expect(requestJson).toHaveBeenCalledTimes(1);
   });
+
+  it('新規登録の応答待ちで離れても復元後の再送と遅い応答による状態変更を防ぐ', async () => {
+    window.history.replaceState({}, '', '/admin/distributions/new');
+    const pending = Promise.withResolvers<ApiResult<DistributionDetail>>();
+    vi.mocked(requestJson).mockReturnValueOnce(pending.promise);
+    const mounted = render(DistributionEditor, { mode: 'new' });
+    await userEvent.type(screen.getByLabelText('頒布機会名'), '送信中の草案');
+    await userEvent.type(screen.getByLabelText('経路'), 'オンライン');
+    await userEvent.click(screen.getByRole('button', { name: '草案を登録' }));
+    expect(requestJson).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event('pagehide'));
+    mounted.unmount();
+    render(DistributionEditor, { mode: 'new' });
+    await userEvent.click(await screen.findByRole('button', { name: '退避した入力を復元する' }));
+    expect(screen.getByRole('button', { name: '草案を登録' })).toHaveProperty('disabled', true);
+    await act(() => {
+      pending.resolve({ kind: 'ok', value: DETAIL });
+    });
+    expect(window.location.pathname).toBe('/admin/distributions/new');
+    expect(screen.getByRole('button', { name: '草案を登録' })).toHaveProperty('disabled', true);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(sessionStorage.getItem(recoveryKey({ editor: 'distribution', target: null }))).toContain(
+      '送信中の草案',
+    );
+    expect(requestJson).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['未送信', '入力拒否'] as const)('%sの新規草案は復元後も明示登録できる', async (kind) => {
+    window.history.replaceState({}, '', '/admin/distributions/new');
+    const mounted = render(DistributionEditor, { mode: 'new' });
+    await userEvent.type(screen.getByLabelText('頒布機会名'), '復元する草案');
+    await userEvent.type(screen.getByLabelText('経路'), 'オンライン');
+    vi.mocked(requestJson).mockResolvedValueOnce({
+      kind: 'failed',
+      reason: 'http',
+      status: 400,
+      message: '入力拒否',
+    });
+    await (kind === '入力拒否'
+      ? userEvent.click(screen.getByRole('button', { name: '草案を登録' }))
+      : Promise.resolve());
+    window.dispatchEvent(new Event('pagehide'));
+    mounted.unmount();
+    vi.mocked(requestJson).mockReset().mockResolvedValue({ kind: 'ok', value: DETAIL });
+    render(DistributionEditor, { mode: 'new' });
+    await userEvent.click(await screen.findByRole('button', { name: '退避した入力を復元する' }));
+    expect(screen.getByLabelText('頒布機会名')).toHaveProperty('value', '復元する草案');
+    expect(screen.getByRole('button', { name: '草案を登録' })).toHaveProperty('disabled', false);
+    await userEvent.click(screen.getByRole('button', { name: '草案を登録' }));
+    expect(requestJson).toHaveBeenCalledTimes(1);
+    expect(requestJson).toHaveBeenLastCalledWith(
+      expect.stringContaining('/api/v1/distributions'),
+      expect.objectContaining({ method: 'POST' }),
+    );
+  });
+  it.each(['new', 'edit'] as const)(
+    '旧形式の%s退避は新規登録だけを確認待ちにする',
+    async (mode) => {
+      const target = mode === 'new' ? null : DETAIL.id;
+      window.history.replaceState(
+        {},
+        '',
+        mode === 'new'
+          ? '/admin/distributions/new'
+          : '/admin/distributions/edit?distributionId=occasion-1',
+      );
+      sessionStorage.setItem(
+        recoveryKey({ editor: 'distribution', target }),
+        JSON.stringify({
+          version: 1,
+          editor: 'distribution',
+          target,
+          revision: target === null ? null : DETAIL.revision,
+          savedAt: new Date().toISOString(),
+          values: {
+            context: {
+              name: '旧形式の入力',
+              channel: 'オンライン',
+              distributor: '',
+              region: '',
+              startsOn: null,
+              endsOn: null,
+            },
+            lineEdit: null,
+          },
+        }),
+      );
+      render(DistributionEditor, { mode });
+      await userEvent.click(await screen.findByRole('button', { name: '退避した入力を復元する' }));
+      expect(screen.getByLabelText('頒布機会名')).toHaveProperty('value', '旧形式の入力');
+      expect(
+        screen.getByRole('button', { name: mode === 'new' ? '草案を登録' : '共通条件を保存' }),
+      ).toHaveProperty('disabled', mode === 'new');
+    },
+  );
   it('同じタブで明細入力を復元し、退避世代が古い場合は再保存せず最新確認へ進む', async () => {
     const mounted = render(DistributionEditor, { mode: 'edit' });
     await userEvent.click(await screen.findByRole('button', { name: '明細を編集' }));

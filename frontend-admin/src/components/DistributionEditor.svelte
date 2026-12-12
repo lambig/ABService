@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import EditorRecovery from '$components/EditorRecovery.svelte';
   import {
     distributionRecoveryValues,
@@ -57,6 +57,24 @@
   let recoveryGeneration = $state(0);
   let recoveryChoice = $state<'ready' | 'pending'>('ready');
   let continuedRecovery = $state(false);
+  let createResultUnverified = $state(false);
+  let editorActive = $state(true);
+  onDestroy(() => {
+    editorActive = false;
+  });
+  /** 離れた画面の応答で、現在のURLや復元した入力の退避を変更しない。 */
+  const applyEditorResult = <T,>(
+    current: AdminSession,
+    result: ApiResult<T>,
+    apply: () => void,
+  ): void => {
+    const update = editorActive
+      ? () => {
+          applySessionResult(current, result, apply);
+        }
+      : () => undefined;
+    update();
+  };
   let activity = $state<'idle' | 'loading' | 'saving' | 'searching'>('idle');
   let ready = $state(untrack(() => mode === 'new'));
   let message = $state<string | null>(null);
@@ -90,6 +108,7 @@
     lineEdit = null;
     ready = true;
     recovery = 'none';
+    createResultUnverified = false;
     candidates = null;
     message = null;
   };
@@ -101,7 +120,7 @@
   const load = async (current: AdminSession, id: string): Promise<void> => {
     activity = 'loading';
     const result = await getDistribution(current, id);
-    applySessionResult(current, result, () => {
+    applyEditorResult(current, result, () => {
       activity = 'idle';
       const apply =
         result.kind === 'ok'
@@ -138,11 +157,12 @@
     action: () => Promise<ApiResult<DistributionDetail>>,
   ): Promise<void> => {
     activity = 'saving';
+    createResultUnverified = detail === null;
     message = null;
     notice = null;
     confirmation = null;
     const result = await action();
-    applySessionResult(current, result, () => {
+    applyEditorResult(current, result, () => {
       activity = 'idle';
       const apply =
         result.kind === 'ok'
@@ -159,6 +179,7 @@
                     [result.reason !== 'http', (result.status ?? 0) >= 500].some(Boolean)
                   ? 'uncertain'
                   : recovery;
+              createResultUnverified = detail === null && recovery === 'uncertain';
             };
       apply();
     });
@@ -181,7 +202,7 @@
     activity = 'searching';
     message = null;
     const result = await searchAlbums(current, 'title', keyword);
-    applySessionResult(current, result, () => {
+    applyEditorResult(current, result, () => {
       activity = 'idle';
       const apply =
         result.kind === 'ok'
@@ -280,7 +301,12 @@
   const restoreInput = (snapshot: RecoverySnapshot<DistributionRecoveryValues>): void => {
     context = snapshot.values.context;
     lineEdit = snapshot.values.lineEdit;
-    recovery = (detail?.revision ?? null) === snapshot.revision ? 'none' : 'conflict';
+    createResultUnverified = detail === null && snapshot.values.createResultUnverified;
+    recovery = createResultUnverified
+      ? 'uncertain'
+      : (detail?.revision ?? null) === snapshot.revision
+        ? 'none'
+        : 'conflict';
     detail = detail === null ? null : { ...detail, revision: snapshot.revision ?? detail.revision };
   };
   const logout = (): void => {
@@ -294,6 +320,7 @@
     activity = 'idle';
     ready = requestedId === null;
     recovery = 'none';
+    createResultUnverified = false;
     message = null;
     notice = null;
     confirmation = null;
@@ -361,7 +388,7 @@
       <EditorRecovery
         bind:this={recoveryHandle}
         identity={{ editor: 'distribution', target: detail?.id ?? null }}
-        values={{ context, lineEdit }}
+        values={{ context, lineEdit, createResultUnverified }}
         revision={detail?.revision ?? null}
         decode={distributionRecoveryValues}
         continued={continuedRecovery}

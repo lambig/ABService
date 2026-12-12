@@ -12,6 +12,8 @@ export type DistributionLineEdit = Readonly<{
 export type DistributionRecoveryValues = Readonly<{
   context: DistributionContext;
   lineEdit: DistributionLineEdit | null;
+  /** 新規登録の結果が未確認なら、入力の復元だけで再送を許可しない。 */
+  createResultUnverified: boolean;
 }>;
 const nullableString = (value: unknown): value is string | null =>
   [value === null, typeof value === 'string'].some(Boolean);
@@ -36,7 +38,12 @@ export const distributionRecoveryValues = (value: unknown): DistributionRecovery
   const record = objectOf(value);
   const context = contextOf(record?.context);
   const lineEdit = lineOf(record?.lineEdit);
-  return context !== null && [record?.lineEdit === null, lineEdit !== null].some(Boolean)
-    ? { context, lineEdit }
+  const marker = record?.createResultUnverified;
+  /* 旧形式には送信済みかを判別する情報がないため、新規登録の再送を許可しない。 */
+  const createResultUnverified = marker === undefined ? true : marker;
+  return context !== null &&
+    [record?.lineEdit === null, lineEdit !== null].some(Boolean) &&
+    typeof createResultUnverified === 'boolean'
+    ? { context, lineEdit, createResultUnverified }
     : null;
 };
