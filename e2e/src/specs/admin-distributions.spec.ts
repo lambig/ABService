@@ -1,0 +1,100 @@
+import type { Locator, Page } from '@playwright/test';
+
+import { deleteAlbum } from '../support/admin-api.ts';
+import { stack } from '../support/config.ts';
+import { captureWhole } from '../support/evidence.ts';
+import { expect, test } from '../support/fixtures.ts';
+import { deleteScratchAlbums, seedScratchAlbumDetail } from '../support/scratch-albums.ts';
+import { workerTag } from '../support/worker.ts';
+
+const linesOf = (page: Page): Locator => page.locator('[data-distribution-line]');
+const lineOf = (page: Page, title: string): Locator =>
+  linesOf(page).filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+
+const addLine = async (page: Page, title: string, amount: string): Promise<void> => {
+  await page.getByLabel('作品名', { exact: true }).fill(title);
+  await page.getByRole('button', { name: '作品を探す', exact: true }).click();
+  await page
+    .locator('[data-album-candidate]')
+    .filter({ hasText: title })
+    .getByRole('button', { name: 'この作品を選ぶ', exact: true })
+    .click();
+  await page.getByLabel('頒価（最小単位の整数）', { exact: true }).fill(amount);
+  await page.getByLabel('入手方法', { exact: true }).fill('通販で申込');
+  await page.getByRole('button', { name: '明細を追加', exact: true }).click();
+  await expect(lineOf(page, title)).toBeVisible();
+};
+
+/**
+ * 機会は取消後も履歴として残す契約。件数・ページ位置を前提にせず、作成したIDだけを操作する。
+ * 作品は各workerのscratchだけを使い、共有の公開データを変更しない。
+ */
+test.afterEach(deleteScratchAlbums);
+
+test('催事と記事なしで頒布を登録し、確定後の個別訂正と参照失効を経て取消できる', async ({
+  page,
+}) => {
+  const first = await seedScratchAlbumDetail('頒布A');
+  const second = await seedScratchAlbumDetail('頒布B');
+  const name = `E2E ${workerTag()} 通販 ${String(Date.now())}`;
+
+  await page.goto(`${stack.adminBaseUrl}/distributions`);
+  await page.getByLabel('管理APIの鍵').fill(stack.adminApiKey);
+  await page.getByRole('button', { name: '開く', exact: true }).click();
+  await page.getByRole('link', { name: '頒布機会を登録', exact: true }).click();
+  await page.getByLabel('頒布機会名', { exact: true }).fill(name);
+  await page.getByLabel('経路', { exact: true }).fill('通販');
+  await page.getByLabel('頒布者', { exact: true }).fill('E2E サークル');
+  await page.getByLabel('地域', { exact: true }).fill('国内');
+  await page.getByLabel('開始日', { exact: true }).fill('2027-01-01');
+  await page.getByLabel('終了日', { exact: true }).fill('2027-01-31');
+  await page.getByRole('button', { name: '草案を登録', exact: true }).click();
+  await expect(page).toHaveURL(/distributionId=/u);
+
+  await addLine(page, first.title, '500');
+  await addLine(page, second.title, '0');
+  await page.getByRole('button', { name: '確定する', exact: true }).click();
+  await expect(page.getByText('状態: 確定', { exact: true })).toBeVisible();
+  const firstLineId = await lineOf(page, first.title).getAttribute('data-distribution-line');
+  const secondLineId = await lineOf(page, second.title).getAttribute('data-distribution-line');
+
+  await lineOf(page, first.title).getByRole('button', { name: '明細を編集', exact: true }).click();
+  await page.getByLabel('頒価（最小単位の整数）', { exact: true }).fill('700');
+  await page.getByRole('button', { name: '明細を保存', exact: true }).click();
+  await expect(lineOf(page, first.title)).toContainText('700');
+  await page.reload();
+  await expect(lineOf(page, first.title)).toHaveAttribute(
+    'data-distribution-line',
+    firstLineId ?? '',
+  );
+  await expect(lineOf(page, second.title)).toHaveAttribute(
+    'data-distribution-line',
+    secondLineId ?? '',
+  );
+  await expect(lineOf(page, first.title)).toContainText('700');
+  await expect(lineOf(page, second.title)).toContainText('無料');
+  await expect(page.getByLabel('開始日', { exact: true })).toHaveValue('2027-01-01');
+  await expect(page.getByLabel('終了日', { exact: true })).toHaveValue('2027-01-31');
+  await captureWhole(page, '201-distribution-confirmed-correction');
+
+  /* 実APIで作品を削除し、失効と条件保持が管理画面の再取得まで届くことを見る。 */
+  await deleteAlbum(first.albumId);
+  await page.reload();
+  const lost = linesOf(page).filter({ hasText: `旧作品ID: ${first.albumId}` });
+  await expect(lost).toContainText('700');
+  await expect(lost).toContainText('通販で申込');
+  await expect(lost).toContainText('この明細はお品書きへ出力できません。');
+  await expect(lost).toHaveAttribute('data-distribution-line', firstLineId ?? '');
+  await expect(page.getByText('状態: 確定', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: '取消する', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '取消する', exact: true }).click();
+  await expect(page.getByText('状態: 取消済み', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(linesOf(page)).toHaveCount(2);
+  await expect(lost).toContainText('700');
+  await expect(lineOf(page, second.title)).toContainText('無料');
+  await expect(page.getByLabel('頒布機会名', { exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '明細を編集', exact: true })).toHaveCount(0);
+  await captureWhole(page, '202-distribution-cancelled-reference-lost');
+});

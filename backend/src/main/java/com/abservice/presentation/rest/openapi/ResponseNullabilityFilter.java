@@ -59,6 +59,7 @@ public class ResponseNullabilityFilter implements OASFilter {
      * </p>
      */
     private static final List<String> RESPONSE_PACKAGES = List.of(
+            "com.abservice.presentation.rest.distribution.response",
             "com.abservice.presentation.rest.album.response",
             "com.abservice.presentation.rest.article.response",
             "com.abservice.presentation.rest.asset.response",
