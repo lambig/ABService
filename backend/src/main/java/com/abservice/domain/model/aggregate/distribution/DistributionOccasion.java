@@ -211,7 +211,7 @@ public final class DistributionOccasion implements Aggregate<DistributionOccasio
     }
 
     /**
-     * 作品を新しい明細として追加する。
+     * 作品を新しい明細として追加する。確定後も全明細の条件が揃う追加を明示的な訂正として受け付ける。
      *
      * @param albumId
      *            作品ID
@@ -282,7 +282,7 @@ public final class DistributionOccasion implements Aggregate<DistributionOccasio
     }
 
     /**
-     * 明細を削除する。確定状態では最後の1件を削除できない。
+     * 明細を明示的な訂正として削除する。確定状態では最後の1件を削除できない。 お品書きの掲載対象から一時的に外す操作とは異なる。
      *
      * @param lineId
      *            削除対象

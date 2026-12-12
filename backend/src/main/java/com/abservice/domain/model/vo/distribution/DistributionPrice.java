@@ -30,12 +30,7 @@ public record DistributionPrice(int amount, Currency currency) implements ValueO
                         "DISTRIBUTION_PRICE_NEGATIVE"))
                 .verify(amount, Function.identity())
                 .resolve(Policy::illegalArgument);
-        Policy.<Currency>of(
-                Objects::nonNull,
-                new ErrorResult(
-                        "currency",
-                        "Currency is required",
-                        "DISTRIBUTION_CURRENCY_REQUIRED"))
+        currencyPolicy()
                 .verify(currency, Function.identity())
                 .resolve(Policy::illegalArgument);
     }
@@ -77,7 +72,28 @@ public record DistributionPrice(int amount, Currency currency) implements ValueO
                                         "Currency must be an ISO 4217 code",
                                         "DISTRIBUTION_CURRENCY_INVALID"))
                                 .verify(currencyCode, Currency::getInstance)
-                                .map(currency -> new DistributionPrice(value, currency)));
+                                .flatMap(
+                                        currency -> currencyPolicy()
+                                                .verify(currency, valid -> new DistributionPrice(value, valid))));
+    }
+
+    private static Policy<Currency> currencyPolicy() {
+        return Policy.all(
+                Policy.of(
+                        Objects::nonNull,
+                        new ErrorResult(
+                                "currency",
+                                "Currency is required",
+                                "DISTRIBUTION_CURRENCY_REQUIRED")),
+                Policy.of(
+                        currency -> Optional.ofNullable(currency)
+                                .map(Currency::getDefaultFractionDigits)
+                                .map(digits -> digits >= 0)
+                                .orElse(true),
+                        new ErrorResult(
+                                "currency",
+                                "Currency must define a monetary minor unit",
+                                "DISTRIBUTION_CURRENCY_UNIT_UNDEFINED")));
     }
 
     @Override

@@ -4,11 +4,36 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.abservice.domain.model.policy.Policy;
+import com.abservice.lib.ErrorResult;
 import java.util.Currency;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class DistributionValuesTest {
+    @Test
+    @DisplayName("最小単位のない通貨は入力と直接生成の両方で拒否する")
+    void currencyMustDefineMonetaryMinorUnits() {
+        assertThat(
+                DistributionPrice.fromInput(100, "XXX")
+                        .errors())
+                .extracting(ErrorResult::code)
+                .containsExactly("DISTRIBUTION_CURRENCY_UNIT_UNDEFINED");
+        assertThat(
+                DistributionPrice.fromInput(100, "XAU")
+                        .errors())
+                .extracting(ErrorResult::code)
+                .containsExactly("DISTRIBUTION_CURRENCY_UNIT_UNDEFINED");
+        assertThatThrownBy(() -> new DistributionPrice(100, Currency.getInstance("XXX")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new DistributionPrice(100, Currency.getInstance("XAU")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(
+                DistributionPrice.fromInput(1250, "KWD")
+                        .resolve(Policy::illegalArgument)
+                        .amount())
+                .isEqualTo(1250);
+    }
+
     @Test
     @DisplayName("頒価は無料と未定と負額と通貨を区別する")
     void priceDistinguishesFreeMissingNegativeAndCurrency() {

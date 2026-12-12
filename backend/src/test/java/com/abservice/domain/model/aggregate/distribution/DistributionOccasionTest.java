@@ -15,6 +15,51 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class DistributionOccasionTest {
+    @Test
+    @DisplayName("確定後の作品構成訂正は全明細の条件と継続する明細のIDを保つ")
+    void confirmedCompositionCorrectionPreservesCompleteConditionsAndContinuingIds() {
+        final var original = DistributionOccasion.create(CONTEXT)
+                .addAlbum(
+                        Album.Id.generate(),
+                        PRICE,
+                        METHOD)
+                .addAlbum(
+                        Album.Id.generate(),
+                        PRICE,
+                        METHOD)
+                .confirm();
+        final var retained = original.lines()
+                .get(1);
+        final var albumC = Album.Id.generate();
+        final var corrected = original.removeLine(
+                original.lines()
+                        .getFirst()
+                        .id())
+                .addAlbum(
+                        albumC,
+                        PRICE,
+                        METHOD);
+
+        assertThat(corrected.status())
+                .isInstanceOf(DistributionStatus.Confirmed.class);
+        assertThat(corrected.id())
+                .isEqualTo(original.id());
+        assertThat(corrected.lines())
+                .hasSize(2)
+                .allMatch(DistributionLine::isComplete);
+        assertThat(
+                corrected.lines()
+                        .getFirst())
+                .isSameAs(retained);
+        assertThat(
+                corrected.lines()
+                        .get(1)
+                        .albumId())
+                .isEqualTo(albumC);
+        assertThat(original.lines())
+                .hasSize(2);
+    }
+
     private static final DistributionContext CONTEXT = new DistributionContext(
             "春の通販",
             "通販",
@@ -370,7 +415,6 @@ class DistributionOccasionTest {
                         id,
                         CONTEXT,
                         new DistributionStatus.Draft(),
-
                         List.of(line, duplicateId)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(
@@ -378,7 +422,6 @@ class DistributionOccasionTest {
                         id,
                         CONTEXT,
                         new DistributionStatus.Draft(),
-
                         List.of(line, duplicateAlbum)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(
@@ -386,7 +429,6 @@ class DistributionOccasionTest {
                         id,
                         CONTEXT,
                         new DistributionStatus.Confirmed(),
-
                         List.of(incomplete)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(
@@ -394,7 +436,6 @@ class DistributionOccasionTest {
                         id,
                         CONTEXT,
                         new DistributionStatus.Confirmed(),
-
                         List.of()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
@@ -412,7 +453,6 @@ class DistributionOccasionTest {
         final var restored = DistributionOccasion.reconstruct(
                 DistributionOccasion.Id.generate(),
                 CONTEXT,
-
                 new DistributionStatus.Confirmed(),
                 source);
         source.clear();
