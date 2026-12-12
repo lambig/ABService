@@ -1,0 +1,61 @@
+package com.abservice.infrastructure.persistence.datasource;
+
+import com.abservice.infrastructure.persistence.entity.DistributionOccasionTableRecord;
+import io.quarkus.hibernate.reactive.panache.PanacheRepositoryBase;
+import io.smallrye.mutiny.Uni;
+import jakarta.enterprise.context.ApplicationScoped;
+import java.time.Instant;
+import org.hibernate.reactive.mutiny.Mutiny;
+
+/** 頒布機会の読取りと、親行の世代を条件にした更新権の取得。 */
+@ApplicationScoped
+public class DistributionOccasionDataSource implements PanacheRepositoryBase<DistributionOccasionTableRecord, Long> {
+    private final Mutiny.SessionFactory sessionFactory;
+
+    public DistributionOccasionDataSource(Mutiny.SessionFactory sessionFactory) {
+        this.sessionFactory = sessionFactory;
+    }
+
+    public Uni<DistributionOccasionTableRecord> findByDomainId(String id) {
+        return sessionFactory.withSession(
+                session -> session.createQuery(
+                        "SELECT DISTINCT o FROM DistributionOccasionTableRecord o "
+                                + "LEFT JOIN FETCH o.lines WHERE o.domainId = :id",
+                        DistributionOccasionTableRecord.class)
+                        .setParameter("id", id)
+                        .getSingleResultOrNull());
+    }
+
+    /**
+     * 子行だけの訂正でも親の世代を更新する。同じトランザクション内で後続の明細保存を行う。
+     *
+     * @param id
+     *            機会ID
+     * @param expectedVersion
+     *            編集開始時の世代
+     * @return 条件に一致して更新した親行数
+     */
+    public Uni<Integer> claim(String id, int expectedVersion) {
+        return sessionFactory.withSession(
+                session -> session.createMutationQuery(
+                        "UPDATE DistributionOccasionTableRecord SET version = version + 1, updatedAt = :now "
+                                + "WHERE domainId = :id AND version = :expected")
+                        .setParameter("now", Instant.now())
+                        .setParameter("id", id)
+                        .setParameter("expected", expectedVersion)
+                        .executeUpdate());
+    }
+
+    /**
+     * 世代更新前に同じセッションで読んだ親行にもDBの世代を反映する。
+     *
+     * @param record
+     *            更新権を取得済みの親行
+     * @return DBの世代を持つ親行
+     */
+    public Uni<DistributionOccasionTableRecord> refreshClaimed(DistributionOccasionTableRecord record) {
+        return sessionFactory.withSession(
+                session -> session.refresh(record)
+                        .replaceWith(record));
+    }
+}

@@ -55,14 +55,9 @@ PMD拡張は `src/pmd/java/`、その検査器自身の回帰試験は `src/pmdT
 - `@TestTransaction` (必要に応じて、ただしReactiveでは非推奨)
 
 **アサーション方法:**
-- **UniAsserter** を使用（Quarkus/Mutiny標準）
-- `@RunOnVertxContext`と組み合わせてVertxコンテキスト内で実行
-- AssertJは使用せず、`UniAsserter`のメソッドを使用:
-  - `asserter.assertEquals(expected, actual)`
-  - `asserter.assertNotNull(value)`
-  - `asserter.assertTrue(condition)`
-  - `asserter.assertThat(() -> uniOperation, result -> { ... })`
-  - `asserter.assertFailedWith(() -> uniOperation, ExceptionClass.class)`
+- リアクティブ処理の実行順序は **UniAsserter** で制御し、`@RunOnVertxContext` と組み合わせる。
+- 値の検証はユニットテストと同じ **AssertJ** を使う。`asserter.assertThat(() -> uniOperation, result -> ...)` の結果を検証する。
+- 非同期の失敗は `asserter.assertFailedWith(() -> uniOperation, ExceptionClass.class)` で確認する。
 
 **命名規則:**
 - `*IntegrationTest.java`
