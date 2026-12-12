@@ -36,3 +36,12 @@ CREATE TABLE distribution_line (
         OR (price_amount IS NOT NULL AND price_currency IS NOT NULL))
 );
 CREATE INDEX distribution_line_album ON distribution_line(album_id);
+
+COMMENT ON COLUMN distribution_occasion.created_by_service IS '作成actorのサービス予約列（現状は常に未特定＝NULL）';
+COMMENT ON COLUMN distribution_occasion.updated_by_service IS '更新actorのサービス予約列（現状は常に未特定＝NULL）';
+COMMENT ON COLUMN distribution_occasion.created_by_user IS '作成actorのユーザー予約列（現状は常に未特定＝NULL）';
+COMMENT ON COLUMN distribution_occasion.updated_by_user IS '更新actorのユーザー予約列（現状は常に未特定＝NULL）';
+COMMENT ON COLUMN distribution_line.created_by_service IS '作成actorのサービス予約列（現状は常に未特定＝NULL）';
+COMMENT ON COLUMN distribution_line.updated_by_service IS '更新actorのサービス予約列（現状は常に未特定＝NULL）';
+COMMENT ON COLUMN distribution_line.created_by_user IS '作成actorのユーザー予約列（現状は常に未特定＝NULL）';
+COMMENT ON COLUMN distribution_line.updated_by_user IS '更新actorのユーザー予約列（現状は常に未特定＝NULL）';

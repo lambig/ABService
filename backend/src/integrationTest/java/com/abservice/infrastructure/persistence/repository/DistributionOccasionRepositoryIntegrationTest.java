@@ -1,9 +1,6 @@
 package com.abservice.infrastructure.persistence.repository;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import com.abservice.domain.model.aggregate.album.Album;
 import com.abservice.domain.model.aggregate.distribution.DistributionLine;
@@ -34,6 +31,7 @@ import java.time.LocalDate;
 import org.hibernate.exception.ConstraintViolationException;
 import java.util.Currency;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.DisplayName;
@@ -44,11 +42,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 @ExtendWith(CleanDatabase.class)
 class DistributionOccasionRepositoryIntegrationTest {
     @Inject
-    DistributionOccasionRepository repository;
+    private DistributionOccasionRepository repository;
     @Inject
-    AlbumRepositoryImpl albums;
+    private AlbumRepositoryImpl albums;
     @Inject
-    Vertx vertx;
+    private Vertx vertx;
 
     @Test
     @RunOnVertxContext
@@ -85,8 +83,8 @@ class DistributionOccasionRepositoryIntegrationTest {
                                         d))));
         asserter.execute(() -> repository.insert(original));
         asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
-            assertNotNull(found);
-            assertEquals(snapshot(original), snapshot(found.occasion()));
+            assertThat(found).isNotNull();
+            assertThat(snapshot(found.occasion())).isEqualTo(snapshot(original));
         });
         asserter.assertNull(() -> repository.findByIdWithRevision(DistributionOccasion.Id.generate()));
     }
@@ -133,48 +131,50 @@ class DistributionOccasionRepositoryIntegrationTest {
                                                 saved.get()
                                                         .revision()))),
                 updated -> {
-                    assertTrue(
+                    assertThat(
                             updated.revision()
                                     .value() > saved.get()
                                             .revision()
-                                            .value());
+                                            .value())
+                            .isTrue();
                     saved.set(updated);
                 });
         asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
-            assertEquals(
+            assertThat(found.revision()).isEqualTo(
                     saved.get()
-                            .revision(),
-                    found.revision());
-            assertEquals(
-                    600,
+                            .revision());
+            assertThat(
                     found.occasion()
                             .lines()
                             .getFirst()
                             .price()
-                            .amount());
-            assertEquals(
-                    original.lines()
-                            .getFirst()
-                            .id(),
+                            .amount())
+                    .isEqualTo(600);
+            assertThat(
                     found.occasion()
                             .lines()
                             .getFirst()
-                            .id());
-            assertEquals(
-                    lineSnapshot(
+                            .id())
+                    .isEqualTo(
                             original.lines()
-                                    .getLast()),
+                                    .getFirst()
+                                    .id());
+            assertThat(
                     lineSnapshot(
                             found.occasion()
                                     .lines()
-                                    .getLast()));
+                                    .getLast()))
+                    .isEqualTo(
+                            lineSnapshot(
+                                    original.lines()
+                                            .getLast()));
         });
         asserter.assertThat(
                 () -> repository.findByIdWithRevision(other.id()),
-                found -> assertEquals(snapshot(other), snapshot(found.occasion())));
+                found -> assertThat(snapshot(found.occasion())).isEqualTo(snapshot(other)));
         asserter.assertThat(() -> Panache.withSession(() -> albums.findById(a.id())), found -> {
-            assertEquals(a.releaseDate(), found.releaseDate());
-            assertEquals(a.basePrice(), found.basePrice());
+            assertThat(found.releaseDate()).isEqualTo(a.releaseDate());
+            assertThat(found.basePrice()).isEqualTo(a.basePrice());
         });
     }
 
@@ -213,15 +213,13 @@ class DistributionOccasionRepositoryIntegrationTest {
                                 .revision()),
                 OptimisticLockException.class);
         asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
-            assertEquals(
+            assertThat(found.revision()).isEqualTo(
                     latest.get()
-                            .revision(),
-                    found.revision());
-            assertEquals(
+                            .revision());
+            assertThat(snapshot(found.occasion())).isEqualTo(
                     snapshot(
                             latest.get()
-                                    .occasion()),
-                    snapshot(found.occasion()));
+                                    .occasion()));
         });
         asserter.execute(
                 () -> repository.update(
@@ -231,20 +229,21 @@ class DistributionOccasionRepositoryIntegrationTest {
                         latest.get()
                                 .revision()));
         asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
-            assertEquals(
-                    new DistributionStatus.Cancelled(),
+            assertThat(
                     found.occasion()
-                            .status());
-            assertEquals(
-                    latest.get()
-                            .occasion()
-                            .lines()
-                            .getFirst()
-                            .id(),
+                            .status())
+                    .isEqualTo(new DistributionStatus.Cancelled());
+            assertThat(
                     found.occasion()
                             .lines()
                             .getFirst()
-                            .id());
+                            .id())
+                    .isEqualTo(
+                            latest.get()
+                                    .occasion()
+                                    .lines()
+                                    .getFirst()
+                                    .id());
         });
     }
 
@@ -283,23 +282,25 @@ class DistributionOccasionRepositoryIntegrationTest {
                         saved.get()
                                 .revision()));
         asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
-            assertEquals(snapshot(replaced), snapshot(found.occasion()));
-            assertEquals(
-                    original.lines()
-                            .getLast()
-                            .id(),
+            assertThat(snapshot(found.occasion())).isEqualTo(snapshot(replaced));
+            assertThat(
                     found.occasion()
                             .lines()
                             .getFirst()
-                            .id());
-            assertNotEquals(
-                    original.lines()
-                            .getFirst()
-                            .id(),
+                            .id())
+                    .isEqualTo(
+                            original.lines()
+                                    .getLast()
+                                    .id());
+            assertThat(
                     found.occasion()
                             .lines()
                             .getLast()
-                            .id());
+                            .id())
+                    .isNotEqualTo(
+                            original.lines()
+                                    .getFirst()
+                                    .id());
         });
     }
 
@@ -333,11 +334,10 @@ class DistributionOccasionRepositoryIntegrationTest {
                                 .revision()),
                 ConstraintViolationException.class);
         asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
-            assertEquals(
+            assertThat(found.revision()).isEqualTo(
                     saved.get()
-                            .revision(),
-                    found.revision());
-            assertEquals(snapshot(original), snapshot(found.occasion()));
+                            .revision());
+            assertThat(snapshot(found.occasion())).isEqualTo(snapshot(original));
         });
     }
 
@@ -369,6 +369,7 @@ class DistributionOccasionRepositoryIntegrationTest {
                 price(800, "JPY"),
                 method());
         final var saved = new AtomicReference<Revisioned>();
+        final var winner = new AtomicReference<Revisioned>();
         asserter.execute(() -> Panache.withTransaction(() -> albums.saveAll(List.of(a, b))));
         asserter.execute(
                 () -> repository.insert(original)
@@ -388,12 +389,16 @@ class DistributionOccasionRepositoryIntegrationTest {
                                                 saved.get()
                                                         .revision())))
                         .asTuple(),
-                results -> assertNotEquals(results.getItem1(), results.getItem2()));
+                results -> {
+                    assertThat(results.getItem1().isPresent()).isNotEqualTo(results.getItem2().isPresent());
+                    winner.set(results.getItem1().or(results::getItem2).orElseThrow());
+                });
         asserter.assertThat(
                 () -> repository.findByIdWithRevision(original.id()),
-                found -> assertTrue(
-                        List.of(snapshot(first), snapshot(second))
-                                .contains(snapshot(found.occasion()))));
+                found -> {
+                    assertThat(snapshot(found.occasion())).isEqualTo(snapshot(winner.get().occasion()));
+                    assertThat(found.revision()).isEqualTo(winner.get().revision());
+                });
     }
 
     @Test
@@ -405,17 +410,17 @@ class DistributionOccasionRepositoryIntegrationTest {
         asserter.execute(() -> repository.insert(original).invoke(saved::set));
         asserter.assertFailedWith(() -> repository.insert(original.cancel()), ConstraintViolationException.class);
         asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
-            assertEquals(snapshot(original), snapshot(found.occasion()));
-            assertEquals(saved.get().revision(), found.revision());
+            assertThat(snapshot(found.occasion())).isEqualTo(snapshot(original));
+            assertThat(found.revision()).isEqualTo(saved.get().revision());
         });
         asserter.assertFailedWith(() -> repository.update(draft(), new Revision(0)), OptimisticLockException.class);
     }
 
-    private Uni<Boolean> tryUpdate(DistributionOccasion occasion, Revision expected) {
+    private Uni<Optional<Revisioned>> tryUpdate(DistributionOccasion occasion, Revision expected) {
         return repository.update(occasion, expected)
-                .replaceWith(true)
+                .map(Optional::of)
                 .onFailure(OptimisticLockException.class)
-                .recoverWithItem(false);
+                .recoverWithItem(Optional.empty());
     }
 
     @SuppressWarnings("PMD.ForbiddenUnusedLambdaParameter") // VERTX-CALLBACK: Void通知は値を持たず、処理は新しい文脈で開始する

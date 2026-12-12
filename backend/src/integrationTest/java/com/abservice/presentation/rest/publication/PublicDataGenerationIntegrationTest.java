@@ -88,7 +88,9 @@ class PublicDataGenerationIntegrationTest {
                                                 -- 公開Queryの依存対象外。
                                                 'private_audio_registration', 'album_crossfade',
                                                 'listening_device', 'listening_authorization',
-                                                'listening_authorization_budget', 'published_asset')
+                                                'listening_authorization_budget', 'published_asset',
+                                                -- 管理用の頒布条件は公開Queryへ未接続。
+                                                'distribution_occasion', 'distribution_line')
                           AND NOT EXISTS (
                             SELECT 1 FROM pg_trigger g
                             WHERE g.tgrelid = ('public.' || t.tablename)::regclass
@@ -97,6 +99,18 @@ class PublicDataGenerationIntegrationTest {
                         """)) {
             assertThat(rows.next()).isTrue();
             assertThat(rows.getLong(1)).isZero();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"distribution_occasion", "distribution_line"})
+    @DisplayName("管理用の頒布条件は公開Queryの世代を変更しない")
+    void distributionDoesNotAdvancePublicGeneration(String table) throws SQLException {
+        final String initial = generation();
+        try (var connection = connection(); var statement = connection.createStatement()) {
+            statement.execute("UPDATE " + table + " SET version = version WHERE false");
+            statement.execute("DELETE FROM " + table + " WHERE false");
+            assertThat(generation()).isEqualTo(initial);
         }
     }
 
