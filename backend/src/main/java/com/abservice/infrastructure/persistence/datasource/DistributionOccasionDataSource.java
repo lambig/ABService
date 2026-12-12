@@ -5,6 +5,7 @@ import io.quarkus.hibernate.reactive.panache.PanacheRepositoryBase;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.time.Instant;
+import java.util.List;
 import org.hibernate.reactive.mutiny.Mutiny;
 
 /** 頒布機会の読取りと、親行の世代を条件にした更新権の取得。 */
@@ -24,6 +25,17 @@ public class DistributionOccasionDataSource implements PanacheRepositoryBase<Dis
                         DistributionOccasionTableRecord.class)
                         .setParameter("id", id)
                         .getSingleResultOrNull());
+    }
+
+    public Uni<List<DistributionOccasionTableRecord>> findReferencingAlbum(String albumId) {
+        return sessionFactory.withSession(
+                session -> session.createQuery(
+                        "SELECT DISTINCT o FROM DistributionOccasionTableRecord o LEFT JOIN FETCH o.lines "
+                                + "WHERE o.distributionOccasionId IN (SELECT l.occasion.distributionOccasionId "
+                                + "FROM DistributionLineTableRecord l "
+                                + "WHERE l.activeAlbumId = :albumId) ORDER BY o.domainId",
+                        DistributionOccasionTableRecord.class)
+                        .setParameter("albumId", albumId).getResultList());
     }
 
     /**

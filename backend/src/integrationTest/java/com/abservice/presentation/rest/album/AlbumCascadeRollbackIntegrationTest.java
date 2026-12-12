@@ -11,6 +11,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Map;
+import java.util.UUID;
 import org.eclipse.microprofile.config.ConfigProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,6 +30,8 @@ class AlbumCascadeRollbackIntegrationTest {
     void failedArticleSaveRollsBackWholeOperation(String operation) throws SQLException {
         final var albumId = createPublishedAlbum();
         final var articleId = createPublishedArticle(albumId);
+        final var lineId = createDistribution(albumId);
+        final var distributionBefore = distributionState(lineId);
         final var albumBefore = albumState(albumId);
         final var articleBefore = articleState(articleId);
         final var generationBefore = generation();
@@ -41,6 +44,7 @@ class AlbumCascadeRollbackIntegrationTest {
                 assertThat(albumState(albumId)).isEqualTo(albumBefore);
                 assertThat(articleState(articleId)).isEqualTo(articleBefore);
                 assertThat(generation()).isEqualTo(generationBefore);
+                assertThat(distributionState(lineId)).isEqualTo(distributionBefore);
             } finally {
                 statement.execute("ALTER TABLE article DROP CONSTRAINT test_w04_reject_unpublish");
             }
@@ -49,6 +53,19 @@ class AlbumCascadeRollbackIntegrationTest {
         assertThat(execute(operation, albumId)).isEqualTo(200);
         assertThat(articleState(articleId).get("publicFlag")).isEqualTo(false);
         assertThat(generation()).isNotEqualTo(generationBefore);
+        final var distributionAfter = distributionState(lineId);
+        assertThat(distributionAfter.albumId()).isEqualTo(albumId);
+        assertThat(distributionAfter.price()).isEqualTo(500);
+        assertThat(distributionAfter.method()).isEqualTo("Synthetic pickup");
+        assertThat(distributionAfter.status()).isEqualTo("CONFIRMED");
+        assertThat(distributionAfter.activeAlbumId())
+                .isEqualTo(
+                        operation.equals("delete")
+                                ? null
+                                : albumId);
+        assertThat(distributionAfter.lost()).isEqualTo(operation.equals("delete"));
+        assertThat(distributionAfter.revision() > distributionBefore.revision())
+                .isEqualTo(operation.equals("delete"));
     }
 
     private static int execute(String operation, String albumId) {
@@ -88,6 +105,60 @@ class AlbumCascadeRollbackIntegrationTest {
                 .put("/api/v1/articles/" + id + "/album").then().statusCode(200);
         authorized().post("/api/v1/articles/" + id + "/publish").then().statusCode(200);
         return id;
+    }
+
+    private static String createDistribution(String albumId) throws SQLException {
+        final var lineId = UUID.randomUUID().toString();
+        try (var connection = connection(); var statement = connection.prepareStatement("""
+                WITH occasion AS (
+                    INSERT INTO distribution_occasion (domain_id,name,channel,distributor,region,status)
+                    VALUES (?,'Synthetic occasion','Online','','','CONFIRMED')
+                    RETURNING distribution_occasion_id
+                )
+                INSERT INTO distribution_line
+                    (domain_id,distribution_occasion_id,album_id,active_album_id,line_position,
+                     price_amount,price_currency,acquisition_method)
+                SELECT ?,distribution_occasion_id,?,?,0,500,'JPY','Synthetic pickup' FROM occasion
+                """)) {
+            statement.setString(1, UUID.randomUUID().toString());
+            statement.setString(2, lineId);
+            statement.setString(3, albumId);
+            statement.setString(4, albumId);
+            statement.executeUpdate();
+        }
+        return lineId;
+    }
+
+    private static DistributionState distributionState(String lineId) throws SQLException {
+        try (var connection = connection(); var statement = connection.prepareStatement("""
+                SELECT l.album_id,l.active_album_id,l.album_reference_lost_at IS NOT NULL AS lost,
+                    l.price_amount,l.acquisition_method,o.status,o.version
+                FROM distribution_line l JOIN distribution_occasion o USING (distribution_occasion_id)
+                WHERE l.domain_id=?
+                """)) {
+            statement.setString(1, lineId);
+            try (var result = statement.executeQuery()) {
+                assertThat(result.next()).isTrue();
+                return new DistributionState(
+                        result.getString("album_id"),
+                        result.getString("active_album_id"),
+                        result.getBoolean("lost"),
+                        result.getInt("price_amount"),
+                        result.getString("acquisition_method"),
+                        result.getString("status"),
+                        result.getInt("version"));
+            }
+        }
+    }
+
+    private record DistributionState(
+            String albumId,
+            String activeAlbumId,
+            boolean lost,
+            int price,
+            String method,
+            String status,
+            int revision) {
     }
 
     private static Connection connection() throws SQLException {

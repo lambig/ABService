@@ -15,6 +15,7 @@ import lombok.Setter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -40,6 +41,10 @@ public class DistributionOccasionTableRecord extends AuditableTableRecord<Distri
     private String distributor;
     @Column(name = "region", nullable = false)
     private String region;
+    @Column(name = "starts_on")
+    private LocalDate startsOn;
+    @Column(name = "ends_on")
+    private LocalDate endsOn;
     @Column(name = "status", nullable = false, length = 16)
     private String status;
     @OneToMany(mappedBy = "occasion", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)

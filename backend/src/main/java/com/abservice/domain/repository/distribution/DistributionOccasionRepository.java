@@ -2,6 +2,8 @@ package com.abservice.domain.repository.distribution;
 
 import com.abservice.domain.model.aggregate.distribution.DistributionOccasion;
 import io.smallrye.mutiny.Uni;
+import com.abservice.domain.model.aggregate.album.Album;
+import com.abservice.domain.model.vo.time.BusinessDateTime;
 
 /**
  * 頒布機会全体を一つの編集世代で保存する。 新規登録と世代付きの更新を分け、世代を持たない上書きや物理削除を提供しない。
@@ -37,6 +39,17 @@ public interface DistributionOccasionRepository {
      * @return 保存された状態と更新後の世代
      */
     Uni<Revisioned> update(DistributionOccasion occasion, Revision expectedRevision);
+
+    /**
+     * 作品の編集権を取得済みの削除トランザクションで、全参照元の参照と世代を更新する。
+     *
+     * @param albumId
+     *            削除対象の作品
+     * @param now
+     *            参照の失効日時
+     * @return 全参照元の保存完了
+     */
+    Uni<Void> loseAlbumReferences(Album.Id albumId, BusinessDateTime now);
 
     /**
      * @param value

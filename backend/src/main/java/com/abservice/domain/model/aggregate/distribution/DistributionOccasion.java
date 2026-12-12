@@ -14,6 +14,7 @@ import com.abservice.domain.model.aggregate.Aggregate;
 import com.abservice.domain.model.aggregate.album.Album;
 import com.abservice.domain.model.policy.Policy;
 import com.abservice.domain.model.vo.distribution.AcquisitionMethod;
+import com.abservice.domain.model.vo.time.BusinessDateTime;
 import com.abservice.domain.model.vo.distribution.DistributionContext;
 import com.abservice.domain.model.vo.distribution.DistributionPrice;
 import com.abservice.domain.model.vo.distribution.DistributionStatus;
@@ -352,6 +353,28 @@ public final class DistributionOccasion implements Aggregate<DistributionOccasio
                 context,
                 new DistributionStatus.Cancelled(),
                 lines);
+    }
+
+    /**
+     * 作品削除で参照だけを失効させる。取消済みを含め、状態・明細ID・条件を保持する。
+     *
+     * @param albumId
+     *            削除された作品
+     * @param now
+     *            失効日時
+     * @return 参照失効後の機会
+     */
+    public DistributionOccasion loseAlbumReference(Album.Id albumId, BusinessDateTime now) {
+        return lines.stream()
+                .map(line -> line.loseAlbumReference(albumId, now))
+                .collect(
+                        collectingAndThen(
+                                toList(),
+                                values -> factory(
+                                        id,
+                                        context,
+                                        status,
+                                        values)));
     }
 
     private static Policy<DistributionOccasion> editable() {
