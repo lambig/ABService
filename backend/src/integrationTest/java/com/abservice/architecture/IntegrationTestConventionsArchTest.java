@@ -1,6 +1,7 @@
 package com.abservice.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import com.abservice.test.CleanDatabase;
 import com.tngtech.archunit.ArchConfiguration;
@@ -41,6 +42,27 @@ class IntegrationTestConventionsArchTest {
         });
     }
 
+    @Test
+    void reportsEmptyAndMissingExtensionsTogether() {
+        ArchConfiguration.withThreadLocalScope(configuration -> {
+            configuration.setResolveMissingDependenciesFromClassPath(false);
+            final var imported = new ClassFileImporter().importClasses(EmptyExtensions.class, MissingExtensions.class);
+            final var violations = classes().should(resetDatabaseBeforeEachTest())
+                    .evaluate(imported).getFailureReport().getDetails();
+            assertThat(violations).containsExactlyInAnyOrder(
+                    "%s に @ExtendWith(CleanDatabase.class) がありません".formatted(EmptyExtensions.class.getName()),
+                    "%s に @ExtendWith(CleanDatabase.class) がありません"
+                            .formatted(MissingExtensions.class.getName()));
+        });
+    }
+
+    @ExtendWith({})
+    private static final class EmptyExtensions {
+    }
+
+    private static final class MissingExtensions {
+    }
+
     private static ArchCondition<JavaClass> resetDatabaseBeforeEachTest() {
         return new ArchCondition<>("@ExtendWith(CleanDatabase.class) を持つ") {
             @Override
@@ -59,8 +81,11 @@ class IntegrationTestConventionsArchTest {
             "@ExtendWith(CleanDatabase.class) を持つ") {
         @Override
         public boolean test(JavaClass item) {
-            return item.tryGetAnnotationOfType(ExtendWith.class)
-                    .map(annotation -> Arrays.asList(annotation.value()).contains(CleanDatabase.class))
+            return item.tryGetAnnotationOfType(ExtendWith.class.getName())
+                    .flatMap(annotation -> annotation.get("value"))
+                    .map(
+                            value -> Arrays.stream((JavaClass[]) value)
+                                    .anyMatch(type -> type.isEquivalentTo(CleanDatabase.class)))
                     .orElse(false);
         }
     };
