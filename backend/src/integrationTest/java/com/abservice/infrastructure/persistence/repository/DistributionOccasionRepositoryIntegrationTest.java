@@ -1,0 +1,501 @@
+package com.abservice.infrastructure.persistence.repository;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.abservice.domain.model.aggregate.album.Album;
+import com.abservice.domain.model.aggregate.distribution.DistributionLine;
+import com.abservice.domain.model.aggregate.distribution.DistributionOccasion;
+import com.abservice.domain.model.vo.album.AlbumTitle;
+import com.abservice.domain.model.vo.credit.ArtistCredit;
+import com.abservice.domain.model.vo.distribution.AcquisitionMethod;
+import com.abservice.domain.model.vo.distribution.DistributionContext;
+import com.abservice.domain.model.vo.distribution.DistributionPrice;
+import com.abservice.domain.model.vo.distribution.DistributionStatus;
+import com.abservice.domain.model.vo.markup.MarkupContent;
+import com.abservice.domain.model.vo.time.BusinessDate;
+import com.abservice.domain.repository.distribution.DistributionOccasionRepository;
+import com.abservice.domain.repository.distribution.DistributionOccasionRepository.Revision;
+import com.abservice.domain.repository.distribution.DistributionOccasionRepository.Revisioned;
+import com.abservice.test.CleanDatabase;
+import io.quarkus.hibernate.reactive.panache.Panache;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.vertx.RunOnVertxContext;
+import io.quarkus.test.vertx.UniAsserter;
+import io.quarkus.vertx.core.runtime.context.VertxContextSafetyToggle;
+import io.smallrye.common.vertx.VertxContext;
+import io.smallrye.mutiny.Uni;
+import io.vertx.core.Vertx;
+import jakarta.inject.Inject;
+import jakarta.persistence.OptimisticLockException;
+import java.time.LocalDate;
+import org.hibernate.exception.ConstraintViolationException;
+import java.util.Currency;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+@QuarkusTest
+@ExtendWith(CleanDatabase.class)
+class DistributionOccasionRepositoryIntegrationTest {
+    @Inject
+    DistributionOccasionRepository repository;
+    @Inject
+    AlbumRepositoryImpl albums;
+    @Inject
+    Vertx vertx;
+
+    @Test
+    @RunOnVertxContext
+    @DisplayName("別トランザクションで未定・無料・小数通貨と明細順を復元する")
+    void restoresDraftAndPrices(UniAsserter asserter) {
+        final var a = album("A");
+        final var b = album("B");
+        final var c = album("C");
+        final var d = album("D");
+        final var original = draft()
+                .addAlbum(
+                        a.id(),
+                        null,
+                        null)
+                .addAlbum(
+                        b.id(),
+                        price(0, "JPY"),
+                        method())
+                .addAlbum(
+                        c.id(),
+                        price(1234, "USD"),
+                        method())
+                .addAlbum(
+                        d.id(),
+                        price(1234, "KWD"),
+                        method());
+        asserter.execute(
+                () -> Panache.withTransaction(
+                        () -> albums.saveAll(
+                                List.of(
+                                        a,
+                                        b,
+                                        c,
+                                        d))));
+        asserter.execute(() -> repository.insert(original));
+        asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
+            assertNotNull(found);
+            assertEquals(snapshot(original), snapshot(found.occasion()));
+        });
+        asserter.assertNull(() -> repository.findByIdWithRevision(DistributionOccasion.Id.generate()));
+    }
+
+    @Test
+    @RunOnVertxContext
+    @DisplayName("明細だけの訂正で親の世代が進み、他明細・別機会・作品は維持される")
+    void advancesParentRevisionForLineOnlyEdit(UniAsserter asserter) {
+        final var a = album("A");
+        final var b = album("B");
+        final var original = draft()
+                .addAlbum(
+                        a.id(),
+                        price(500, "JPY"),
+                        method())
+                .addAlbum(
+                        b.id(),
+                        price(700, "JPY"),
+                        method())
+                .confirm();
+        final var other = draft()
+                .addAlbum(
+                        a.id(),
+                        price(200, "JPY"),
+                        method());
+        final var saved = new AtomicReference<Revisioned>();
+        asserter.execute(() -> Panache.withTransaction(() -> albums.saveAll(List.of(a, b))));
+        asserter.execute(
+                () -> repository.insert(original)
+                        .invoke(saved::set));
+        asserter.execute(() -> repository.insert(other));
+        asserter.assertThat(
+                () -> Panache.withTransaction(
+                        () -> repository.findByIdWithRevision(original.id())
+                                .flatMap(
+                                        loaded -> repository.update(
+                                                loaded.occasion()
+                                                        .correctLine(
+                                                                original.lines()
+                                                                        .getFirst()
+                                                                        .id(),
+                                                                price(600, "JPY"),
+                                                                method()),
+                                                saved.get()
+                                                        .revision()))),
+                updated -> {
+                    assertTrue(
+                            updated.revision()
+                                    .value() > saved.get()
+                                            .revision()
+                                            .value());
+                    saved.set(updated);
+                });
+        asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
+            assertEquals(
+                    saved.get()
+                            .revision(),
+                    found.revision());
+            assertEquals(
+                    600,
+                    found.occasion()
+                            .lines()
+                            .getFirst()
+                            .price()
+                            .amount());
+            assertEquals(
+                    original.lines()
+                            .getFirst()
+                            .id(),
+                    found.occasion()
+                            .lines()
+                            .getFirst()
+                            .id());
+            assertEquals(
+                    lineSnapshot(
+                            original.lines()
+                                    .getLast()),
+                    lineSnapshot(
+                            found.occasion()
+                                    .lines()
+                                    .getLast()));
+        });
+        asserter.assertThat(
+                () -> repository.findByIdWithRevision(other.id()),
+                found -> assertEquals(snapshot(other), snapshot(found.occasion())));
+        asserter.assertThat(() -> Panache.withSession(() -> albums.findById(a.id())), found -> {
+            assertEquals(a.releaseDate(), found.releaseDate());
+            assertEquals(a.basePrice(), found.basePrice());
+        });
+    }
+
+    @Test
+    @RunOnVertxContext
+    @DisplayName("古い世代からの取消を拒み、最新の訂正を保持する")
+    void rejectsStaleCancellation(UniAsserter asserter) {
+        final var a = album("A");
+        final var original = draft()
+                .addAlbum(
+                        a.id(),
+                        price(500, "JPY"),
+                        method())
+                .confirm();
+        final var initial = new AtomicReference<Revisioned>();
+        final var latest = new AtomicReference<Revisioned>();
+        asserter.execute(() -> Panache.withTransaction(() -> albums.save(a)));
+        asserter.execute(
+                () -> repository.insert(original)
+                        .invoke(initial::set));
+        asserter.execute(
+                () -> repository.update(
+                        original.correctLine(
+                                original.lines()
+                                        .getFirst()
+                                        .id(),
+                                price(800, "JPY"),
+                                method()),
+                        initial.get()
+                                .revision())
+                        .invoke(latest::set));
+        asserter.assertFailedWith(
+                () -> repository.update(
+                        original.cancel(),
+                        initial.get()
+                                .revision()),
+                OptimisticLockException.class);
+        asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
+            assertEquals(
+                    latest.get()
+                            .revision(),
+                    found.revision());
+            assertEquals(
+                    snapshot(
+                            latest.get()
+                                    .occasion()),
+                    snapshot(found.occasion()));
+        });
+        asserter.execute(
+                () -> repository.update(
+                        latest.get()
+                                .occasion()
+                                .cancel(),
+                        latest.get()
+                                .revision()));
+        asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
+            assertEquals(
+                    new DistributionStatus.Cancelled(),
+                    found.occasion()
+                            .status());
+            assertEquals(
+                    latest.get()
+                            .occasion()
+                            .lines()
+                            .getFirst()
+                            .id(),
+                    found.occasion()
+                            .lines()
+                            .getFirst()
+                            .id());
+        });
+    }
+
+    @Test
+    @RunOnVertxContext
+    @DisplayName("確定後の構成訂正と同じ作品の再追加を一意制約に反せず保存する")
+    void reconcilesConfirmedComposition(UniAsserter asserter) {
+        final var a = album("A");
+        final var b = album("B");
+        final var original = draft()
+                .addAlbum(
+                        a.id(),
+                        price(500, "JPY"),
+                        method())
+                .addAlbum(
+                        b.id(),
+                        price(700, "JPY"),
+                        method())
+                .confirm();
+        final var replaced = original.removeLine(
+                original.lines()
+                        .getFirst()
+                        .id())
+                .addAlbum(
+                        a.id(),
+                        price(800, "JPY"),
+                        method());
+        final var saved = new AtomicReference<Revisioned>();
+        asserter.execute(() -> Panache.withTransaction(() -> albums.saveAll(List.of(a, b))));
+        asserter.execute(
+                () -> repository.insert(original)
+                        .invoke(saved::set));
+        asserter.execute(
+                () -> repository.update(
+                        replaced,
+                        saved.get()
+                                .revision()));
+        asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
+            assertEquals(snapshot(replaced), snapshot(found.occasion()));
+            assertEquals(
+                    original.lines()
+                            .getLast()
+                            .id(),
+                    found.occasion()
+                            .lines()
+                            .getFirst()
+                            .id());
+            assertNotEquals(
+                    original.lines()
+                            .getFirst()
+                            .id(),
+                    found.occasion()
+                            .lines()
+                            .getLast()
+                            .id());
+        });
+    }
+
+    @Test
+    @RunOnVertxContext
+    @DisplayName("明細挿入の失敗で削除済み明細と親の世代もロールバックする")
+    void rollsBackWholeOccasion(UniAsserter asserter) {
+        final var a = album("A");
+        final var original = draft()
+                .addAlbum(
+                        a.id(),
+                        price(500, "JPY"),
+                        method());
+        final var invalidReference = original.removeLine(
+                original.lines()
+                        .getFirst()
+                        .id())
+                .addAlbum(
+                        Album.Id.generate(),
+                        price(600, "JPY"),
+                        method());
+        final var saved = new AtomicReference<Revisioned>();
+        asserter.execute(() -> Panache.withTransaction(() -> albums.save(a)));
+        asserter.execute(
+                () -> repository.insert(original)
+                        .invoke(saved::set));
+        asserter.assertFailedWith(
+                () -> repository.update(
+                        invalidReference,
+                        saved.get()
+                                .revision()),
+                ConstraintViolationException.class);
+        asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
+            assertEquals(
+                    saved.get()
+                            .revision(),
+                    found.revision());
+            assertEquals(snapshot(original), snapshot(found.occasion()));
+        });
+    }
+
+    @Test
+    @RunOnVertxContext
+    @DisplayName("独立した同時トランザクションで別明細を編集しても一方だけが保存される")
+    void rejectsOneConcurrentWriter(UniAsserter asserter) {
+        final var a = album("A");
+        final var b = album("B");
+        final var original = draft()
+                .addAlbum(
+                        a.id(),
+                        price(500, "JPY"),
+                        method())
+                .addAlbum(
+                        b.id(),
+                        price(700, "JPY"),
+                        method());
+        final var first = original.correctLine(
+                original.lines()
+                        .getFirst()
+                        .id(),
+                price(600, "JPY"),
+                method());
+        final var second = original.correctLine(
+                original.lines()
+                        .getLast()
+                        .id(),
+                price(800, "JPY"),
+                method());
+        final var saved = new AtomicReference<Revisioned>();
+        asserter.execute(() -> Panache.withTransaction(() -> albums.saveAll(List.of(a, b))));
+        asserter.execute(
+                () -> repository.insert(original)
+                        .invoke(saved::set));
+        asserter.assertThat(
+                () -> Uni.combine()
+                        .all()
+                        .unis(
+                                independent(
+                                        () -> tryUpdate(
+                                                first,
+                                                saved.get()
+                                                        .revision())),
+                                independent(
+                                        () -> tryUpdate(
+                                                second,
+                                                saved.get()
+                                                        .revision())))
+                        .asTuple(),
+                results -> assertNotEquals(results.getItem1(), results.getItem2()));
+        asserter.assertThat(
+                () -> repository.findByIdWithRevision(original.id()),
+                found -> assertTrue(
+                        List.of(snapshot(first), snapshot(second))
+                                .contains(snapshot(found.occasion()))));
+    }
+
+    @Test
+    @RunOnVertxContext
+    @DisplayName("空の草案を保存でき、同じIDの新規登録で上書きしない")
+    void insertsEmptyDraftWithoutUpsert(UniAsserter asserter) {
+        final var original = draft();
+        final var saved = new AtomicReference<Revisioned>();
+        asserter.execute(() -> repository.insert(original).invoke(saved::set));
+        asserter.assertFailedWith(() -> repository.insert(original.cancel()), ConstraintViolationException.class);
+        asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
+            assertEquals(snapshot(original), snapshot(found.occasion()));
+            assertEquals(saved.get().revision(), found.revision());
+        });
+        asserter.assertFailedWith(() -> repository.update(draft(), new Revision(0)), OptimisticLockException.class);
+    }
+
+    private Uni<Boolean> tryUpdate(DistributionOccasion occasion, Revision expected) {
+        return repository.update(occasion, expected)
+                .replaceWith(true)
+                .onFailure(OptimisticLockException.class)
+                .recoverWithItem(false);
+    }
+
+    @SuppressWarnings("PMD.ForbiddenUnusedLambdaParameter") // VERTX-CALLBACK: Void通知は値を持たず、処理は新しい文脈で開始する
+    private <T> Uni<T> independent(Supplier<Uni<T>> operation) {
+        return Uni.createFrom()
+                .emitter(emitter -> {
+                    final var context = VertxContext.createNewDuplicatedContext(vertx.getOrCreateContext());
+                    VertxContextSafetyToggle.setContextSafe(context, true);
+                    context.runOnContext(
+                            _ -> operation.get()
+                                    .subscribe()
+                                    .with(emitter::complete, emitter::fail));
+                });
+    }
+
+    private static Album album(String title) {
+        return Album.create(
+                new AlbumTitle(title),
+                BusinessDate.of(
+                        LocalDate.of(
+                                2026,
+                                1,
+                                1)),
+                ArtistCredit.of("Synthetic Artist"),
+                MarkupContent.EMPTY,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+    }
+
+    private static DistributionOccasion draft() {
+        return DistributionOccasion.create(
+                new DistributionContext(
+                        "Synthetic occasion",
+                        "Online",
+                        "",
+                        ""));
+    }
+
+    private static DistributionPrice price(int amount, String currency) {
+        return new DistributionPrice(amount, Currency.getInstance(currency));
+    }
+
+    private static AcquisitionMethod method() {
+        return new AcquisitionMethod("Synthetic pickup instructions");
+    }
+
+    private static OccasionSnapshot snapshot(DistributionOccasion occasion) {
+        return new OccasionSnapshot(
+                occasion.id(),
+                occasion.context(),
+                occasion.status(),
+                occasion.lines()
+                        .stream()
+                        .map(DistributionOccasionRepositoryIntegrationTest::lineSnapshot)
+                        .toList());
+    }
+
+    private static LineSnapshot lineSnapshot(DistributionLine line) {
+        return new LineSnapshot(
+                line.id(),
+                line.albumId(),
+                line.price(),
+                line.acquisitionMethod());
+    }
+
+    private record OccasionSnapshot(
+            DistributionOccasion.Id id,
+            DistributionContext context,
+            DistributionStatus status,
+            List<LineSnapshot> lines) {
+    }
+
+    private record LineSnapshot(
+            DistributionLine.Id id,
+            Album.Id albumId,
+            DistributionPrice price,
+            AcquisitionMethod method) {
+    }
+}
