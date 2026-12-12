@@ -326,6 +326,9 @@ task integrationTest(type: Test) {
     testClassesDirs = sourceSets.integrationTest.output.classesDirs
     classpath = sourceSets.integrationTest.runtimeClasspath
 
+    // Quarkus profiles and ArchUnit dependency analysis share this test JVM.
+    maxHeapSize = '1g'
+
     useJUnitPlatform()
     systemProperty "java.util.logging.manager", "org.jboss.logmanager.LogManager"
     jvmArgs '--add-opens', 'java.base/java.lang=ALL-UNNAMED'
