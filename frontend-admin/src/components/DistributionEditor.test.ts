@@ -1,0 +1,225 @@
+import { render, screen, within, waitFor } from '@testing-library/svelte';
+import { userEvent } from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { requestJson, CONFLICTING_UPDATE_TYPE } from '$lib/api/http';
+import type { DistributionDetail } from '$lib/api/distributions';
+import DistributionEditor from './DistributionEditor.svelte';
+import { recoveryKey } from '$lib/editor/editor-recovery';
+
+vi.mock('$lib/api/http', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('$lib/api/http')>()),
+  requestJson: vi.fn(),
+}));
+
+const DETAIL: DistributionDetail = {
+  id: 'occasion-1',
+  revision: 7,
+  name: '秋の頒布',
+  channel: '対面',
+  distributor: '制作サークル',
+  region: '東京',
+  startsOn: null,
+  endsOn: null,
+  status: 'DRAFT',
+  lines: [
+    {
+      id: 'line-1',
+      albumId: 'album-1',
+      albumTitle: '作品一',
+      albumPublic: true,
+      price: null,
+      acquisitionMethod: '会場受付',
+      albumReferenceLostAt: null,
+    },
+  ],
+};
+beforeEach(() => {
+  vi.resetAllMocks();
+  sessionStorage.clear();
+  window.history.replaceState({}, '', '/admin/distributions/edit?distributionId=occasion-1');
+  sessionStorage.setItem(
+    'abservice.admin.session',
+    JSON.stringify({
+      token: 'abs_session_test',
+      expiresAt: new Date(Date.now() + 1_800_000).toISOString(),
+    }),
+  );
+  vi.mocked(requestJson).mockResolvedValue({ kind: 'ok', value: DETAIL });
+});
+
+describe('頒布機会の編集', () => {
+  it.each([
+    ['', null],
+    ['0', { amount: 0, currencyCode: 'JPY' }],
+  ] as const)('頒価入力 %s は未定と無料を区別して送る', async (amount, price) => {
+    render(DistributionEditor, { mode: 'edit' });
+    await userEvent.click(await screen.findByRole('button', { name: '明細を編集' }));
+    const input = screen.getByLabelText('頒価（最小単位の整数）');
+    await userEvent.clear(input);
+    await userEvent.type(input, amount === '' ? '{Tab}' : amount);
+    await userEvent.click(screen.getByRole('button', { name: '明細を保存' }));
+    expect(requestJson).toHaveBeenLastCalledWith(
+      expect.stringContaining('/distributions/occasion-1/lines/line-1'),
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({ price, acquisitionMethod: '会場受付', expectedRevision: 7 }),
+      }),
+    );
+  });
+
+  it('小数や不正な金額を0に変換して保存しない', async () => {
+    render(DistributionEditor, { mode: 'edit' });
+    await userEvent.click(await screen.findByRole('button', { name: '明細を編集' }));
+    await userEvent.type(screen.getByLabelText('頒価（最小単位の整数）'), '1.5');
+    await userEvent.click(screen.getByRole('button', { name: '明細を保存' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('0以上の整数');
+    expect(requestJson).toHaveBeenCalledTimes(1);
+  });
+
+  it('共通条件に未保存入力があれば明細・状態変更を塞ぐ', async () => {
+    render(DistributionEditor, { mode: 'edit' });
+    await userEvent.type(await screen.findByLabelText('頒布機会名'), '変更');
+    expect(screen.getByRole('button', { name: '明細を編集' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: '取消する' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: '作品を探す' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: '共通条件を保存' })).toHaveProperty(
+      'disabled',
+      false,
+    );
+  });
+
+  it('明細編集中は共通条件と別明細操作で入力を上書きしない', async () => {
+    render(DistributionEditor, { mode: 'edit' });
+    await userEvent.click(await screen.findByRole('button', { name: '明細を編集' }));
+    await userEvent.type(screen.getByLabelText('入手方法'), 'で手渡し');
+    expect(screen.getByLabelText('頒布機会名')).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: '共通条件を保存' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: '確定する' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: '明細を削除' })).toHaveProperty('disabled', true);
+  });
+
+  it('競合時は入力を残して再送を塞ぎ、明示した再読込みで最新へ置き換える', async () => {
+    render(DistributionEditor, { mode: 'edit' });
+    const name = await screen.findByLabelText('頒布機会名');
+    await userEvent.type(name, 'の訂正');
+    vi.mocked(requestJson).mockResolvedValueOnce({
+      kind: 'failed',
+      reason: 'http',
+      status: 409,
+      message: '競合',
+      problem: { type: CONFLICTING_UPDATE_TYPE },
+    });
+    await userEvent.click(screen.getByRole('button', { name: '共通条件を保存' }));
+    expect((await screen.findByRole('region', { name: '保存結果の確認' })).textContent).toContain(
+      '入力を保持',
+    );
+    expect(name).toHaveProperty('value', '秋の頒布の訂正');
+    expect(screen.getByRole('button', { name: '共通条件を保存' })).toHaveProperty('disabled', true);
+    await userEvent.click(screen.getByRole('button', { name: '最新を読み込む' }));
+    expect(requestJson).toHaveBeenCalledTimes(2);
+    vi.mocked(requestJson).mockResolvedValueOnce({
+      kind: 'ok',
+      value: { ...DETAIL, name: '別の保存', revision: 9 },
+    });
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: '入力を破棄して読み込む' }),
+    );
+    expect(await screen.findByLabelText('頒布機会名')).toHaveProperty('value', '別の保存');
+    await waitFor(() => {
+      expect(document.body.style.pointerEvents).not.toBe('none');
+    });
+    expect(requestJson).toHaveBeenLastCalledWith(
+      expect.stringContaining('/api/v1/admin/distributions/occasion-1'),
+      expect.objectContaining({ method: 'GET' }),
+    );
+  });
+
+  it('業務条件の409では入力を保持し、競合の再読込みを強制しない', async () => {
+    render(DistributionEditor, { mode: 'edit' });
+    await screen.findByLabelText('頒布機会名');
+    vi.mocked(requestJson).mockResolvedValueOnce({
+      kind: 'failed',
+      reason: 'http',
+      status: 409,
+      message: '確定できません',
+      problem: {
+        type: 'urn:abservice:error:BUSINESS_RULE_VIOLATION',
+        detail: '頒価を決めてください。',
+      },
+    });
+    await userEvent.click(screen.getByRole('button', { name: '確定する' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('頒価を決めてください。');
+    expect(screen.queryByRole('region', { name: '保存結果の確認' })).toBeNull();
+    expect(screen.getByRole('button', { name: '明細を編集' })).toHaveProperty('disabled', false);
+  });
+
+  it('取消済みは失効した作品の旧IDと条件を残して読取り専用にする', async () => {
+    vi.mocked(requestJson).mockResolvedValueOnce({
+      kind: 'ok',
+      value: {
+        ...DETAIL,
+        status: 'CANCELLED',
+        lines: [
+          {
+            ...DETAIL.lines[0],
+            albumTitle: null,
+            albumPublic: null,
+            price: { amount: 0, currencyCode: 'JPY' },
+            albumReferenceLostAt: '2026-12-01T00:00:00Z',
+          },
+        ],
+      },
+    });
+    render(DistributionEditor, { mode: 'edit' });
+    expect(await screen.findByText('状態: 取消済み')).not.toBeNull();
+    expect(screen.getByText('作品参照失効 — 旧作品ID: album-1')).not.toBeNull();
+    expect(screen.getByText('無料（JPY） / 会場受付')).not.toBeNull();
+    expect(screen.getByLabelText('頒布機会名')).toHaveProperty('disabled', true);
+    expect(screen.queryByRole('button', { name: '明細を編集' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '確定する' })).toBeNull();
+  });
+
+  it('応答を失った登録を繰り返さず一覧の確認へ誘導する', async () => {
+    window.history.replaceState({}, '', '/admin/distributions/new');
+    render(DistributionEditor, { mode: 'new' });
+    await userEvent.type(screen.getByLabelText('頒布機会名'), '通販');
+    await userEvent.type(screen.getByLabelText('経路'), 'オンライン');
+    vi.mocked(requestJson).mockResolvedValueOnce({
+      kind: 'failed',
+      reason: 'network',
+      message: '接続失敗',
+    });
+    await userEvent.click(screen.getByRole('button', { name: '草案を登録' }));
+    expect(await screen.findByText('頒布一覧で登録結果を確認してください。')).not.toBeNull();
+    expect(screen.getByRole('button', { name: '草案を登録' })).toHaveProperty('disabled', true);
+    expect(screen.getByLabelText('頒布機会名')).toHaveProperty('value', '通販');
+    expect(requestJson).toHaveBeenCalledTimes(1);
+  });
+  it('同じタブで明細入力を復元し、退避世代が古い場合は再保存せず最新確認へ進む', async () => {
+    const mounted = render(DistributionEditor, { mode: 'edit' });
+    await userEvent.click(await screen.findByRole('button', { name: '明細を編集' }));
+    await userEvent.type(screen.getByLabelText('頒価（最小単位の整数）'), '900');
+    window.dispatchEvent(new Event('pagehide'));
+    const key = recoveryKey({ editor: 'distribution', target: DETAIL.id });
+    expect(sessionStorage.getItem(key)).toContain('900');
+    mounted.unmount();
+    vi.mocked(requestJson).mockResolvedValue({ kind: 'ok', value: { ...DETAIL, revision: 8 } });
+    render(DistributionEditor, { mode: 'edit' });
+    await userEvent.click(await screen.findByRole('button', { name: '退避した入力を復元する' }));
+    expect(screen.getByLabelText('頒価（最小単位の整数）')).toHaveProperty('value', '900');
+    expect(screen.getByRole('button', { name: '明細を保存' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('region', { name: '保存結果の確認' }).textContent).toContain(
+      '入力を保持',
+    );
+    expect(requestJson).toHaveBeenCalledTimes(2);
+    await userEvent.click(screen.getByRole('button', { name: '最新を読み込む' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: '入力を破棄して読み込む' }),
+    );
+    await waitFor(() => {
+      expect(sessionStorage.getItem(key)).toBeNull();
+      expect(document.body.style.pointerEvents).not.toBe('none');
+    });
+    expect(screen.queryByRole('form', { name: '明細の入力' })).toBeNull();
+  });
+});

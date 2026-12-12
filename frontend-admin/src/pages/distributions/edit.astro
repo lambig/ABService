@@ -1,0 +1,8 @@
+---
+import DistributionEditor from '$components/DistributionEditor.svelte';
+import AdminLayout from '$layouts/AdminLayout.astro';
+---
+
+<AdminLayout title="頒布機会を編集">
+  <DistributionEditor client:only="svelte" mode="edit" />
+</AdminLayout>

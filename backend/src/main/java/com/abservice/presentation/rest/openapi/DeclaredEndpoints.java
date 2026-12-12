@@ -1,5 +1,7 @@
 package com.abservice.presentation.rest.openapi;
 
+import com.abservice.presentation.rest.distribution.DistributionAdminQueryResource;
+import com.abservice.presentation.rest.distribution.DistributionCommandResource;
 import com.abservice.application.exception.Failure;
 import com.abservice.application.exception.FailureContract;
 import com.abservice.presentation.rest.security.AdminSessionResource;
@@ -65,6 +67,8 @@ public final class DeclaredEndpoints {
      * </p>
      */
     public static final List<Class<?>> RESOURCES = List.of(
+            DistributionAdminQueryResource.class,
+            DistributionCommandResource.class,
             AdminSessionResource.class,
             AlbumAdminQueryResource.class,
             AlbumCommandResource.class,

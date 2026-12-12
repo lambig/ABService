@@ -17,6 +17,18 @@ public class DistributionOccasionDataSource implements PanacheRepositoryBase<Dis
         this.sessionFactory = sessionFactory;
     }
 
+    /** Pages summaries without paginating a collection fetch join. */
+    public Uni<List<DistributionSummaryProjection>> summaries(int page, int size) {
+        return sessionFactory.withSession(
+                session -> session.createQuery(
+                        "SELECT new com.abservice.infrastructure.persistence.datasource.DistributionSummaryProjection("
+                                + "o.domainId, o.version, o.name, o.channel, o.distributor, o.region, "
+                                + "o.startsOn, o.endsOn, o.status, size(o.lines)) "
+                                + "FROM DistributionOccasionTableRecord o ORDER BY o.domainId DESC",
+                        DistributionSummaryProjection.class)
+                        .setFirstResult(Math.multiplyExact(page, size)).setMaxResults(size).getResultList());
+    }
+
     public Uni<DistributionOccasionTableRecord> findByDomainId(String id) {
         return sessionFactory.withSession(
                 session -> session.createQuery(
