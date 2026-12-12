@@ -6,9 +6,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.abservice.domain.model.aggregate.album.Album;
 import com.abservice.domain.model.vo.distribution.AcquisitionMethod;
 import com.abservice.domain.model.vo.distribution.DistributionContext;
+import com.abservice.domain.model.vo.distribution.DistributionPeriod;
+import com.abservice.domain.model.vo.time.BusinessDate;
 import com.abservice.domain.model.vo.distribution.DistributionPrice;
 import com.abservice.domain.model.vo.distribution.DistributionStatus;
 import java.util.ArrayList;
+import java.time.Instant;
+import com.abservice.domain.model.vo.time.BusinessDateTime;
 import java.util.Currency;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -58,6 +62,56 @@ class DistributionOccasionTest {
                 .isEqualTo(albumC);
         assertThat(original.lines())
                 .hasSize(2);
+    }
+
+    @Test
+    @DisplayName("作品削除は全状態で参照だけを失効させ、旧IDと条件および初回の失効日時を保持する")
+    void albumDeletionPreservesConditionsInEveryState() {
+        final var albumId = Album.Id.generate();
+        final var draft = DistributionOccasion.create(CONTEXT)
+                .addAlbum(
+                        albumId,
+                        PRICE,
+                        METHOD);
+        final var now = BusinessDateTime.of(Instant.parse("2026-04-01T00:00:00Z"));
+        List.of(
+                draft,
+                draft.confirm(),
+                draft.cancel()).forEach(original -> {
+                    final var lost = original.loseAlbumReference(albumId, now);
+                    final var line = lost.lines().getFirst();
+                    assertThat(lost.id())
+                            .isEqualTo(original.id());
+                    assertThat(lost.status())
+                            .isEqualTo(original.status());
+                    assertThat(lost.context())
+                            .isEqualTo(original.context());
+                    assertThat(line.id())
+                            .isEqualTo(original.lines().getFirst().id());
+                    assertThat(line.albumId())
+                            .isEqualTo(albumId);
+                    assertThat(line.price())
+                            .isEqualTo(PRICE);
+                    assertThat(line.acquisitionMethod())
+                            .isEqualTo(METHOD);
+                    assertThat(line.isComplete()).isTrue();
+                    assertThat(line.hasActiveAlbumReference()).isFalse();
+                    assertThat(line.albumReferenceLostAt())
+                            .isEqualTo(now);
+                    assertThat(
+                            lost.loseAlbumReference(
+                                    albumId,
+                                    BusinessDateTime.of(Instant.parse("2026-04-02T00:00:00Z"))).lines().getFirst())
+                            .isSameAs(line);
+                    assertThat(original.lines().getFirst().hasActiveAlbumReference()).isTrue();
+                });
+        final var lost = draft.loseAlbumReference(albumId, now);
+        assertThat(
+                lost.correctLine(
+                        lost.lines().getFirst().id(),
+                        new DistributionPrice(2000, Currency.getInstance("JPY")),
+                        METHOD).lines().getFirst().albumReferenceLostAt())
+                .isEqualTo(now);
     }
 
     private static final DistributionContext CONTEXT = new DistributionContext(
@@ -372,7 +426,15 @@ class DistributionOccasionTest {
                 "春の会場頒布",
                 "会場直販",
                 "サークル",
-                "国内");
+                "国内",
+                new DistributionPeriod(BusinessDate.of(
+                        2026,
+                        3,
+                        30),
+                        BusinessDate.of(
+                                2026,
+                                4,
+                                5)));
         final var corrected = original.changeContext(correctedContext);
 
         assertThat(corrected.id())

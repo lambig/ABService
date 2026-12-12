@@ -1,6 +1,11 @@
 package com.abservice.infrastructure.persistence.repository;
 
 import com.abservice.domain.model.aggregate.distribution.DistributionLine;
+import com.abservice.domain.model.aggregate.album.Album;
+import com.abservice.domain.model.vo.time.BusinessDateTime;
+import com.abservice.domain.exception.EntityNotFoundException;
+import com.abservice.infrastructure.persistence.datasource.AlbumDataSource;
+import io.smallrye.mutiny.Multi;
 import com.abservice.domain.model.aggregate.distribution.DistributionOccasion;
 import com.abservice.domain.repository.distribution.DistributionOccasionRepository;
 import com.abservice.infrastructure.persistence.datasource.DistributionOccasionDataSource;
@@ -14,6 +19,8 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.OptimisticLockException;
 import java.util.function.Function;
 import java.util.Optional;
+import java.util.List;
+import com.abservice.infrastructure.persistence.entity.AlbumTableRecord;
 import static java.util.function.Predicate.not;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -23,8 +30,11 @@ import java.util.stream.IntStream;
 public class DistributionOccasionRepositoryImpl implements DistributionOccasionRepository {
     private final DistributionOccasionDataSource dataSource;
 
-    public DistributionOccasionRepositoryImpl(DistributionOccasionDataSource dataSource) {
+    private final AlbumDataSource albums;
+
+    public DistributionOccasionRepositoryImpl(DistributionOccasionDataSource dataSource, AlbumDataSource albums) {
         this.dataSource = dataSource;
+        this.albums = albums;
     }
 
     @Override
@@ -37,7 +47,8 @@ public class DistributionOccasionRepositoryImpl implements DistributionOccasionR
                                         .value()),
                 occasion);
         reconcileLines(record, occasion);
-        return dataSource.persistAndFlush(record)
+        return claimReferences(occasion)
+                .chain(() -> dataSource.persistAndFlush(record))
                 .map(DistributionOccasionRepositoryImpl::toRevisioned);
     }
 
@@ -53,12 +64,87 @@ public class DistributionOccasionRepositoryImpl implements DistributionOccasionR
     @Override
     @WithTransaction
     public Uni<Revisioned> update(DistributionOccasion occasion, Revision expectedRevision) {
+        return requireRevision(occasion, expectedRevision)
+                .chain(() -> claimReferencesForUpdate(occasion, expectedRevision))
+                .chain(() -> updateWithoutReferenceClaims(occasion, expectedRevision));
+    }
+
+    private Uni<Void> requireRevision(DistributionOccasion occasion, Revision expectedRevision) {
+        return dataSource.count(
+                "domainId = ?1 and version = ?2",
+                occasion.id().value(),
+                expectedRevision.value())
+                .flatMap(DistributionOccasionRepositoryImpl::requireMatchingRevision);
+    }
+
+    private static Uni<Void> requireMatchingRevision(long count) {
+        return count == 1
+                ? Uni.createFrom().voidItem()
+                : Uni.createFrom().failure(new OptimisticLockException("Distribution occasion changed"));
+    }
+
+    private Uni<Void> claimReferencesForUpdate(DistributionOccasion occasion, Revision expectedRevision) {
+        return claimReferences(occasion)
+                .onFailure(EntityNotFoundException.class)
+                .recoverWithUni(
+                        failure -> recheckRevisionAfterMissingAlbum(
+                                occasion,
+                                expectedRevision,
+                                failure));
+    }
+
+    private Uni<Void> recheckRevisionAfterMissingAlbum(
+            DistributionOccasion occasion,
+            Revision expectedRevision,
+            Throwable failure) {
+        return requireRevision(occasion, expectedRevision)
+                .chain(() -> missingAlbum(failure));
+    }
+
+    private static Uni<Void> missingAlbum(Throwable failure) {
+        return Uni.createFrom().failure(failure);
+    }
+
+    private Uni<Revisioned> updateWithoutReferenceClaims(DistributionOccasion occasion, Revision expectedRevision) {
         return dataSource.claim(
                 occasion.id()
                         .value(),
                 expectedRevision.value())
                 .flatMap(updated -> afterClaim(occasion, updated))
                 .map(DistributionOccasionRepositoryImpl::toRevisioned);
+    }
+
+    private Uni<Void> claimReferences(DistributionOccasion occasion) {
+        return Multi.createFrom().iterable(activeAlbumIds(occasion))
+                .onItem()
+                .transformToUniAndConcatenate(this::lockReference)
+                .collect().asList().replaceWithVoid();
+    }
+
+    private static List<String> activeAlbumIds(DistributionOccasion occasion) {
+        return occasion.lines().stream()
+                .filter(DistributionLine::hasActiveAlbumReference)
+                .map(DistributionLine::albumId)
+                .map(Album.Id::value).distinct().sorted().toList();
+    }
+
+    private Uni<AlbumTableRecord> lockReference(String id) {
+        return albums.lockByDomainId(id)
+                .onItem().ifNull().failWith(() -> EntityNotFoundException.of("Album", id));
+    }
+
+    @Override
+    @WithTransaction
+    public Uni<Void> loseAlbumReferences(Album.Id albumId, BusinessDateTime now) {
+        return dataSource.findReferencingAlbum(albumId.value())
+                .onItem().transformToMulti(Multi.createFrom()::iterable)
+                .onItem()
+                .transformToUniAndConcatenate(record -> {
+                    final var saved = toRevisioned(record);
+                    return updateWithoutReferenceClaims(
+                            saved.occasion().loseAlbumReference(albumId, now),
+                            saved.revision());
+                }).collect().asList().replaceWithVoid();
     }
 
     private Uni<DistributionOccasionTableRecord> afterClaim(DistributionOccasion occasion, int updated) {

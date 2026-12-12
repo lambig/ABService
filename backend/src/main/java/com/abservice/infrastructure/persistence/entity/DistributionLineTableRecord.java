@@ -1,6 +1,7 @@
 package com.abservice.infrastructure.persistence.entity;
 import com.abservice.infrastructure.persistence.AuditableTableRecord;
 import jakarta.persistence.Column;
+import java.time.Instant;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -33,6 +34,10 @@ public class DistributionLineTableRecord extends AuditableTableRecord<Distributi
     private DistributionOccasionTableRecord occasion;
     @Column(name = "album_id", nullable = false)
     private String albumId;
+    @Column(name = "active_album_id")
+    private String activeAlbumId;
+    @Column(name = "album_reference_lost_at")
+    private Instant albumReferenceLostAt;
     @Column(name = "line_position", nullable = false)
     private int position;
     @Column(name = "price_amount")

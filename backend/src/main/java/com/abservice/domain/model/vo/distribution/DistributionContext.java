@@ -10,7 +10,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 
 /**
- * 頒布機会に共通する識別用の表記と経路・担い手・対象地域。
+ * 頒布機会に共通する識別用の表記と経路・担い手・対象地域・期間。
  *
  * @param name
  *            機会の名称
@@ -20,14 +20,42 @@ import org.jspecify.annotations.Nullable;
  *            担い手。未指定は空文字列
  * @param region
  *            対象地域。未指定は空文字列
+ * @param period
+ *            頒布条件の期間
  */
 public record DistributionContext(
         String name,
         String channel,
         String distributor,
-        String region)
+        String region,
+        DistributionPeriod period)
         implements
             ValueObject<DistributionContext> {
+
+    /**
+     * 期間が未指定の共通条件を作る。
+     *
+     * @param name
+     *            名称
+     * @param channel
+     *            経路
+     * @param distributor
+     *            担い手
+     * @param region
+     *            対象地域
+     */
+    public DistributionContext(
+            String name,
+            String channel,
+            String distributor,
+            String region) {
+        this(
+                name,
+                channel,
+                distributor,
+                region,
+                DistributionPeriod.unspecified());
+    }
 
     /** 共通条件を検証する。 */
     public DistributionContext {
@@ -37,7 +65,8 @@ public record DistributionContext(
                                 name,
                                 channel,
                                 distributor,
-                                region),
+                                region,
+                                period),
                         Function.identity())
                 .resolve(Policy::illegalArgument);
     }
@@ -60,29 +89,64 @@ public record DistributionContext(
             @Nullable String channel,
             @Nullable String distributor,
             @Nullable String region) {
+        return fromInput(
+                name,
+                channel,
+                distributor,
+                region,
+                DistributionPeriod.unspecified());
+    }
+
+    /**
+     * 期間を指定して共通条件を生成する。
+     *
+     * @param name
+     *            名称
+     * @param channel
+     *            経路
+     * @param distributor
+     *            担い手
+     * @param region
+     *            対象地域
+     * @param period
+     *            頒布条件の期間
+     * @return 検証結果
+     */
+    public static Result<DistributionContext> fromInput(
+            @Nullable String name, @Nullable String channel, @Nullable String distributor,
+            @Nullable String region, @Nullable DistributionPeriod period) {
         return policy()
                 .verify(
                         new Input(
                                 name,
                                 channel,
                                 distributor,
-                                region),
+                                region,
+                                period),
                         input -> new DistributionContext(
                                 Objects.requireNonNull(input.name()),
                                 Objects.requireNonNull(input.channel()),
                                 Objects.requireNonNull(input.distributor()),
-                                Objects.requireNonNull(input.region())));
+                                Objects.requireNonNull(input.region()),
+                                Objects.requireNonNull(input.period())));
     }
 
     private record Input(
             @Nullable String name,
             @Nullable String channel,
             @Nullable String distributor,
-            @Nullable String region) {
+            @Nullable String region,
+            @Nullable DistributionPeriod period) {
     }
 
     private static Policy<Input> policy() {
         return Policy.all(
+                Policy.of(
+                        input -> input.period() != null,
+                        new ErrorResult(
+                                "period",
+                                "Period is required",
+                                "DISTRIBUTION_PERIOD_REQUIRED")),
 
                 Policy.of(
                         input -> StringUtils.isNotBlank(input.name()),

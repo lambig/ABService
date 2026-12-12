@@ -6,6 +6,9 @@ import com.abservice.domain.model.aggregate.distribution.DistributionOccasion;
 import com.abservice.domain.model.vo.distribution.AcquisitionMethod;
 import com.abservice.domain.model.vo.distribution.DistributionContext;
 import com.abservice.domain.model.vo.distribution.DistributionPrice;
+import com.abservice.domain.model.vo.distribution.DistributionPeriod;
+import com.abservice.domain.model.vo.time.BusinessDate;
+import com.abservice.domain.model.vo.time.BusinessDateTime;
 import com.abservice.domain.model.vo.distribution.DistributionStatus;
 import com.abservice.infrastructure.persistence.entity.DistributionLineTableRecord;
 import com.abservice.infrastructure.persistence.entity.DistributionOccasionTableRecord;
@@ -34,7 +37,14 @@ public final class DistributionOccasionMapper {
                         record.getName(),
                         record.getChannel(),
                         record.getDistributor(),
-                        record.getRegion()),
+                        record.getRegion(),
+                        new DistributionPeriod(
+                                Optional.ofNullable(record.getStartsOn())
+                                        .map(BusinessDate::of)
+                                        .orElse(null),
+                                Optional.ofNullable(record.getEndsOn())
+                                        .map(BusinessDate::of)
+                                        .orElse(null))),
                 Objects.requireNonNull(STATUSES.get(record.getStatus())),
                 record.getLines()
                         .stream()
@@ -51,6 +61,9 @@ public final class DistributionOccasionMapper {
                         .orElse(null),
                 Optional.ofNullable(record.getAcquisitionMethod())
                         .map(AcquisitionMethod::new)
+                        .orElse(null),
+                Optional.ofNullable(record.getAlbumReferenceLostAt())
+                        .map(BusinessDateTime::of)
                         .orElse(null));
     }
 
@@ -69,6 +82,14 @@ public final class DistributionOccasionMapper {
                 .setRegion(
                         source.context()
                                 .region())
+                .setStartsOn(
+                        Optional.ofNullable(source.context().period().startsOn())
+                                .map(BusinessDate::asLocalDate)
+                                .orElse(null))
+                .setEndsOn(
+                        Optional.ofNullable(source.context().period().endsOn())
+                                .map(BusinessDate::asLocalDate)
+                                .orElse(null))
                 .setStatus(
                         STATUSES.entrySet()
                                 .stream()
@@ -90,6 +111,14 @@ public final class DistributionOccasionMapper {
                 .setAlbumId(
                         source.albumId()
                                 .value())
+                .setActiveAlbumId(
+                        source.hasActiveAlbumReference()
+                                ? source.albumId().value()
+                                : null)
+                .setAlbumReferenceLostAt(
+                        Optional.ofNullable(source.albumReferenceLostAt())
+                                .map(BusinessDateTime::value)
+                                .orElse(null))
                 .setPosition(position)
                 .setPriceAmount(
                         Optional.ofNullable(source.price())

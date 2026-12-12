@@ -8,6 +8,7 @@ import com.abservice.domain.model.aggregate.album.Album;
 import com.abservice.domain.model.entity.DomainEntity;
 import com.abservice.domain.model.policy.Policy;
 import com.abservice.domain.model.vo.distribution.AcquisitionMethod;
+import com.abservice.domain.model.vo.time.BusinessDateTime;
 import com.abservice.domain.model.vo.distribution.DistributionPrice;
 import com.abservice.lib.ErrorResult;
 import com.abservice.lib.Result;
@@ -32,6 +33,8 @@ public final class DistributionLine implements DomainEntity<DistributionLine, Di
     private final Id id;
     /** 条件の対象となる作品。 */
     private final Album.Id albumId;
+    /** 作品削除による参照失効日時。有効な参照はnull。 */
+    private final @Nullable BusinessDateTime albumReferenceLostAt;
     /** この機会での頒価。未定はnull。 */
     private final @Nullable DistributionPrice price;
     /** この機会での入手方法。未定はnull。 */
@@ -42,11 +45,13 @@ public final class DistributionLine implements DomainEntity<DistributionLine, Di
             Id id,
             Album.Id albumId,
             @Nullable DistributionPrice price,
-            @Nullable AcquisitionMethod acquisitionMethod) {
+            @Nullable AcquisitionMethod acquisitionMethod,
+            @Nullable BusinessDateTime albumReferenceLostAt) {
         this.id = id;
         this.albumId = albumId;
         this.price = price;
         this.acquisitionMethod = acquisitionMethod;
+        this.albumReferenceLostAt = albumReferenceLostAt;
     }
 
     @DomainFactory
@@ -54,7 +59,8 @@ public final class DistributionLine implements DomainEntity<DistributionLine, Di
             Id id,
             Album.Id albumId,
             @Nullable DistributionPrice price,
-            @Nullable AcquisitionMethod acquisitionMethod) {
+            @Nullable AcquisitionMethod acquisitionMethod,
+            @Nullable BusinessDateTime albumReferenceLostAt) {
         return Policy.<Stub>all(
                 Policy.of(
                         stub -> stub.id() != null,
@@ -73,7 +79,8 @@ public final class DistributionLine implements DomainEntity<DistributionLine, Di
                                 id,
                                 albumId,
                                 price,
-                                acquisitionMethod),
+                                acquisitionMethod,
+                                albumReferenceLostAt),
                         Stub::asLine)
                 .resolve(Policy::illegalArgument);
     }
@@ -83,7 +90,8 @@ public final class DistributionLine implements DomainEntity<DistributionLine, Di
             Id id,
             Album.Id albumId,
             DistributionPrice price,
-            AcquisitionMethod acquisitionMethod) {
+            AcquisitionMethod acquisitionMethod,
+            BusinessDateTime albumReferenceLostAt) {
         @AggregateFactory
         @NonNull
         DistributionLine asLine() {
@@ -91,7 +99,8 @@ public final class DistributionLine implements DomainEntity<DistributionLine, Di
                     Objects.requireNonNull(id),
                     Objects.requireNonNull(albumId),
                     price,
-                    acquisitionMethod);
+                    acquisitionMethod,
+                    albumReferenceLostAt);
         }
     }
 
@@ -103,7 +112,8 @@ public final class DistributionLine implements DomainEntity<DistributionLine, Di
                 Id.generate(),
                 albumId,
                 price,
-                acquisitionMethod);
+                acquisitionMethod,
+                null);
     }
 
     /**
@@ -129,7 +139,57 @@ public final class DistributionLine implements DomainEntity<DistributionLine, Di
                 id,
                 albumId,
                 price,
-                acquisitionMethod);
+                acquisitionMethod,
+                null);
+    }
+
+    /**
+     * 参照失効日時を含む保存済み明細を再構成する。
+     *
+     * @param id
+     *            明細ID
+     * @param albumId
+     *            旧IDを含む対象作品ID
+     * @param price
+     *            頒価
+     * @param acquisitionMethod
+     *            入手方法
+     * @param albumReferenceLostAt
+     *            作品削除による失効日時
+     * @return 明細
+     */
+    @DomainFactory
+    public static DistributionLine reconstruct(
+            Id id,
+            Album.Id albumId,
+            @Nullable DistributionPrice price,
+            @Nullable AcquisitionMethod acquisitionMethod,
+            @Nullable BusinessDateTime albumReferenceLostAt) {
+        return factory(
+                id,
+                albumId,
+                price,
+                acquisitionMethod,
+                albumReferenceLostAt);
+    }
+
+    /** @return 作品削除で失効していない参照ならtrue。公開可否は作品側で別途確認する。 */
+    public boolean hasActiveAlbumReference() {
+        return albumReferenceLostAt == null;
+    }
+
+    DistributionLine loseAlbumReference(Album.Id target, BusinessDateTime now) {
+        return Optional.of(this)
+                .filter(line -> line.albumId.equals(target))
+                .filter(DistributionLine::hasActiveAlbumReference)
+                .map(
+                        line -> factory(
+                                line.id,
+                                line.albumId,
+                                line.price,
+                                line.acquisitionMethod,
+                                now))
+                .orElse(this);
     }
 
     private DistributionLine correct(@Nullable DistributionPrice newPrice, @Nullable AcquisitionMethod newMethod) {
@@ -137,7 +197,8 @@ public final class DistributionLine implements DomainEntity<DistributionLine, Di
                 id,
                 albumId,
                 newPrice,
-                newMethod);
+                newMethod,
+                albumReferenceLostAt);
     }
 
     DistributionLine correctIfMatches(

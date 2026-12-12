@@ -3,12 +3,17 @@ package com.abservice.infrastructure.persistence.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.abservice.domain.model.aggregate.album.Album;
+import com.abservice.domain.exception.EntityNotFoundException;
+import com.abservice.domain.model.vo.time.BusinessDateTime;
+import com.abservice.application.service.album.DeleteAlbumService;
+import com.abservice.application.service.album.DeleteAlbumInput;
 import com.abservice.domain.model.aggregate.distribution.DistributionLine;
 import com.abservice.domain.model.aggregate.distribution.DistributionOccasion;
 import com.abservice.domain.model.vo.album.AlbumTitle;
 import com.abservice.domain.model.vo.credit.ArtistCredit;
 import com.abservice.domain.model.vo.distribution.AcquisitionMethod;
 import com.abservice.domain.model.vo.distribution.DistributionContext;
+import com.abservice.domain.model.vo.distribution.DistributionPeriod;
 import com.abservice.domain.model.vo.distribution.DistributionPrice;
 import com.abservice.domain.model.vo.distribution.DistributionStatus;
 import com.abservice.domain.model.vo.markup.MarkupContent;
@@ -47,6 +52,8 @@ class DistributionOccasionRepositoryIntegrationTest {
     private AlbumRepositoryImpl albums;
     @Inject
     private Vertx vertx;
+    @Inject
+    private DeleteAlbumService deleteAlbum;
 
     @Test
     @RunOnVertxContext
@@ -84,7 +91,8 @@ class DistributionOccasionRepositoryIntegrationTest {
         asserter.execute(() -> repository.insert(original));
         asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
             assertThat(found).isNotNull();
-            assertThat(snapshot(found.occasion())).isEqualTo(snapshot(original));
+            assertThat(snapshot(found.occasion()))
+                    .isEqualTo(snapshot(original));
         });
         asserter.assertNull(() -> repository.findByIdWithRevision(DistributionOccasion.Id.generate()));
     }
@@ -140,9 +148,10 @@ class DistributionOccasionRepositoryIntegrationTest {
                     saved.set(updated);
                 });
         asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
-            assertThat(found.revision()).isEqualTo(
-                    saved.get()
-                            .revision());
+            assertThat(found.revision())
+                    .isEqualTo(
+                            saved.get()
+                                    .revision());
             assertThat(
                     found.occasion()
                             .lines()
@@ -171,10 +180,13 @@ class DistributionOccasionRepositoryIntegrationTest {
         });
         asserter.assertThat(
                 () -> repository.findByIdWithRevision(other.id()),
-                found -> assertThat(snapshot(found.occasion())).isEqualTo(snapshot(other)));
+                found -> assertThat(snapshot(found.occasion()))
+                        .isEqualTo(snapshot(other)));
         asserter.assertThat(() -> Panache.withSession(() -> albums.findById(a.id())), found -> {
-            assertThat(found.releaseDate()).isEqualTo(a.releaseDate());
-            assertThat(found.basePrice()).isEqualTo(a.basePrice());
+            assertThat(found.releaseDate())
+                    .isEqualTo(a.releaseDate());
+            assertThat(found.basePrice())
+                    .isEqualTo(a.basePrice());
         });
     }
 
@@ -213,13 +225,15 @@ class DistributionOccasionRepositoryIntegrationTest {
                                 .revision()),
                 OptimisticLockException.class);
         asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
-            assertThat(found.revision()).isEqualTo(
-                    latest.get()
-                            .revision());
-            assertThat(snapshot(found.occasion())).isEqualTo(
-                    snapshot(
+            assertThat(found.revision())
+                    .isEqualTo(
                             latest.get()
-                                    .occasion()));
+                                    .revision());
+            assertThat(snapshot(found.occasion()))
+                    .isEqualTo(
+                            snapshot(
+                                    latest.get()
+                                            .occasion()));
         });
         asserter.execute(
                 () -> repository.update(
@@ -282,7 +296,8 @@ class DistributionOccasionRepositoryIntegrationTest {
                         saved.get()
                                 .revision()));
         asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
-            assertThat(snapshot(found.occasion())).isEqualTo(snapshot(replaced));
+            assertThat(snapshot(found.occasion()))
+                    .isEqualTo(snapshot(replaced));
             assertThat(
                     found.occasion()
                             .lines()
@@ -306,7 +321,7 @@ class DistributionOccasionRepositoryIntegrationTest {
 
     @Test
     @RunOnVertxContext
-    @DisplayName("明細挿入の失敗で削除済み明細と親の世代もロールバックする")
+    @DisplayName("存在しない作品への訂正を拒否し、元の明細と世代を維持する")
     void rollsBackWholeOccasion(UniAsserter asserter) {
         final var a = album("A");
         final var original = draft()
@@ -332,12 +347,14 @@ class DistributionOccasionRepositoryIntegrationTest {
                         invalidReference,
                         saved.get()
                                 .revision()),
-                ConstraintViolationException.class);
+                EntityNotFoundException.class);
         asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
-            assertThat(found.revision()).isEqualTo(
-                    saved.get()
-                            .revision());
-            assertThat(snapshot(found.occasion())).isEqualTo(snapshot(original));
+            assertThat(found.revision())
+                    .isEqualTo(
+                            saved.get()
+                                    .revision());
+            assertThat(snapshot(found.occasion()))
+                    .isEqualTo(snapshot(original));
         });
     }
 
@@ -390,14 +407,17 @@ class DistributionOccasionRepositoryIntegrationTest {
                                                         .revision())))
                         .asTuple(),
                 results -> {
-                    assertThat(results.getItem1().isPresent()).isNotEqualTo(results.getItem2().isPresent());
+                    assertThat(results.getItem1().isPresent())
+                            .isNotEqualTo(results.getItem2().isPresent());
                     winner.set(results.getItem1().or(results::getItem2).orElseThrow());
                 });
         asserter.assertThat(
                 () -> repository.findByIdWithRevision(original.id()),
                 found -> {
-                    assertThat(snapshot(found.occasion())).isEqualTo(snapshot(winner.get().occasion()));
-                    assertThat(found.revision()).isEqualTo(winner.get().revision());
+                    assertThat(snapshot(found.occasion()))
+                            .isEqualTo(snapshot(winner.get().occasion()));
+                    assertThat(found.revision())
+                            .isEqualTo(winner.get().revision());
                 });
     }
 
@@ -407,13 +427,183 @@ class DistributionOccasionRepositoryIntegrationTest {
     void insertsEmptyDraftWithoutUpsert(UniAsserter asserter) {
         final var original = draft();
         final var saved = new AtomicReference<Revisioned>();
-        asserter.execute(() -> repository.insert(original).invoke(saved::set));
+        asserter.execute(
+                () -> repository.insert(original)
+                        .invoke(saved::set));
         asserter.assertFailedWith(() -> repository.insert(original.cancel()), ConstraintViolationException.class);
         asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
-            assertThat(snapshot(found.occasion())).isEqualTo(snapshot(original));
-            assertThat(found.revision()).isEqualTo(saved.get().revision());
+            assertThat(snapshot(found.occasion()))
+                    .isEqualTo(snapshot(original));
+            assertThat(found.revision())
+                    .isEqualTo(saved.get().revision());
         });
         asserter.assertFailedWith(() -> repository.update(draft(), new Revision(0)), OptimisticLockException.class);
+    }
+
+    @Test
+    @RunOnVertxContext
+    @DisplayName("通常の作品削除で全状態の明細を残して参照と世代を更新し、再削除は何も変えない")
+    void deletionInvalidatesAllOccasionsAndPreservesConditions(UniAsserter asserter) {
+        final var a = album("Deleted sample");
+        final var b = album("Remaining sample");
+        final var original = draft()
+                .addAlbum(
+                        a.id(),
+                        price(500, "JPY"),
+                        method())
+                .addAlbum(
+                        b.id(),
+                        price(700, "JPY"),
+                        method());
+        final var saved = new AtomicReference<Revisioned>();
+        final var lost = new AtomicReference<Revisioned>();
+        asserter.execute(() -> Panache.withTransaction(() -> albums.saveAll(List.of(a, b))));
+        asserter.execute(
+                () -> repository.insert(original.confirm())
+                        .invoke(saved::set));
+        final var cancelled = draft()
+                .addAlbum(
+                        a.id(),
+                        price(300, "JPY"),
+                        method())
+                .cancel();
+        final var incomplete = draft()
+                .addAlbum(
+                        a.id(),
+                        null,
+                        null);
+        asserter.execute(() -> repository.insert(cancelled));
+        asserter.execute(() -> repository.insert(incomplete));
+        asserter.execute(() -> deleteAlbum.execute(new DeleteAlbumInput(a.id().value())));
+        asserter.assertNull(() -> albums.findById(a.id()));
+        asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
+            lost.set(found);
+            assertThat(found.revision())
+                    .isNotEqualTo(saved.get().revision());
+            assertThat(found.occasion().status()).isInstanceOf(DistributionStatus.Confirmed.class);
+            final var first = found.occasion().lines().getFirst();
+            assertThat(first.hasActiveAlbumReference()).isFalse();
+            assertThat(first.albumReferenceLostAt()).isNotNull();
+            assertThat(snapshot(found.occasion()))
+                    .isEqualTo(
+                            snapshot(
+                                    original.confirm().loseAlbumReference(a.id(), first.albumReferenceLostAt())));
+            assertThat(found.occasion().lines().getLast().hasActiveAlbumReference()).isTrue();
+        });
+        asserter.assertThat(() -> repository.findByIdWithRevision(cancelled.id()), found -> {
+            assertThat(found.occasion().status()).isInstanceOf(DistributionStatus.Cancelled.class);
+            assertThat(found.occasion().lines().getFirst().hasActiveAlbumReference()).isFalse();
+            assertThat(found.occasion().lines().getFirst().price())
+                    .isEqualTo(price(300, "JPY"));
+        });
+        asserter.assertThat(() -> repository.findByIdWithRevision(incomplete.id()), found -> {
+            assertThat(found.occasion().status()).isInstanceOf(DistributionStatus.Draft.class);
+            assertThat(found.occasion().lines().getFirst().hasActiveAlbumReference()).isFalse();
+            assertThat(found.occasion().lines().getFirst().price()).isNull();
+        });
+        asserter.assertFailedWith(
+                () -> repository.update(original.confirm(), saved.get().revision()),
+                OptimisticLockException.class);
+        asserter.execute(() -> deleteAlbum.execute(new DeleteAlbumInput(a.id().value())));
+        asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
+            assertThat(found.revision())
+                    .isEqualTo(lost.get().revision());
+            assertThat(snapshot(found.occasion()))
+                    .isEqualTo(snapshot(lost.get().occasion()));
+        });
+        asserter.execute(
+                () -> repository.update(
+                        lost.get().occasion().changeContext(
+                                new DistributionContext(
+                                        "Corrected sample",
+                                        "Online",
+                                        "",
+                                        "")),
+                        lost.get().revision()));
+        asserter.assertThat(
+                () -> repository.findByIdWithRevision(original.id()),
+                found -> assertThat(found.occasion().lines().getFirst().albumReferenceLostAt())
+                        .isEqualTo(lost.get().occasion().lines().getFirst().albumReferenceLostAt()));
+    }
+
+    @Test
+    @RunOnVertxContext
+    @DisplayName("削除トランザクション失敗は作品・参照・条件・世代をまとめて復元する")
+    void rollsBackDeletionWithReferences(UniAsserter asserter) {
+        final var a = album("Rollback sample");
+        final var original = draft()
+                .addAlbum(
+                        a.id(),
+                        price(500, "JPY"),
+                        method())
+                .confirm();
+        final var saved = new AtomicReference<Revisioned>();
+        asserter.execute(() -> Panache.withTransaction(() -> albums.save(a)));
+        asserter.execute(
+                () -> repository.insert(original)
+                        .invoke(saved::set));
+        asserter.assertFailedWith(
+                () -> Panache.withTransaction(() -> deleteAndFail(a.id())),
+                IllegalStateException.class);
+        asserter.assertThat(() -> albums.findById(a.id()), found -> assertThat(found).isNotNull());
+        asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
+            assertThat(snapshot(found.occasion()))
+                    .isEqualTo(snapshot(original));
+            assertThat(found.revision())
+                    .isEqualTo(saved.get().revision());
+        });
+    }
+
+    @Test
+    @RunOnVertxContext
+    @DisplayName("独立した作品削除と明細訂正が競合しても削除後に有効参照を残さない")
+    void concurrentDeletionAndCorrectionCannotRestoreReference(UniAsserter asserter) {
+        final var a = album("Concurrent sample");
+        final var original = draft()
+                .addAlbum(
+                        a.id(),
+                        price(500, "JPY"),
+                        method());
+        final var corrected = original.correctLine(
+                original.lines().getFirst().id(),
+                price(600, "JPY"),
+                method());
+        final var saved = new AtomicReference<Revisioned>();
+        final var edited = new AtomicReference<Boolean>();
+        asserter.execute(() -> Panache.withTransaction(() -> albums.save(a)));
+        asserter.execute(
+                () -> repository.insert(original)
+                        .invoke(saved::set));
+        asserter.execute(
+                () -> Uni.combine().all().unis(
+                        independent(() -> deleteAlbum.execute(new DeleteAlbumInput(a.id().value()))),
+                        independent(
+                                () -> repository.update(corrected, saved.get().revision())
+                                        .replaceWith(true)
+                                        .onFailure(OptimisticLockException.class)
+                                        .recoverWithItem(false)
+                                        .invoke(edited::set)))
+                        .asTuple());
+        asserter.assertNull(() -> albums.findById(a.id()));
+        asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
+            assertThat(found.occasion().lines().getFirst().hasActiveAlbumReference()).isFalse();
+            assertThat(found.occasion().lines().getFirst().price())
+                    .isEqualTo(
+                            price(
+                                    edited.get()
+                                            ? 600
+                                            : 500,
+                                    "JPY"));
+        });
+    }
+
+    private Uni<Void> deleteAndFail(Album.Id id) {
+        return deleteAlbum.execute(new DeleteAlbumInput(id.value()))
+                .chain(DistributionOccasionRepositoryIntegrationTest::syntheticRollback);
+    }
+
+    private static Uni<Void> syntheticRollback() {
+        return Uni.createFrom().failure(new IllegalStateException("Synthetic rollback"));
     }
 
     private Uni<Optional<Revisioned>> tryUpdate(DistributionOccasion occasion, Revision expected) {
@@ -434,6 +624,184 @@ class DistributionOccasionRepositoryIntegrationTest {
                                     .subscribe()
                                     .with(emitter::complete, emitter::fail));
                 });
+    }
+
+    @Test
+    @RunOnVertxContext
+    @DisplayName("未指定・片側未指定・同日・複数日の期間を別トランザクションで復元する")
+    void restoresOptionalAndBoundedPeriods(UniAsserter asserter) {
+        final var first = BusinessDate.of(
+                2026,
+                3,
+                30);
+        final var last = BusinessDate.of(
+                2026,
+                4,
+                5);
+        List.of(
+                DistributionPeriod.unspecified(),
+                new DistributionPeriod(first, null),
+                new DistributionPeriod(null, last),
+                new DistributionPeriod(first, first),
+                new DistributionPeriod(first, last)).forEach(period -> {
+                    final var original = draft().changeContext(contextWithPeriod(period));
+                    asserter.execute(() -> repository.insert(original));
+                    asserter.assertThat(
+                            () -> repository.findByIdWithRevision(original.id()),
+                            found -> assertThat(found.occasion().context().period())
+                                    .isEqualTo(period));
+                });
+    }
+
+    @Test
+    @RunOnVertxContext
+    @DisplayName("期間だけの訂正も世代を進め、古い期間の上書きを拒否し、取消後も期間を保持する")
+    void periodCorrectionUsesAggregateRevisionAndSurvivesCancellation(UniAsserter asserter) {
+        final var a = album("Period sample");
+        final var original = draft()
+                .addAlbum(
+                        a.id(),
+                        price(500, "JPY"),
+                        method())
+                .confirm();
+        final var other = draft()
+                .addAlbum(
+                        a.id(),
+                        price(700, "JPY"),
+                        method());
+        final var originalVersion = new AtomicReference<Revisioned>();
+        final var correctedVersion = new AtomicReference<Revisioned>();
+        final var period = new DistributionPeriod(BusinessDate.of(
+                2025,
+                12,
+                30),
+                BusinessDate.of(
+                        2026,
+                        1,
+                        5));
+        asserter.execute(() -> Panache.withTransaction(() -> albums.save(a)));
+        asserter.execute(
+                () -> repository.insert(original)
+                        .invoke(originalVersion::set));
+        asserter.execute(() -> repository.insert(other));
+        asserter.execute(
+                () -> repository
+                        .update(original.changeContext(contextWithPeriod(period)), originalVersion.get().revision())
+                        .invoke(correctedVersion::set));
+        asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
+            assertThat(found.revision())
+                    .isEqualTo(correctedVersion.get().revision())
+                    .isNotEqualTo(originalVersion.get().revision());
+            assertThat(found.occasion().context().period())
+                    .isEqualTo(period);
+            assertThat(found.occasion().status())
+                    .isEqualTo(original.status());
+            assertThat(snapshot(found.occasion()))
+                    .isEqualTo(snapshot(original.changeContext(contextWithPeriod(period))));
+        });
+        asserter.assertFailedWith(
+                () -> repository.update(original, originalVersion.get().revision()),
+                OptimisticLockException.class);
+        asserter.assertThat(
+                () -> repository.findByIdWithRevision(other.id()),
+                found -> assertThat(snapshot(found.occasion()))
+                        .isEqualTo(snapshot(other)));
+        asserter.assertThat(
+                () -> albums.findById(a.id()),
+                found -> assertThat(found.releaseDate())
+                        .isEqualTo(a.releaseDate()));
+        asserter.execute(
+                () -> repository.update(correctedVersion.get().occasion().cancel(), correctedVersion.get().revision()));
+        asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
+            assertThat(found.occasion().status()).isInstanceOf(DistributionStatus.Cancelled.class);
+            assertThat(found.occasion().context().period())
+                    .isEqualTo(period);
+        });
+    }
+
+    @Test
+    @RunOnVertxContext
+    @DisplayName("期間列を省略した既存形式を未指定として読み、逆転期間はDBでも拒否する")
+    void legacyShapeAndDatabaseConstraint(UniAsserter asserter) {
+        final var id = DistributionOccasion.Id.generate();
+        asserter.execute(
+                () -> Panache.withTransaction(
+                        () -> Panache.getSession()
+                                .flatMap(
+                                        session -> session.createNativeMutationQuery(
+                                                """
+                                                                    INSERT INTO distribution_occasion
+                                                        (
+                                                                domain_id,
+                                                                name,
+                                                                channel,
+                                                                distributor,
+                                                                region,
+                                                                status)
+                                                                    VALUES (
+                                                                            :id,
+                                                                            'Legacy sample',
+                                                                            'Online',
+                                                                            '',
+                                                                            '',
+                                                                            'DRAFT')
+                                                                    """)
+                                                .setParameter("id", id.value()).executeUpdate())));
+        asserter.assertThat(
+                () -> repository.findByIdWithRevision(id),
+                found -> assertThat(found.occasion().context().period())
+                        .isEqualTo(DistributionPeriod.unspecified()));
+        asserter.assertFailedWith(
+                () -> Panache.withTransaction(
+                        () -> Panache.getSession()
+                                .flatMap(
+                                        session -> session.createNativeMutationQuery(
+                                                """
+                                                        UPDATE distribution_occasion
+                                                        SET starts_on=DATE '2026-04-05', ends_on=DATE '2026-03-30'
+                                                        WHERE domain_id=:id
+                                                        """)
+                                                .setParameter("id", id.value()).executeUpdate())),
+                ConstraintViolationException.class);
+        asserter.assertThat(
+                () -> repository.findByIdWithRevision(id),
+                found -> assertThat(found.occasion().context().period())
+                        .isEqualTo(DistributionPeriod.unspecified()));
+    }
+
+    @Test
+    @RunOnVertxContext
+    @DisplayName("指定済みの両端を未指定へ訂正すると保存済みの日付も消える")
+    void clearsPreviouslyStoredPeriod(UniAsserter asserter) {
+        final var original = draft().changeContext(
+                contextWithPeriod(
+                        new DistributionPeriod(BusinessDate.of(
+                                2026,
+                                3,
+                                30),
+                                BusinessDate.of(
+                                        2026,
+                                        4,
+                                        5))));
+        asserter.execute(
+                () -> repository.insert(original)
+                        .flatMap(
+                                saved -> repository.update(
+                                        original.changeContext(contextWithPeriod(DistributionPeriod.unspecified())),
+                                        saved.revision())));
+        asserter.assertThat(
+                () -> repository.findByIdWithRevision(original.id()),
+                found -> assertThat(found.occasion().context().period())
+                        .isEqualTo(DistributionPeriod.unspecified()));
+    }
+
+    private static DistributionContext contextWithPeriod(DistributionPeriod period) {
+        return new DistributionContext(
+                "Synthetic occasion",
+                "Online",
+                "",
+                "",
+                period);
     }
 
     private static Album album(String title) {
@@ -487,7 +855,8 @@ class DistributionOccasionRepositoryIntegrationTest {
                 line.id(),
                 line.albumId(),
                 line.price(),
-                line.acquisitionMethod());
+                line.acquisitionMethod(),
+                line.albumReferenceLostAt());
     }
 
     private record OccasionSnapshot(
@@ -501,6 +870,7 @@ class DistributionOccasionRepositoryIntegrationTest {
             DistributionLine.Id id,
             Album.Id albumId,
             DistributionPrice price,
-            AcquisitionMethod method) {
+            AcquisitionMethod method,
+            BusinessDateTime lostAt) {
     }
 }
