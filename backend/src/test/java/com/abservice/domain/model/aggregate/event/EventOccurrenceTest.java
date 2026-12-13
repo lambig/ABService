@@ -395,7 +395,8 @@ class EventOccurrenceTest {
     @DisplayName("復元後は落選状態を保持し入力リストの変更から保護する")
     // why not immutable: mutate the caller-owned collection to verify defensive
     // copying.
-    @SuppressWarnings("PMD.ForbiddenMutableCollectionMutation")
+    @SuppressWarnings("PMD.ForbiddenMutableCollectionMutation") // Mutate only the caller-owned input to verify
+                                                                // defensive copying.
     void reconstructionPreservesDeclineAndDefensivelyCopiesDays() {
         final var day = EventDay.reconstruct(
                 EventDay.Id.generate(),
