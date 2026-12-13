@@ -220,3 +220,26 @@ test('public build assets use the selected target before canonical DNS cutover',
   assert.equal(value('API_BASE_URL'), c.vars.FRONTEND_BUILD_API_BASE_URL);
   assert.equal(value('BUILD_ASSET_ORIGIN'), c.vars.FRONTEND_BUILD_API_BASE_URL);
 });
+
+test('frontend rollback never fetches npm; build actions retain the declared npm', () => {
+  const steps = job(frontend, 'frontend').split(/\n      - /).slice(1);
+  const npmSteps = steps.filter(step => /\bnpm (?:install|ci|run|exec)\b/.test(step));
+  assert.ok(npmSteps.some(step => /npm install --global/.test(step)));
+  assert.ok(npmSteps.some(step => /npm ci/.test(step)));
+  for (const step of npmSteps) {
+    const condition = step.match(/^        if: (.+)$/m)?.[1];
+    assert.ok(condition, 'every npm operation needs an action guard');
+    assert.equal(evaluate(condition, { env: { ACTION: 'rollback' } }), false);
+    for (const action of ['deploy', 'rebuild-public', 'recover']) {
+      assert.equal(evaluate(condition, { env: { ACTION: action } }), true, action);
+    }
+  }
+});
+
+test('Node-only aggregation, infrastructure and release preflight do not fetch npm', () => {
+  const ci = read('ci');
+  for (const block of [job(ci, 'ci-gate'), job(ci, 'iac-check'), job(deploy, 'preflight')]) {
+    assert.ok(block);
+    assert.doesNotMatch(block, /npm install --global/);
+  }
+});

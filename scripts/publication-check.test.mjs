@@ -270,7 +270,7 @@ test('outgoing quality rejects handwritten success, checks each head, and only r
   try {
     mkdirSync(join(repo, 'backend'));
     writeFileSync(join(repo, '.gitattributes'), 'backend/value export-ignore\n');
-    writeFileSync(join(repo, 'backend/gradlew'), '#!/bin/sh\nprintf "%s\\n" "$@"\ncat backend/value\n! grep -q FAIL backend/value || exit 47\n! grep -q INTERRUPT backend/value || kill -TERM $$\n');
+    writeFileSync(join(repo, 'backend/gradlew'), '#!/bin/sh\nprintf "%s\\n" "$@"\ncat backend/value\n! grep -q FAIL backend/value || exit 47\n! grep -q INTERRUPT backend/value || kill -TERM $$\nif grep -q INTEGRATION_STYLE backend/value; then\n  for task in \"$@\"; do\n    if [ \"$task\" = checkstyleIntegrationTest ]; then echo \"fixture integration Checkstyle violation\" >&2; exit 48; fi\n  done\nfi\n', { mode: 0o755 });
     writeFileSync(join(repo, 'backend/value'), 'FAIL\n');
     jj(['describe', '-m', 'Fixture failing quality']);
     jj(['bookmark', 'create', 'work/quality', '-r', '@']);
@@ -310,6 +310,14 @@ test('outgoing quality rejects handwritten success, checks each head, and only r
     const multi = git(['push', 'origin', `${next}:refs/heads/work/second`, `${failing}:refs/heads/work/failing`], false);
     assert.notEqual(multi.status, 0);
     assert.equal(git(['ls-remote', '--refs', 'origin', 'refs/heads/work/second', 'refs/heads/work/failing']).stdout, '');
+    writeFileSync(join(repo, 'backend/value'), 'INTEGRATION_STYLE\n');
+    const integrationStyle = head();
+    assert.throws(() => checkQuality({ ...options, head: integrationStyle }), /quality failed \(48\)/,
+      'Integration-source Checkstyle failures must block the outgoing head without running the DB tests.');
+    const commitStyle = exec(repo, 'bash', [join(source, '.githooks/pre-commit')], false);
+    assert.equal(commitStyle.status, 48, 'The commit hook must also reject integration-source Checkstyle failures.');
+    assert.match(commitStyle.stderr, /fixture integration Checkstyle violation/);
+    assert.ok(!commitStyle.stdout.split('\n').includes('integrationTest'));
     writeFileSync(join(repo, 'backend/value'), 'INTERRUPT\n');
     const interrupted = head();
     assert.throws(() => checkQuality({ ...options, head: interrupted }), /quality failed/);

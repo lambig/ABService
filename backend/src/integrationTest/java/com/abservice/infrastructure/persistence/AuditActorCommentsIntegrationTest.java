@@ -36,7 +36,7 @@ class AuditActorCommentsIntegrationTest {
             """;
 
     @Test
-    @DisplayName("全10テーブルのactor予約列が未特定NULL契約を説明する")
+    @DisplayName("全12テーブルのactor予約列が未特定NULL契約を説明する")
     void allActorColumnsDocumentReservedNullContract() throws SQLException {
         final var config = ConfigProvider.getConfig();
         try (var connection = DriverManager.getConnection(
@@ -46,7 +46,7 @@ class AuditActorCommentsIntegrationTest {
                 var statement = connection.createStatement();
                 var rows = statement.executeQuery(AUDIT_COMMENTS)) {
             assertThat(rows.next()).isTrue();
-            assertThat(rows.getLong("total")).isEqualTo(40L);
+            assertThat(rows.getLong("total")).isEqualTo(48L);
             assertThat(rows.getLong("mismatches")).isZero();
         }
     }

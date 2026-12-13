@@ -112,6 +112,11 @@ jobs:
           node-version-file: delivery/.nvmrc
           cache: npm
           cache-dependency-path: source/package-lock.json
+      - name: Use the declared npm version
+        if: env.ACTION != 'rollback'
+        shell: bash
+        working-directory: delivery
+        run: npm install --global "npm@$(node -p "require('./package.json').engines.npm")" --registry=https://npm.flatt.tech/
       - name: Build the selected code with current public data
         if: env.ACTION != 'rollback'
         working-directory: source

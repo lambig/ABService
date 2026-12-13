@@ -53,7 +53,7 @@ const bodyOf = (body: unknown): RequestInit =>
 const usable = (session: AdminSession): boolean =>
   isCurrentSession(session) && Date.parse(session.expiresAt) > Date.now();
 
-const request = <T>(
+export const request = <T>(
   method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   session: AdminSession,

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const tasks = ['spotlessCheck', 'checkstyleMain', 'checkstyleTest', 'pmdMain', 'pmdTest', 'pmdIntegrationTest', 'test'];
+export const tasks = ['spotlessCheck', 'checkstyleMain', 'checkstyleTest', 'checkstyleIntegrationTest', 'pmdMain', 'pmdTest', 'pmdIntegrationTest', 'test'];
 export const affectsQuality = (path) => /^(backend\/|docker\/workspace\/|\.githooks\/|scripts\/(publication-(quality|check)|setup-workspace-hooks|jj-git)\.|package(-lock)?\.json$|\.nvmrc$)/.test(path);
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 const ownFile = fileURLToPath(import.meta.url);

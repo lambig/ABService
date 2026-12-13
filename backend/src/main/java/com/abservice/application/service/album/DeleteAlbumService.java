@@ -8,6 +8,7 @@ import com.abservice.domain.model.aggregate.album.Album;
 import com.abservice.domain.model.aggregate.article.Article;
 import com.abservice.domain.repository.album.AlbumRepository;
 import com.abservice.domain.repository.article.ArticleRepository;
+import com.abservice.domain.repository.distribution.DistributionOccasionRepository;
 import com.abservice.domain.service.AlbumAccessService;
 import com.abservice.domain.service.AlbumDeletionService;
 import com.abservice.domain.service.AlbumDeletionService.AlbumDeletion;
@@ -17,6 +18,8 @@ import io.quarkus.hibernate.reactive.panache.common.WithTransaction;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.List;
+import static java.util.stream.Collectors.collectingAndThen;
+import static java.util.stream.Collectors.toList;
 import java.util.Optional;
 import lombok.AllArgsConstructor;
 
@@ -46,6 +49,7 @@ public class DeleteAlbumService implements CommandService<DeleteAlbumInput, Dele
     private final AlbumAccessService albumAccessService;
     private final AlbumDeletionService albumDeletionService;
     private final ArticleRepository articleRepository;
+    private final DistributionOccasionRepository distributionRepository;
     private final BusinessDateTimeProvider businessDateTimeProvider;
 
     @WithTransaction
@@ -79,13 +83,18 @@ public class DeleteAlbumService implements CommandService<DeleteAlbumInput, Dele
 
     private Uni<List<DeleteAlbumOutput.AffectedArticle>> loseAlbumReferences(AlbumDeletion deletion) {
         return businessDateTimeProvider.now()
+                .call(now -> distributionRepository.loseAlbumReferences(deletion.albumId(), now))
                 .map(deletion::apply)
                 .flatMap(this::saveChanges);
     }
 
     private Uni<List<DeleteAlbumOutput.AffectedArticle>> saveChanges(List<ArticleChange> changes) {
-        return articleRepository.saveAll(changes.stream().map(ArticleChange::article).toList())
-                .replaceWith(() -> changes.stream().map(DeleteAlbumService::toAffectedArticle).toList());
+        return changes.stream()
+                .map(ArticleChange::article)
+                .collect(collectingAndThen(toList(), articleRepository::saveAll))
+                .replaceWith(
+                        () -> changes.stream()
+                                .map(DeleteAlbumService::toAffectedArticle).toList());
     }
 
     private static DeleteAlbumOutput.AffectedArticle toAffectedArticle(ArticleChange change) {
