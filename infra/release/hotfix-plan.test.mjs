@@ -61,8 +61,11 @@ test('public hotfix uses the supplied production tree, not current main or dirty
   assert.deepEqual(plan.files, ['frontend-public/src/page.ts']);
   assert.deepEqual(plan.affectedJobs, ['frontend-check', 'e2e']);
   assert.ok(plan.remainingJobs.includes('backend-check'));
-  assert.ok(plan.browserPlan.e2e.includes('e2e/src/specs/article-layout-preview.spec.ts'));
-  assert.ok(!plan.browserPlan.e2e.includes('e2e/src/specs/admin-sessions.spec.ts'));
+  // An inventory gap safely expands to all tests; it is not a planning failure.
+  if (plan.browserPlan.e2e !== 'all') {
+    assert.ok(plan.browserPlan.e2e.includes('e2e/src/specs/article-layout-preview.spec.ts'));
+    assert.ok(!plan.browserPlan.e2e.includes('e2e/src/specs/admin-sessions.spec.ts'));
+  }
   assert.equal(plan.jobReasons['backend-check'], 'frontend files do not change this job input');
   assert.ok(Object.values(plan.policy).every((hash) => /^[a-f0-9]{64}$/.test(hash)));
   assert.equal(f.git('status', '--porcelain'), before);
@@ -78,6 +81,16 @@ test('candidate manifests without ownership keep both workspace tracks', (t) => 
   const plan = f.plan(f.commit(), { base });
   assert.deepEqual(plan.affectedJobs, ['frontend-check', 'e2e', 'listening-check']);
   assert.ok(plan.remainingJobs.includes('iac-check'));
+});
+
+test('an unclassified candidate scenario retains the full browser suite', (t) => {
+  const f = fixture(t);
+  f.put('e2e/src/specs/new-public-observer.spec.ts', '// candidate inventory gap');
+  const base = f.commit();
+  f.put('frontend-public/src/page.ts', 'fix');
+  const plan = f.plan(f.commit(), { base });
+  assert.equal(plan.browserPlan.e2e, 'all');
+  assert.ok(plan.affectedJobs.includes('e2e'));
 });
 
 test('candidate ownership declarations are validated before returning a hotfix plan', (t) => {

@@ -10,7 +10,7 @@ const adminOnlyInputs = [
   'admin-audio-entry', 'admin-album-external-audios', 'admin-album-form',
   'admin-album-recovery', 'admin-album-results', 'admin-album-sections',
   'admin-album-tracks', 'admin-article-form', 'admin-editor-recovery',
-  'admin-external-audio-preview', 'admin-markdown-assistance', 'admin-sessions',
+  'admin-external-audio-preview', 'admin-markdown-assistance', 'admin-sessions', 'admin-distributions',
   'admin-site-contents', 'admin-album-pagination', 'admin-albums', 'admin-articles',
 ];
 const paths = (names) => names.map((name) => `e2e/src/specs/${name}.spec.ts`);
