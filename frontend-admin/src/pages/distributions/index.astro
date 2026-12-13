@@ -1,0 +1,8 @@
+---
+import DistributionAdminList from '$components/DistributionAdminList.svelte';
+import AdminLayout from '$layouts/AdminLayout.astro';
+---
+
+<AdminLayout title="頒布">
+  <DistributionAdminList client:only="svelte" />
+</AdminLayout>

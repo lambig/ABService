@@ -63,3 +63,9 @@ export const articleIdIn = (search: string): string | null =>
  * 途中に読むものが無い。
  */
 export const SITE_CONTENT_PATH = `${BASE}/site-contents`;
+
+/** 頒布機会の一覧・登録・編集。 */
+export const DISTRIBUTION_LIST_PATH = `${BASE}/distributions`;
+export const NEW_DISTRIBUTION_PATH = `${BASE}/distributions/new`;
+export const editDistributionPath = (id: string): string =>
+  `${BASE}/distributions/edit?distributionId=${encodeURIComponent(id)}`;
