@@ -10,7 +10,7 @@
   } from '$lib/api/distributions';
   import { EMPTY_PAGE, isFirstPage, isLastPage } from '$lib/api/list-page';
   import { applySessionResult, storedSession, type AdminSession } from '$lib/session/credentials';
-  import { NEW_DISTRIBUTION_PATH, editDistributionPath } from '$lib/navigation/paths';
+  import { NEW_DISTRIBUTION_PATH, editDistributionPath, menuPath } from '$lib/navigation/paths';
 
   let session = $state<AdminSession | null>(null);
   let page = $state<DistributionPage>(EMPTY_PAGE);
@@ -77,6 +77,7 @@
         <p class="text-muted-foreground text-sm">
           {item.startsOn ?? '開始未定'} 〜 {item.endsOn ?? '終了未定'} / 明細{item.lineCount}件
         </p>
+        <a class="mt-2 inline-block text-sm underline" href={menuPath(item.id)}>お品書きを作る</a>
       </li>
     {/each}
   </ul>

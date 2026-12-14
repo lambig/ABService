@@ -770,6 +770,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/distributions/{id}/menu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Menu */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MenuResponse"];
+                    };
+                };
+                /** @description 入力の検証に失敗した */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 認証されていない */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 権限が足りない */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 対象が存在しない */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 想定外の失敗 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/events": {
         parameters: {
             query?: never;
@@ -6332,6 +6415,48 @@ export interface components {
          * @example 2022-03-10
          */
         LocalDate: string;
+        MenuDayResponse: {
+            id: string;
+            occursOn: string | null;
+            spaceNumber: string;
+        };
+        MenuIntroResponse: {
+            articleId: string;
+            /** Format: int32 */
+            revision: number;
+            title: string;
+            introShort: string;
+        };
+        MenuLineResponse: {
+            id: string;
+            albumId: string;
+            title: string;
+            /** Format: int32 */
+            albumRevision: number;
+            coverImageUrl: string | null;
+            coverSha256: string | null;
+            /** Format: int32 */
+            amount: number | null;
+            currencyCode: string | null;
+            /** Format: int32 */
+            fractionDigits: number | null;
+            acquisitionMethod: string | null;
+            intros: components["schemas"]["MenuIntroResponse"][];
+        };
+        MenuResponse: {
+            id: string;
+            /** Format: int32 */
+            revision: number;
+            status: string;
+            name: string;
+            distributor: string;
+            eventId: string | null;
+            /** Format: int32 */
+            eventRevision: number | null;
+            eventName: string | null;
+            days: components["schemas"]["MenuDayResponse"][];
+            lines: components["schemas"]["MenuLineResponse"][];
+        };
         PollListeningAuthorizationRequest: {
             requestId?: string;
             proof?: string;

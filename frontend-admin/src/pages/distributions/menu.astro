@@ -1,0 +1,33 @@
+---
+import PrintMenu from '$components/PrintMenu.svelte';
+import AdminLayout from '$layouts/AdminLayout.astro';
+---
+
+<AdminLayout title="お品書き">
+  <PrintMenu client:only="svelte" />
+</AdminLayout>
+
+<style is:global>
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+  @media print {
+    body,
+    body > div,
+    body > div > div,
+    main {
+      margin: 0 !important;
+      padding: 0 !important;
+      display: block !important;
+      min-height: 0 !important;
+      max-width: none !important;
+      background: white;
+    }
+    body > div > header,
+    nav,
+    .menu-controls {
+      display: none !important;
+    }
+  }
+</style>
