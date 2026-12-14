@@ -31,8 +31,7 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
 
     private static final String EAGER_SELECT = "SELECT DISTINCT a FROM ArticleTableRecord a "
             + "LEFT JOIN FETCH a.articleTagLinks link "
-            + "LEFT JOIN FETCH link.articleTag "
-            + "LEFT JOIN FETCH a.albumReference ";
+            + "LEFT JOIN FETCH link.articleTag ";
 
     private static final String WHERE_DOMAIN_ID = "WHERE a.domainId = :domainId";
 
@@ -41,7 +40,8 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
     /** 一覧の絞り込み条件（Panache のクエリ断片。エンティティ別名を伴わない） */
     private static final String WHERE_PUBLIC = "isPublic = true";
 
-    private static final String WHERE_ALBUM = "albumReference.albumId = :albumId";
+    private static final String WHERE_ALBUM = "articleId IN (SELECT r.article.articleId "
+            + "FROM ArticleAlbumReferenceTableRecord r WHERE r.albumId = :albumId)";
 
     private static final String WHERE_PUBLIC_FLAG = "isPublic = :publicFlag";
 
@@ -122,7 +122,7 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
      * アルバムIDで記事を検索（タグを含む）
      *
      * <p>
-     * 同一アルバムは複数の記事から参照されうる（{@code article.album_id} に一意制約はない）。
+     * 同一アルバムは複数の記事から参照されうる（記事の絞り込みと全参照の取得を分ける）。
      * </p>
      *
      * @param albumId
@@ -133,7 +133,7 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
         return sessionFactory.withSession(
                 session -> session
                         .createQuery(
-                                EAGER_SELECT + "WHERE a.albumReference.albumId = :albumId",
+                                EAGER_SELECT + "WHERE a." + WHERE_ALBUM,
                                 ArticleTableRecord.class)
                         .setParameter("albumId", albumId).getResultList());
     }
@@ -275,8 +275,7 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
      * </p>
      *
      * <p>
-     * {@link #findByDomainId}は{@code articleTagLinks}・{@code albumReference}を{@code JOIN FETCH}
-     * するため、カスケードが遅延初期化に触れることはない。
+     * {@link #findByDomainId}はタグと作品参照の両方を取得するため、カスケードが遅延初期化に触れることはない。
      * </p>
      *
      * @param domainId

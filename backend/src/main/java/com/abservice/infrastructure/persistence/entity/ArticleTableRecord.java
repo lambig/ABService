@@ -9,7 +9,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
-import jakarta.persistence.OneToOne;
+import jakarta.persistence.OrderBy;
+import org.hibernate.annotations.BatchSize;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -48,18 +49,12 @@ public class ArticleTableRecord extends AuditableTableRecord<ArticleTableRecord>
     private String articleType;
 
     /**
-     * アルバムへの参照
-     * <p>
-     * ALBUM種別の記事だけが持つ。参照を持たない記事はnull。
-     * </p>
-     * <p>
-     * 単一値のため EAGER で取得する。ページング付きの一覧照会は JQL を組み立てず Panache の {@code findAll}
-     * 経由で発行されるため、{@code JOIN FETCH} を指定する場所がない。読み取り側の
-     * 速度はキャッシュ・全文検索など別の層で作る方針のため、ここでは常に取得する形を採る。
-     * </p>
+     * タグとの直積とページングの崩れを避け、記事を絞り込んでから別の照会で取得する。
      */
-    @OneToOne(mappedBy = "article", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
-    private ArticleAlbumReferenceTableRecord albumReference;
+    @OneToMany(mappedBy = "article", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @OrderBy("position ASC")
+    @BatchSize(size = 50)
+    private List<ArticleAlbumReferenceTableRecord> albumReferences = new ArrayList<>();
 
     @Column(name = "title", nullable = false, length = 500)
     private String title;

@@ -239,6 +239,106 @@ class AlbumCascadeRollbackIntegrationTest {
                 .isEqualTo(operation.equals("delete"));
     }
 
+    @Test
+    @DisplayName("中央の参照の失効に失敗すると作品・頒布・記事が戻り、再実行で中央だけが失効する")
+    void rollsBackMiddleReferenceAndRetries() throws SQLException {
+        final var a = createPublishedAlbum();
+        final var b = createPublishedAlbum();
+        final var c = createPublishedAlbum();
+        final var articleId = createPublishedArticle(a);
+        appendReference(articleId, b);
+        appendReference(articleId, c);
+        final var lineId = createDistribution(b);
+        final var before = distributionState(lineId);
+        final var article = articleState(articleId);
+        final var album = albumState(b);
+        assertThat(article.get("albumId")).isNull();
+        final var references = referenceState(articleId);
+        final var previous = generation();
+        try (var connection = connection(); var statement = connection.createStatement()) {
+            statement.execute(
+                    "ALTER TABLE article_album_reference ADD CONSTRAINT test_reject_loss "
+                            + "CHECK (former_album_id IS NULL) NOT VALID");
+            try {
+                assertThat(execute("delete", b)).isEqualTo(500);
+                assertThat(albumState(b)).isEqualTo(album);
+                assertThat(distributionState(lineId)).isEqualTo(before);
+                assertThat(articleState(articleId)).isEqualTo(article);
+                assertThat(referenceState(articleId)).isEqualTo(references);
+                assertThat(generation()).isEqualTo(previous);
+            } finally {
+                statement.execute("ALTER TABLE article_album_reference DROP CONSTRAINT test_reject_loss");
+            }
+        }
+        assertThat(execute("delete", b)).isEqualTo(200);
+        assertThat(distributionState(lineId).lost()).isTrue();
+        assertThat(articleState(articleId).get("publicFlag")).isEqualTo(false);
+        authorized().contentType(ContentType.JSON)
+                .body("""
+                        {"expectedRevision":%s,"articleType":"NOTE","title":"Stale",
+                        "body":"stale","bodyFormat":"MARKDOWN"}
+                        """.formatted(article.get("revision")))
+                .put("/api/v1/articles/" + articleId).then().statusCode(409);
+        assertThat(referenceState(articleId)).isEqualTo(a + ",lost:" + b + "," + c);
+        authorized().post("/api/v1/articles/" + articleId + "/publish").then().statusCode(409);
+    }
+
+    @Test
+    @DisplayName("同じ作品を逆順に紹介する2記事を並行公開しても両方の紹介順を保つ")
+    void publishesOppositeOrdersConcurrently() throws Exception {
+        final var a = createPublishedAlbum();
+        final var b = createPublishedAlbum();
+        final var first = createPublishedArticle(a);
+        final var second = createPublishedArticle(b);
+        unpublishArticle(first);
+        unpublishArticle(second);
+        appendReference(first, b);
+        appendReference(second, a);
+        final var left = publishAsync(first);
+        final var right = publishAsync(second);
+        assertThat(left.get(20, TimeUnit.SECONDS)).isEqualTo(200);
+        assertThat(right.get(20, TimeUnit.SECONDS)).isEqualTo(200);
+        assertThat(articleState(first).get("publicFlag")).isEqualTo(true);
+        assertThat(articleState(second).get("publicFlag")).isEqualTo(true);
+        assertThat(referenceState(first)).isEqualTo(a + "," + b);
+        assertThat(referenceState(second)).isEqualTo(b + "," + a);
+    }
+
+    private static void unpublishArticle(String id) {
+        authorized().post("/api/v1/articles/" + id + "/unpublish").then().statusCode(200);
+    }
+
+    private static CompletableFuture<Integer> publishAsync(String id) {
+        return CompletableFuture
+                .supplyAsync(() -> authorized().post("/api/v1/articles/" + id + "/publish").statusCode());
+    }
+
+    // FIXTURE: 複数作品を指定する編集APIはまだない。初期状態だけを直接作り、連動操作は通常のHTTP経路で行う。
+    private static void appendReference(String articleId, String albumId) throws SQLException {
+        try (var connection = connection(); var statement = connection.prepareStatement("""
+                INSERT INTO article_album_reference (article_id, position, album_id)
+                SELECT article_id, max(position) + 1, ? FROM article_album_reference
+                WHERE article_id = (SELECT article_id FROM article WHERE domain_id = ?) GROUP BY article_id
+                """)) {
+            statement.setString(1, albumId);
+            statement.setString(2, articleId);
+            assertThat(statement.executeUpdate()).isOne();
+        }
+    }
+
+    private static String referenceState(String articleId) throws SQLException {
+        try (var connection = connection(); var statement = connection.prepareStatement("""
+                SELECT string_agg(coalesce(album_id, 'lost:' || former_album_id), ',' ORDER BY position)
+                FROM article_album_reference JOIN article USING (article_id) WHERE domain_id = ?
+                """)) {
+            statement.setString(1, articleId);
+            try (var result = statement.executeQuery()) {
+                assertThat(result.next()).isTrue();
+                return result.getString(1);
+            }
+        }
+    }
+
     private static int execute(String operation, String albumId) {
         return operation.equals("delete")
                 ? authorized().delete("/api/v1/albums/" + albumId).statusCode()

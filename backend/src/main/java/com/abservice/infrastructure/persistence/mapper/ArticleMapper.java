@@ -1,7 +1,6 @@
 package com.abservice.infrastructure.persistence.mapper;
 
 import static com.abservice.lib.Iterables.toList;
-import static java.util.function.Predicate.not;
 
 import com.abservice.domain.model.aggregate.album.Album;
 import com.abservice.domain.model.aggregate.article.AlbumArticle;
@@ -21,7 +20,9 @@ import com.abservice.infrastructure.persistence.entity.ArticleTagTableRecord;
 import com.abservice.infrastructure.persistence.entity.ArticleTagLinkTableRecord;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -49,7 +50,7 @@ public final class ArticleMapper {
         return Article.reconstruct(
                 new Article.Id(entity.getDomainId()),
                 ArticleType.valueOf(entity.getArticleType()),
-                toAlbumReference(entity),
+                toAlbumReferences(entity),
                 ArticleTitle.of(entity.getTitle()),
                 createMarkupContent(entity.getBody(), entity.getBodyFormat()),
                 createIntroShort(entity.getIntroShort()),
@@ -99,14 +100,17 @@ public final class ArticleMapper {
                 .setName(tag.getName());
     }
 
-    /*
-     * NO-ROW-MEANS-NONE: 参照を持たない記事は子行を持たない。種別は article_type が決めるため、
-     * 子行の有無で種別が変わることはない。
+    /**
+     * 紹介順の参照を復元する。参照なしは空リストとし、記事種別は記事本体から取得する。
+     *
+     * @param entity
+     *            記事
+     * @return 有効・失効参照
      */
-    private static AlbumReference toAlbumReference(ArticleTableRecord entity) {
-        return Optional.ofNullable(entity.getAlbumReference())
+    public static List<AlbumReference> toAlbumReferences(ArticleTableRecord entity) {
+        return entity.getAlbumReferences().stream()
                 .map(ArticleMapper::toAlbumReference)
-                .orElseGet(AlbumReference::none);
+                .toList();
     }
 
     private static AlbumReference toAlbumReference(ArticleAlbumReferenceTableRecord reference) {
@@ -180,27 +184,31 @@ public final class ArticleMapper {
                 .setPublishedAt(toInstant(article.publishedAt()))
                 .setUpdatedAtBusiness(toInstant(article.updatedAtBusiness()))
                 .setIsPublic(article.publicFlag());
-        albumReferenceToEntity(article, entity)
-                .ifPresent(entity::setAlbumReference);
+        entity.setAlbumReferences(new ArrayList<>(referenceRows(article, entity)));
         return entity;
     }
 
-    /*
-     * NARROWING: アルバム参照を持てるのは AlbumArticle だけで、他の種別は参照の行を持たない。
-     * 参照なし（None）も行を持たせない（列がすべてnullの行を残さない）。
-     */
-    private static Optional<ArticleAlbumReferenceTableRecord> albumReferenceToEntity(Article article,
+    private static List<ArticleAlbumReferenceTableRecord> referenceRows(Article article,
             ArticleTableRecord entity) {
-        return AlbumArticle.from(article)
-                .map(AlbumArticle::albumReference)
-                .filter(not(AlbumReference.None.class::isInstance))
-                .map(reference -> toReferenceEntity(reference, entity));
+        final var references = AlbumArticle.from(article)
+                .map(AlbumArticle::albumReferences)
+                .orElseGet(List::of);
+        return IntStream.range(0, references.size())
+                .mapToObj(
+                        position -> toReferenceEntity(
+                                references.get(position),
+                                entity,
+                                position))
+                .toList();
     }
 
-    private static ArticleAlbumReferenceTableRecord toReferenceEntity(AlbumReference reference,
-            ArticleTableRecord entity) {
+    private static ArticleAlbumReferenceTableRecord toReferenceEntity(
+            AlbumReference reference,
+            ArticleTableRecord entity,
+            int position) {
         return new ArticleAlbumReferenceTableRecord()
                 .setArticle(entity)
+                .setPosition(position)
                 .setAlbumId(
                         reference.activeAlbumId()
                                 .map(Album.Id::value)
