@@ -16,6 +16,7 @@ final class DistributionResponses {
         return new DistributionDetailResponse(value.id(), value.revision(), value.name(), value.channel(),
                 value.distributor(),
                 value.region(), value.startsOn(), value.endsOn(), DistributionStatusResponse.valueOf(value.status()),
+                value.eventId(), value.eventName(),
                 value.lines()
                         .stream()
                         .map(DistributionResponses::line)

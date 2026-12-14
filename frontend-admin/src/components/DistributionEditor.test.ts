@@ -13,6 +13,8 @@ vi.mock('$lib/api/http', async (importOriginal) => ({
 
 const DETAIL: DistributionDetail = {
   id: 'occasion-1',
+  eventId: null,
+  eventName: null,
   revision: 7,
   name: '秋の頒布',
   channel: '対面',
@@ -48,6 +50,62 @@ beforeEach(() => {
 });
 
 describe('頒布機会の編集', () => {
+  it('候補IDのない応答では関連付けの変更や解除に進まない', async () => {
+    render(DistributionEditor, { mode: 'edit' });
+    const choose = await screen.findByRole('button', { name: '開催回を選ぶ' });
+    vi.mocked(requestJson).mockResolvedValueOnce({
+      kind: 'ok',
+      value: { page: 0, totalPages: 1, items: [{ name: '候補', dayCount: 0 }] },
+    });
+    await userEvent.click(choose);
+    expect((await screen.findByRole('alert')).textContent).toContain('開催回一覧');
+    expect(screen.queryByRole('button', { name: 'この開催回を選ぶ' })).toBeNull();
+    expect(requestJson).toHaveBeenCalledTimes(2);
+  });
+  it('別ページの同名開催回をIDで関連付け、競合したら再送しない', async () => {
+    render(DistributionEditor, { mode: 'edit' });
+    const choose = await screen.findByRole('button', { name: '開催回を選ぶ' });
+    const name = screen.getByLabelText('頒布機会名');
+    await userEvent.type(name, '追記');
+    expect(choose).toHaveProperty('disabled', true);
+    await userEvent.clear(name);
+    await userEvent.type(name, DETAIL.name);
+    const item = { id: 'event-1', name: '合同展', revision: 3, dayCount: 0 };
+    const page = { items: [item], page: 0, totalPages: 2, size: 1, totalElements: 2 };
+    vi.mocked(requestJson)
+      .mockResolvedValueOnce({ kind: 'ok', value: page })
+      .mockResolvedValueOnce({
+        kind: 'ok',
+        value: { ...page, page: 1, items: [{ ...item, id: 'event-2' }] },
+      })
+      .mockResolvedValueOnce({
+        kind: 'failed',
+        reason: 'http',
+        status: 409,
+        message: '競合',
+        problem: { type: CONFLICTING_UPDATE_TYPE },
+      });
+    await userEvent.click(choose);
+    await userEvent.click(screen.getByRole('button', { name: '次の開催回一覧' }));
+    await userEvent.click(screen.getByRole('button', { name: 'この開催回を選ぶ' }));
+    expect(requestJson).toHaveBeenCalledTimes(3);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('event-2');
+    await userEvent.click(within(dialog).getByRole('button', { name: '関連付ける' }));
+    expect(requestJson).toHaveBeenLastCalledWith(
+      expect.stringContaining('/distributions/occasion-1/event/event-2'),
+      expect.objectContaining({ method: 'PUT', body: JSON.stringify({ expectedRevision: 7 }) }),
+    );
+    expect(choose).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'この開催回を選ぶ' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+    await waitFor(() => {
+      expect(document.body.style.pointerEvents).not.toBe('none');
+    });
+  });
+
   it.each([
     ['', null],
     ['0', { amount: 0, currencyCode: 'JPY' }],

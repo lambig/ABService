@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
+  import { listEvents, type EventPage } from '$lib/api/events';
   import EditorRecovery from '$components/EditorRecovery.svelte';
   import {
     distributionRecoveryValues,
@@ -21,6 +22,7 @@
     distributionFailureText,
     getDistribution,
     transitionDistribution,
+    changeDistributionEvent,
     updateDistributionContext,
     updateDistributionLine,
     type DistributionContext,
@@ -47,6 +49,7 @@
     ),
   );
   type Confirmation =
+    | { readonly kind: 'event'; readonly event: EventPage['items'][number] | null }
     | { readonly kind: 'reload' | 'cancel' }
     | { readonly kind: 'delete'; readonly line: DistributionLine };
   let session = $state<AdminSession | null>(null);
@@ -81,6 +84,7 @@
   let notice = $state<string | null>(null);
   let recovery = $state<'none' | 'conflict' | 'uncertain'>('none');
   let confirmation = $state<Confirmation | null>(null);
+  let events = $state<EventPage | null>(null);
   let keyword = $state('');
   let candidates = $state<readonly AlbumCandidate[] | null>(null);
 
@@ -109,6 +113,7 @@
     ready = true;
     recovery = 'none';
     createResultUnverified = false;
+    events = null;
     candidates = null;
     message = null;
   };
@@ -197,6 +202,27 @@
               ? createDistribution(current, context)
               : updateDistributionContext(current, target, context),
           ));
+  };
+  const loadEvents = async (current: AdminSession, page: number): Promise<void> => {
+    activity = 'searching';
+    message = null;
+    notice = null;
+    const result = await listEvents(current, page);
+    applyEditorResult(current, result, () => {
+      activity = 'idle';
+      const apply =
+        result.kind === 'ok'
+          ? () => {
+              events = result.value;
+            }
+          : () => {
+              failure(result);
+            };
+      apply();
+    });
+  };
+  const browseEvents = (page: number): void => {
+    void (session === null ? undefined : otherBlocked ? undefined : loadEvents(session, page));
   };
   const search = async (current: AdminSession): Promise<void> => {
     activity = 'searching';
@@ -287,15 +313,27 @@
     const execute =
       choice?.kind === 'reload'
         ? reload
-        : choice?.kind === 'cancel'
+        : choice?.kind === 'event' && current !== null && target !== null
           ? () => {
-              transition('cancel');
+              void (otherBlocked
+                ? undefined
+                : save(current, () =>
+                    changeDistributionEvent(
+                      current,
+                      target,
+                      choice.event === null ? null : choice.event.id,
+                    ),
+                  ));
             }
-          : choice?.kind === 'delete' && current !== null && target !== null
+          : choice?.kind === 'cancel'
             ? () => {
-                void save(current, () => deleteDistributionLine(current, target, choice.line.id));
+                transition('cancel');
               }
-            : () => undefined;
+            : choice?.kind === 'delete' && current !== null && target !== null
+              ? () => {
+                  void save(current, () => deleteDistributionLine(current, target, choice.line.id));
+                }
+              : () => undefined;
     execute();
   };
   const restoreInput = (snapshot: RecoverySnapshot<DistributionRecoveryValues>): void => {
@@ -316,6 +354,7 @@
     detail = null;
     context = EMPTY_DISTRIBUTION_CONTEXT;
     lineEdit = null;
+    events = null;
     candidates = null;
     activity = 'idle';
     ready = requestedId === null;
@@ -338,16 +377,24 @@
   const dialogTitle = $derived(
     confirmation?.kind === 'reload'
       ? '最新の内容を読み込む'
-      : confirmation?.kind === 'cancel'
-        ? '頒布機会を取消する'
-        : '明細を削除する',
+      : confirmation?.kind === 'event'
+        ? confirmation.event === null
+          ? '開催回との関連付けを解除'
+          : '開催回を関連付ける'
+        : confirmation?.kind === 'cancel'
+          ? '頒布機会を取消する'
+          : '明細を削除する',
   );
   const dialogDescription = $derived(
     confirmation?.kind === 'reload'
       ? '現在の未保存入力を破棄して、保存済みの最新内容へ置き換えます。'
-      : confirmation?.kind === 'cancel'
-        ? '共通条件と明細は残ります。取消後は編集・再確定できません。'
-        : `「${confirmation?.kind === 'delete' ? (confirmation.line.albumTitle ?? confirmation.line.albumId) : ''}」の明細と条件を削除します。お品書きの掲載除外とは異なる操作です。`,
+      : confirmation?.kind === 'event'
+        ? confirmation.event === null
+          ? `「${detail?.eventName ?? ''}」との関連付けだけを解除します。開催回と頒布条件は残ります。`
+          : `「${detail?.name ?? ''}」の開催回を「${confirmation.event.name}」（${confirmation.event.id}）に設定します。参加状態は変わりません。`
+        : confirmation?.kind === 'cancel'
+          ? '共通条件と明細は残ります。取消後は編集・再確定できません。'
+          : `「${confirmation?.kind === 'delete' ? (confirmation.line.albumTitle ?? confirmation.line.albumId) : ''}」の明細と条件を削除します。お品書きの掲載除外とは異なる操作です。`,
   );
 </script>
 
@@ -448,8 +495,89 @@
   </form>
   {#if detail !== null}
     {#if contextDirty}<p class="my-3 text-sm">
-        明細や状態を変更する前に、共通条件を保存してください。
+        開催回・明細・状態を変更する前に、共通条件を保存してください。
       </p>{/if}
+    <section class="border-border my-6 space-y-3 border-t pt-5" aria-label="関連する開催回">
+      <h2 class="text-lg font-medium">関連する開催回</h2>
+      {#if detail.eventId === null}
+        <p>開催回の指定なし</p>
+      {:else}
+        <p>
+          {detail.eventName}
+          <span class="text-muted-foreground text-xs break-all">{detail.eventId}</span>
+        </p>
+      {/if}
+      {#if detail.status !== 'CANCELLED'}
+        <p class="text-sm">本人の参加予定がない委託でも、開催回を指定できます。</p>
+        <div class="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={otherBlocked}
+            onclick={() => {
+              browseEvents(0);
+            }}>開催回を選ぶ</Button
+          >
+          {#if detail.eventId !== null}
+            <Button
+              type="button"
+              variant="outline"
+              disabled={otherBlocked}
+              onclick={() => {
+                confirmation = { kind: 'event', event: null };
+              }}>関連付けを解除</Button
+            >
+          {/if}
+        </div>
+        {#if events !== null}
+          {#if events.items.length === 0}<p>登録済みの開催回はありません。</p>{/if}
+          <ul class="divide-border divide-y">
+            {#each events.items as item (item.id)}
+              <li class="flex flex-wrap items-center justify-between gap-2 py-3">
+                <div>
+                  <p>{item.name}（日程{item.dayCount}件）</p>
+                  <p class="text-muted-foreground text-xs break-all">{item.id}</p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={[otherBlocked, item.id === detail.eventId].some(Boolean)}
+                  onclick={() => {
+                    confirmation = { kind: 'event', event: item };
+                  }}>{item.id === detail.eventId ? '選択中' : 'この開催回を選ぶ'}</Button
+                >
+              </li>
+            {/each}
+          </ul>
+          <div class="flex flex-wrap gap-2">
+            {#if events.page > 0}<Button
+                type="button"
+                variant="outline"
+                disabled={otherBlocked}
+                onclick={() => {
+                  browseEvents((events?.page ?? 1) - 1);
+                }}>前の開催回一覧</Button
+              >{/if}
+            {#if events.page + 1 < events.totalPages}<Button
+                type="button"
+                variant="outline"
+                disabled={otherBlocked}
+                onclick={() => {
+                  browseEvents((events?.page ?? 0) + 1);
+                }}>次の開催回一覧</Button
+              >{/if}
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onclick={() => {
+                events = null;
+              }}>候補を閉じる</Button
+            >
+          </div>
+        {/if}
+      {/if}
+    </section>
     <section class="border-border my-6 space-y-4 border-t pt-5" aria-label="作品明細">
       <h2 class="text-lg font-medium">作品明細</h2>
       {#if detail.lines.length === 0}<p>明細はありません。</p>{/if}
@@ -588,9 +716,13 @@
   description={dialogDescription}
   confirmLabel={confirmation?.kind === 'reload'
     ? '入力を破棄して読み込む'
-    : confirmation?.kind === 'cancel'
-      ? '取消する'
-      : '明細を削除'}
+    : confirmation?.kind === 'event'
+      ? confirmation.event === null
+        ? '解除する'
+        : '関連付ける'
+      : confirmation?.kind === 'cancel'
+        ? '取消する'
+        : '明細を削除'}
   confirmDisabled={[busy, session === null].some(Boolean)}
   cancelDisabled={busy}
   running={false}

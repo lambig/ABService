@@ -5,6 +5,8 @@ import com.abservice.domain.model.aggregate.album.Album;
 import com.abservice.domain.model.vo.time.BusinessDateTime;
 import com.abservice.domain.exception.EntityNotFoundException;
 import com.abservice.infrastructure.persistence.datasource.AlbumDataSource;
+import com.abservice.domain.model.aggregate.event.EventOccurrence;
+import com.abservice.infrastructure.persistence.datasource.EventOccurrenceDataSource;
 import io.smallrye.mutiny.Multi;
 import com.abservice.domain.model.aggregate.distribution.DistributionOccasion;
 import com.abservice.domain.repository.distribution.DistributionOccasionRepository;
@@ -32,7 +34,11 @@ public class DistributionOccasionRepositoryImpl implements DistributionOccasionR
 
     private final AlbumDataSource albums;
 
-    public DistributionOccasionRepositoryImpl(DistributionOccasionDataSource dataSource, AlbumDataSource albums) {
+    private final EventOccurrenceDataSource events;
+
+    public DistributionOccasionRepositoryImpl(DistributionOccasionDataSource dataSource, AlbumDataSource albums,
+            EventOccurrenceDataSource events) {
+        this.events = events;
         this.dataSource = dataSource;
         this.albums = albums;
     }
@@ -87,21 +93,21 @@ public class DistributionOccasionRepositoryImpl implements DistributionOccasionR
         return claimReferences(occasion)
                 .onFailure(EntityNotFoundException.class)
                 .recoverWithUni(
-                        failure -> recheckRevisionAfterMissingAlbum(
+                        failure -> recheckRevisionAfterMissingReference(
                                 occasion,
                                 expectedRevision,
                                 failure));
     }
 
-    private Uni<Void> recheckRevisionAfterMissingAlbum(
+    private Uni<Void> recheckRevisionAfterMissingReference(
             DistributionOccasion occasion,
             Revision expectedRevision,
             Throwable failure) {
         return requireRevision(occasion, expectedRevision)
-                .chain(() -> missingAlbum(failure));
+                .chain(() -> missingReference(failure));
     }
 
-    private static Uni<Void> missingAlbum(Throwable failure) {
+    private static Uni<Void> missingReference(Throwable failure) {
         return Uni.createFrom().failure(failure);
     }
 
@@ -115,6 +121,20 @@ public class DistributionOccasionRepositoryImpl implements DistributionOccasionR
     }
 
     private Uni<Void> claimReferences(DistributionOccasion occasion) {
+        return Optional.ofNullable(occasion.eventId())
+                .map(EventOccurrence.Id::value)
+                .map(this::requireEvent)
+                .orElseGet(() -> Uni.createFrom().voidItem())
+                .chain(() -> claimAlbums(occasion));
+    }
+
+    private Uni<Void> requireEvent(String id) {
+        return events.find("domainId", id).firstResult()
+                .onItem().ifNull().failWith(() -> EntityNotFoundException.of("Event", id))
+                .replaceWithVoid();
+    }
+
+    private Uni<Void> claimAlbums(DistributionOccasion occasion) {
         return Multi.createFrom().iterable(activeAlbumIds(occasion))
                 .onItem()
                 .transformToUniAndConcatenate(this::lockReference)

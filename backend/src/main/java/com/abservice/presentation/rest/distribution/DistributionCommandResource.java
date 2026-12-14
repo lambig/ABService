@@ -1,4 +1,6 @@
 package com.abservice.presentation.rest.distribution;
+import com.abservice.application.service.distribution.ChangeDistributionEventInput;
+import com.abservice.application.service.distribution.ChangeDistributionEventService;
 import com.abservice.application.service.distribution.CreateDistributionInput;
 import com.abservice.application.service.distribution.CreateDistributionService;
 import com.abservice.application.service.distribution.ChangeDistributionContextInput;
@@ -56,6 +58,7 @@ import org.jspecify.annotations.Nullable;
 public class DistributionCommandResource {
     private final CreateDistributionService createDistribution;
     private final ChangeDistributionContextService changeDistributionContext;
+    private final ChangeDistributionEventService changeDistributionEvent;
     private final AddDistributionLineService addDistributionLine;
     private final CorrectDistributionLineService correctDistributionLine;
     private final RemoveDistributionLineService removeDistributionLine;
@@ -91,6 +94,29 @@ public class DistributionCommandResource {
                                 new DistributionContextInput(request.name(), request.channel(), request.distributor(),
                                         request.region(),
                                         request.startsOn(), request.endsOn())))
+                .map(DistributionCommandResource::detail);
+    }
+    @PUT
+    @Path("/{id}/event/{eventId}")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Executes(ChangeDistributionEventService.class)
+    public Uni<DistributionDetailResponse> linkEvent(@PathParam("id") String id,
+            @PathParam("eventId") String eventId, @NotNull DistributionRevisionRequest request) {
+        return changeDistributionEvent
+                .execute(
+                        new ChangeDistributionEventInput(new DistributionEditTarget(id, request.expectedRevision()),
+                                eventId))
+                .map(DistributionCommandResource::detail);
+    }
+    @DELETE
+    @Path("/{id}/event")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Executes(ChangeDistributionEventService.class)
+    public Uni<DistributionDetailResponse> unlinkEvent(@PathParam("id") String id,
+            @QueryParam("expectedRevision") @Nullable Integer expectedRevision) {
+        return changeDistributionEvent
+                .execute(new ChangeDistributionEventInput(new DistributionEditTarget(id, expectedRevision), null))
                 .map(DistributionCommandResource::detail);
     }
     @POST

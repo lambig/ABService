@@ -63,6 +63,38 @@ export const updateDistributionContext = (
     ...fields,
     expectedRevision: target.revision,
   } satisfies Schemas['ChangeDistributionContextRequest']);
+export const changeDistributionEvent = async (
+  session: AdminSession,
+  target: DistributionTarget,
+  eventId: string | null,
+): Promise<ApiResult<DistributionDetail>> => {
+  const path = `/api/v1/distributions/${encodeURIComponent(target.id)}/event`;
+  const result = await (eventId === null
+    ? request<DistributionDetail>(
+        'DELETE',
+        `${path}?expectedRevision=${String(target.revision)}`,
+        session,
+      )
+    : request<DistributionDetail>('PUT', `${path}/${encodeURIComponent(eventId)}`, session, {
+        expectedRevision: target.revision,
+      } satisfies Schemas['DistributionRevisionRequest']));
+  const value = result.kind === 'ok' ? result.value : null;
+  return result.kind !== 'ok'
+    ? result
+    : value !== null &&
+        value.id === target.id &&
+        value.eventId === eventId &&
+        (eventId === null ? value.eventName === null : typeof value.eventName === 'string') &&
+        Number.isInteger(value.revision) &&
+        value.revision > target.revision &&
+        Array.isArray(value.lines)
+      ? result
+      : {
+          kind: 'failed',
+          reason: 'invalid-response',
+          message: '開催回の関連付け結果を確認できません。',
+        };
+};
 export const addDistributionLine = (
   session: AdminSession,
   target: DistributionTarget,

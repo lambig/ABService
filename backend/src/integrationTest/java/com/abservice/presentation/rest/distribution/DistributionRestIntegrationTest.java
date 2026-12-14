@@ -45,6 +45,117 @@ class DistributionRestIntegrationTest {
         return id;
     }
 
+    private static String event(String name) {
+        return authorized().contentType(ContentType.JSON).body(Map.of("name", name))
+                .post("/api/v1/events").then().statusCode(201).extract().path("id");
+    }
+
+    private static ValidatableResponse link(
+            String id,
+            String eventId,
+            int revision) {
+        return authorized().contentType(ContentType.JSON).body(Map.of("expectedRevision", revision))
+                .put(COMMANDS + "/" + id + "/event/" + eventId).then();
+    }
+
+    private static ValidatableResponse unlink(String id, int revision) {
+        return authorized().queryParam("expectedRevision", revision)
+                .delete(COMMANDS + "/" + id + "/event").then();
+    }
+
+    @Test
+    @DisplayName("複数の頒布機会から参加未登録の開催回を参照し、改名後も独立に変更・解除できる")
+    void referencesAreIndependent() {
+        final var first = create("First");
+        final var second = create("Second");
+        final var eventId = event("Shared");
+        final var other = event("Shared");
+        authorized().get(ADMIN + "/" + first).then().statusCode(200)
+                .body("eventId", nullValue()).body("eventName", nullValue());
+        final int saved = link(
+                first,
+                eventId,
+                revision(first)).statusCode(200)
+                .body("eventId", equalTo(eventId)).body("eventName", equalTo("Shared"))
+                .extract().path("revision");
+        link(
+                second,
+                eventId,
+                revision(second)).statusCode(200);
+        final int eventRevision = authorized().get("/api/v1/admin/events/" + eventId).then()
+                .statusCode(200).extract().path("revision");
+        authorized().contentType(ContentType.JSON)
+                .body(
+                        Map.of(
+                                "expectedRevision",
+                                eventRevision,
+                                "name",
+                                "Renamed"))
+                .put("/api/v1/events/" + eventId + "/name").then().statusCode(200);
+        authorized().get(ADMIN + "/" + first).then().statusCode(200)
+                .body("eventName", equalTo("Renamed")).body("revision", equalTo(saved))
+                .body("name", equalTo("First"));
+        final int changed = link(
+                first,
+                other,
+                saved).statusCode(200)
+                .body("eventId", equalTo(other)).extract().path("revision");
+        unlink(first, saved).statusCode(409);
+        unlink(first, changed).statusCode(200).body("eventId", nullValue()).body("eventName", nullValue());
+        authorized().get(ADMIN + "/" + first).then().statusCode(200).body("eventId", nullValue());
+        authorized().get(ADMIN + "/" + second).then().statusCode(200)
+                .body("eventId", equalTo(eventId)).body("eventName", equalTo("Renamed"));
+    }
+
+    @Test
+    @DisplayName("参照先の確認より世代を優先し、失敗時や別操作で参照を消さない")
+    void eventChangesUseOccasionRevision() {
+        final var id = create("Order");
+        final var eventId = event("No attendance");
+        final var missing = UUID.randomUUID().toString();
+        final int original = revision(id);
+        final int saved = link(
+                id,
+                eventId,
+                original).statusCode(200).extract().path("revision");
+        link(
+                id,
+                missing,
+                original).statusCode(409);
+        link(
+                id,
+                "invalid",
+                original).statusCode(409);
+        link(
+                id,
+                "invalid",
+                saved).statusCode(400);
+        link(
+                id,
+                missing,
+                saved).statusCode(404);
+        authorized().delete(COMMANDS + "/" + id + "/event").then().statusCode(400);
+        assertThat(revision(id)).isEqualTo(saved);
+        add(
+                id,
+                album("Album"),
+                complete(700),
+                200).body("eventId", equalTo(eventId));
+        transition(
+                id,
+                "confirm",
+                revision(id),
+                200).body("eventId", equalTo(eventId));
+        transition(
+                id,
+                "cancel",
+                revision(id),
+                200).body("eventId", equalTo(eventId));
+        unlink(id, revision(id)).statusCode(409);
+        authorized().get(ADMIN + "/" + id).then().statusCode(200)
+                .body("eventId", equalTo(eventId)).body("lines.size()", equalTo(1));
+    }
+
     private static String album(String title) {
         return authorized().contentType(ContentType.JSON)
                 .body(
@@ -93,6 +204,9 @@ class DistributionRestIntegrationTest {
         given().delete(COMMANDS + "/" + id + "/lines/" + id).then().statusCode(401);
         given().contentType(ContentType.JSON).body("{}").post(COMMANDS + "/" + id + "/confirm").then().statusCode(401);
         given().contentType(ContentType.JSON).body("{}").post(COMMANDS + "/" + id + "/cancel").then().statusCode(401);
+        given().contentType(ContentType.JSON).body("{}").put(COMMANDS + "/" + id + "/event/" + id)
+                .then().statusCode(401);
+        given().delete(COMMANDS + "/" + id + "/event").then().statusCode(401);
         given().get(COMMANDS).then().statusCode(405);
     }
 

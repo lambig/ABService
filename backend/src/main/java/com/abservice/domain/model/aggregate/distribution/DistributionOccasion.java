@@ -6,6 +6,7 @@ import static java.util.function.Predicate.not;
 import static java.util.stream.Collectors.collectingAndThen;
 import static java.util.stream.Collectors.toList;
 
+import com.abservice.domain.model.aggregate.event.EventOccurrence;
 import com.abservice.domain.model.AggregateFactory;
 import com.abservice.domain.model.DomainConstructor;
 import com.abservice.domain.model.DomainFactory;
@@ -46,6 +47,8 @@ public final class DistributionOccasion implements Aggregate<DistributionOccasio
     /** 頒布機会を識別するID。 */
     @EqualsAndHashCode.Include
     private final Id id;
+    /** 関連する開催回。本人の参加や日程には依存しない。 */
+    private final EventOccurrence.@Nullable Id eventId;
     /** 全明細に共通する条件。 */
     private final DistributionContext context;
     /** 条件の草案・確定・取消の区別。 */
@@ -56,10 +59,12 @@ public final class DistributionOccasion implements Aggregate<DistributionOccasio
     @DomainConstructor
     private DistributionOccasion(
             Id id,
+            EventOccurrence.@Nullable Id eventId,
             DistributionContext context,
             DistributionStatus status,
             List<DistributionLine> lines) {
         this.id = id;
+        this.eventId = eventId;
         this.context = context;
         this.status = status;
         this.lines = List.copyOf(lines);
@@ -68,6 +73,7 @@ public final class DistributionOccasion implements Aggregate<DistributionOccasio
     @DomainFactory
     private static DistributionOccasion factory(
             Id id,
+            EventOccurrence.@Nullable Id eventId,
             DistributionContext context,
             DistributionStatus status,
             List<DistributionLine> lines) {
@@ -104,6 +110,7 @@ public final class DistributionOccasion implements Aggregate<DistributionOccasio
                 .verify(
                         new Stub(
                                 id,
+                                eventId,
                                 context,
                                 status,
                                 lines),
@@ -155,6 +162,7 @@ public final class DistributionOccasion implements Aggregate<DistributionOccasio
     @NullUnmarked
     private record Stub(
             Id id,
+            EventOccurrence.@Nullable Id eventId,
             DistributionContext context,
             DistributionStatus status,
             List<DistributionLine> lines) {
@@ -163,6 +171,7 @@ public final class DistributionOccasion implements Aggregate<DistributionOccasio
         DistributionOccasion asOccasion() {
             return new DistributionOccasion(
                     Objects.requireNonNull(id),
+                    eventId,
                     Objects.requireNonNull(context),
                     Objects.requireNonNull(status),
                     Objects.requireNonNull(lines));
@@ -180,6 +189,7 @@ public final class DistributionOccasion implements Aggregate<DistributionOccasio
     public static DistributionOccasion create(DistributionContext context) {
         return factory(
                 Id.generate(),
+                null,
                 context,
                 new DistributionStatus.Draft(),
                 List.of());
@@ -190,6 +200,8 @@ public final class DistributionOccasion implements Aggregate<DistributionOccasio
      *
      * @param id
      *            機会ID
+     * @param eventId
+     *            関連する開催回。未指定ならnull
      * @param context
      *            共通条件
      * @param status
@@ -201,11 +213,13 @@ public final class DistributionOccasion implements Aggregate<DistributionOccasio
     @DomainFactory
     public static DistributionOccasion reconstruct(
             Id id,
+            EventOccurrence.@Nullable Id eventId,
             DistributionContext context,
             DistributionStatus status,
             List<DistributionLine> lines) {
         return factory(
                 id,
+                eventId,
                 context,
                 status,
                 lines);
@@ -241,6 +255,7 @@ public final class DistributionOccasion implements Aggregate<DistributionOccasio
                                                 toList(),
                                                 values -> factory(
                                                         id,
+                                                        eventId,
                                                         context,
                                                         status,
                                                         values))))
@@ -276,6 +291,7 @@ public final class DistributionOccasion implements Aggregate<DistributionOccasio
                                                 toList(),
                                                 values -> factory(
                                                         id,
+                                                        eventId,
                                                         context,
                                                         status,
                                                         values))))
@@ -300,6 +316,7 @@ public final class DistributionOccasion implements Aggregate<DistributionOccasio
                                                 toList(),
                                                 values -> factory(
                                                         id,
+                                                        eventId,
                                                         context,
                                                         status,
                                                         values))))
@@ -319,7 +336,28 @@ public final class DistributionOccasion implements Aggregate<DistributionOccasio
                         this,
                         occasion -> factory(
                                 occasion.id,
+                                eventId,
                                 newContext,
+                                occasion.status,
+                                occasion.lines))
+                .resolve(Policy::illegalArgument);
+    }
+
+    /**
+     * 頒布条件や確定状態を維持して、関連する開催回だけを変更する。
+     *
+     * @param newEventId
+     *            開催回のID。解除時はnull
+     * @return 変更後の頒布機会
+     */
+    public DistributionOccasion changeEvent(EventOccurrence.@Nullable Id newEventId) {
+        return editable()
+                .verify(
+                        this,
+                        occasion -> factory(
+                                occasion.id,
+                                newEventId,
+                                occasion.context,
                                 occasion.status,
                                 occasion.lines))
                 .resolve(Policy::illegalArgument);
@@ -336,6 +374,7 @@ public final class DistributionOccasion implements Aggregate<DistributionOccasio
                         this,
                         occasion -> factory(
                                 occasion.id,
+                                eventId,
                                 occasion.context,
                                 new DistributionStatus.Confirmed(),
                                 occasion.lines))
@@ -350,6 +389,7 @@ public final class DistributionOccasion implements Aggregate<DistributionOccasio
     public DistributionOccasion cancel() {
         return factory(
                 id,
+                eventId,
                 context,
                 new DistributionStatus.Cancelled(),
                 lines);
@@ -372,6 +412,7 @@ public final class DistributionOccasion implements Aggregate<DistributionOccasio
                                 toList(),
                                 values -> factory(
                                         id,
+                                        eventId,
                                         context,
                                         status,
                                         values)));

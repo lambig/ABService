@@ -98,3 +98,38 @@ test('催事と記事なしで頒布を登録し、確定後の個別訂正と�
   await expect(page.getByRole('button', { name: '明細を編集', exact: true })).toHaveCount(0);
   await captureWhole(page, '202-distribution-cancelled-reference-lost');
 });
+
+test('参加日なしの開催回を委託に関連付け、再表示後に解除する', async ({ page }) => {
+  const name = `E2E ${workerTag()} 委託先 ${String(Date.now())}`;
+  await page.goto(`${stack.adminBaseUrl}/events`);
+  await page.getByLabel('管理APIの鍵').fill(stack.adminApiKey);
+  await page.getByRole('button', { name: '開く', exact: true }).click();
+  await page.getByRole('link', { name: '開催回を登録', exact: true }).click();
+  await page.getByLabel('開催回名', { exact: true }).fill(name);
+  await page.getByRole('button', { name: '開催回を登録', exact: true }).click();
+  await expect(page).toHaveURL(/eventId=/u);
+  await page.goto(`${stack.adminBaseUrl}/distributions`);
+  await page.getByRole('link', { name: '頒布機会を登録', exact: true }).click();
+  await page.getByLabel('頒布機会名', { exact: true }).fill('委託販売');
+  await page.getByLabel('経路', { exact: true }).fill('委託');
+  await page.getByRole('button', { name: '草案を登録', exact: true }).click();
+  const section = page.getByRole('region', { name: '関連する開催回' });
+  await expect(section).toContainText('開催回の指定なし');
+  await section.getByRole('button', { name: '開催回を選ぶ' }).click();
+  await section
+    .getByRole('listitem')
+    .filter({ hasText: name })
+    .getByRole('button', { name: 'この開催回を選ぶ' })
+    .click();
+  await page.getByRole('dialog').getByRole('button', { name: '関連付ける', exact: true }).click();
+  await expect(section.getByRole('button', { name: '関連付けを解除' })).toBeVisible();
+  await page.reload();
+  await expect(section).toContainText(name);
+  await captureWhole(page, '204-distribution-event');
+  await section.getByRole('button', { name: '関連付けを解除' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '解除する', exact: true }).click();
+  await expect(section).toContainText('開催回の指定なし');
+  await page.reload();
+  await expect(section).toContainText('開催回の指定なし');
+  await expect(page.getByLabel('経路', { exact: true })).toHaveValue('委託');
+});
