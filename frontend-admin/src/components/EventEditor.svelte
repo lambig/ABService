@@ -44,7 +44,7 @@
   let recoveryGeneration = $state(0);
   let recoveryChoice = $state<'ready' | 'pending'>('ready');
   let continuedRecovery = $state(false);
-  let createResultUnverified = $state(false);
+  let saveResultUnverified = $state(false);
   let editorActive = $state(true);
   onDestroy(() => {
     editorActive = false;
@@ -73,6 +73,11 @@
   const blocked = $derived(
     [busy, session === null, recovery !== 'none', recoveryChoice === 'pending'].some(Boolean),
   );
+  const daySaveBlocked = $derived(
+    [blocked, dayEdit?.draft.status === 'DECLINED' && dayEdit.draft.declineReason === ''].some(
+      Boolean,
+    ),
+  );
   const otherBlocked = $derived([blocked, nameDirty, dayEdit !== null].some(Boolean));
   const nameDisabled = $derived([blocked, dayEdit !== null].some(Boolean));
 
@@ -86,7 +91,7 @@
     dayEdit = null;
     ready = true;
     recovery = 'none';
-    createResultUnverified = false;
+    saveResultUnverified = false;
     message = null;
   };
   const failure = (result: Exclude<ApiResult<unknown>, { kind: 'ok' }>): void => {
@@ -134,7 +139,7 @@
     action: () => Promise<ApiResult<EventDetail>>,
   ): Promise<void> => {
     activity = 'saving';
-    createResultUnverified = detail === null;
+    saveResultUnverified = true;
     message = null;
     notice = null;
     confirmation = null;
@@ -156,7 +161,7 @@
                     [result.reason !== 'http', (result.status ?? 0) >= 500].some(Boolean)
                   ? 'uncertain'
                   : recovery;
-              createResultUnverified = detail === null && recovery === 'uncertain';
+              saveResultUnverified = recovery === 'uncertain';
             };
       apply();
     });
@@ -191,7 +196,7 @@
         ? undefined
         : edit === null
           ? undefined
-          : blocked
+          : daySaveBlocked
             ? undefined
             : save(current, () =>
                 edit.id === null
@@ -208,8 +213,8 @@
   const restoreInput = (snapshot: RecoverySnapshot<EventRecoveryValues>): void => {
     name = snapshot.values.name;
     dayEdit = snapshot.values.dayEdit;
-    createResultUnverified = detail === null && snapshot.values.createResultUnverified;
-    recovery = createResultUnverified
+    saveResultUnverified = snapshot.values.saveResultUnverified;
+    recovery = saveResultUnverified
       ? 'uncertain'
       : (detail?.revision ?? null) === snapshot.revision
         ? 'none'
@@ -226,7 +231,7 @@
     activity = 'idle';
     ready = requestedId === null;
     recovery = 'none';
-    createResultUnverified = false;
+    saveResultUnverified = false;
     message = null;
     notice = null;
     confirmation = null;
@@ -261,15 +266,14 @@
 {/if}
 {#if activity === 'loading'}<p role="status">読み込んでいます。</p>{/if}
 {#if ready}
-  {#if session !== null}
+  {#if [session !== null, continuedRecovery].some(Boolean)}
     {#key `${detail?.id ?? 'new'}:${String(recoveryGeneration)}`}
       <EditorRecovery
         bind:this={recoveryHandle}
         identity={{ editor: 'event', target: detail?.id ?? null }}
-        values={{ name, dayEdit, createResultUnverified }}
+        values={{ name, dayEdit, saveResultUnverified }}
         revision={detail?.revision ?? null}
         decode={eventRecoveryValues}
-        continued={continuedRecovery}
         onRestore={restoreInput}
         onPending={(pending: boolean) => {
           recoveryChoice = pending ? 'pending' : 'ready';
@@ -379,6 +383,7 @@
               <label class="block"
                 >不参加理由<select
                   class="border-input bg-background mt-1 block rounded-md border px-3 py-2"
+                  required
                   value={dayEdit.draft.declineReason}
                   onchange={(event) => {
                     changeDay({
@@ -387,6 +392,7 @@
                   }}
                   disabled={blocked}
                 >
+                  <option value="" disabled>理由を選択してください</option>
                   {#each Object.entries(DECLINE_REASON) as [value, label] (value)}<option {value}
                       >{label}</option
                     >{/each}
@@ -405,7 +411,7 @@
             >
           {/if}
           <div class="flex gap-3">
-            <Button type="submit" disabled={blocked}
+            <Button type="submit" disabled={daySaveBlocked}
               >{dayEdit.id === null ? '日程を登録' : '日程を保存'}</Button
             >
             <Button

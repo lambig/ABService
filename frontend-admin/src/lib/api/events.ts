@@ -31,37 +31,89 @@ export const eventFailureText = (result: Exclude<ApiResult<unknown>, { kind: 'ok
       ].join('\n');
 export const listEvents = (session: AdminSession, page = 0): Promise<ApiResult<EventPage>> =>
   request('GET', `/api/v1/admin/events?page=${String(page)}&size=20`, session);
+const nonEmpty = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim().length > 0;
+const validDay = (day: EventDay | null): boolean =>
+  day !== null &&
+  nonEmpty(day.id) &&
+  [day.date === null, typeof day.date === 'string'].some(Boolean) &&
+  typeof day.status === 'string' &&
+  Object.hasOwn(EVENT_STATUS, day.status) &&
+  [day.spaceNumber === null, typeof day.spaceNumber === 'string'].some(Boolean) &&
+  [
+    day.declineReason === null,
+    typeof day.declineReason === 'string' && Object.hasOwn(DECLINE_REASON, day.declineReason),
+  ].some(Boolean) &&
+  typeof day.listingRequested === 'boolean';
+/** 保存済みと扱う前に、編集を継続できる開催回と日程の応答かを確認する。 */
+const detailResult = async (
+  response: Promise<ApiResult<EventDetail>>,
+  expectedId?: string,
+): Promise<ApiResult<EventDetail>> => {
+  const result = await response;
+  const value = result.kind === 'ok' ? result.value : null;
+  return result.kind !== 'ok'
+    ? result
+    : value !== null &&
+        nonEmpty(value.id) &&
+        [expectedId === undefined, value.id === expectedId].some(Boolean) &&
+        nonEmpty(value.name) &&
+        Number.isInteger(value.revision) &&
+        value.revision >= 0 &&
+        value.revision <= 2147483647 &&
+        Array.isArray(value.days) &&
+        value.days.every(validDay) &&
+        new Set(value.days.map((day) => day.id)).size === value.days.length
+      ? result
+      : { kind: 'failed', reason: 'invalid-response', message: '開催回の応答を確認できません。' };
+};
 export const getEvent = (session: AdminSession, id: string): Promise<ApiResult<EventDetail>> =>
-  request('GET', `/api/v1/admin/events/${encodeURIComponent(id)}`, session);
+  detailResult(
+    request<EventDetail>('GET', `/api/v1/admin/events/${encodeURIComponent(id)}`, session),
+    id,
+  );
 export const createEvent = (session: AdminSession, name: string): Promise<ApiResult<EventDetail>> =>
-  request('POST', '/api/v1/events', session, { name } satisfies Schemas['CreateEventRequest']);
+  detailResult(
+    request<EventDetail>('POST', '/api/v1/events', session, {
+      name,
+    } satisfies Schemas['CreateEventRequest']),
+  );
 export const renameEvent = (
   session: AdminSession,
   target: Target,
   name: string,
 ): Promise<ApiResult<EventDetail>> =>
-  request('PUT', `/api/v1/events/${encodeURIComponent(target.id)}/name`, session, {
-    name,
-    expectedRevision: target.revision,
-  } satisfies Schemas['RenameEventRequest']);
+  detailResult(
+    request<EventDetail>('PUT', `/api/v1/events/${encodeURIComponent(target.id)}/name`, session, {
+      name,
+      expectedRevision: target.revision,
+    } satisfies Schemas['RenameEventRequest']),
+    target.id,
+  );
 export const addEventDay = (
   session: AdminSession,
   target: Target,
   date: string | null,
 ): Promise<ApiResult<EventDetail>> =>
-  request('POST', `/api/v1/events/${encodeURIComponent(target.id)}/days`, session, {
-    date,
-    expectedRevision: target.revision,
-  } satisfies Schemas['AddEventDayRequest']);
+  detailResult(
+    request<EventDetail>('POST', `/api/v1/events/${encodeURIComponent(target.id)}/days`, session, {
+      date,
+      expectedRevision: target.revision,
+    } satisfies Schemas['AddEventDayRequest']),
+    target.id,
+  );
 export const correctEventDay = (
   session: AdminSession,
   target: Target,
   dayId: string,
   fields: DayFields,
 ): Promise<ApiResult<EventDetail>> =>
-  request(
-    'PUT',
-    `/api/v1/events/${encodeURIComponent(target.id)}/days/${encodeURIComponent(dayId)}`,
-    session,
-    { ...fields, expectedRevision: target.revision } satisfies Schemas['CorrectEventDayRequest'],
+  detailResult(
+    request<EventDetail>(
+      'PUT',
+      `/api/v1/events/${encodeURIComponent(target.id)}/days/${encodeURIComponent(dayId)}`,
+      session,
+      { ...fields, expectedRevision: target.revision } satisfies Schemas['CorrectEventDayRequest'],
+    ),
+    target.id,
   );

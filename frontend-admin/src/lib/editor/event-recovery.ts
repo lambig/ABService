@@ -4,34 +4,35 @@ export type DayDraft = Readonly<{
   date: string;
   status: EventDay['status'];
   spaceNumber: string;
-  declineReason: NonNullable<EventDay['declineReason']>;
+  declineReason: NonNullable<EventDay['declineReason']> | '';
   listingRequested: boolean;
 }>;
 export type EventDayEdit = Readonly<{ id: string | null; draft: DayDraft }>;
 export type EventRecoveryValues = Readonly<{
   name: string;
   dayEdit: EventDayEdit | null;
-  createResultUnverified: boolean;
+  saveResultUnverified: boolean;
 }>;
 export const EMPTY_DAY: DayDraft = {
   date: '',
   status: 'NONE',
   spaceNumber: '',
-  declineReason: 'NOT_SELECTED',
+  declineReason: '',
   listingRequested: false,
 };
 export const dayDraftOf = (value: EventDay): DayDraft => ({
   date: value.date ?? '',
   status: value.status,
   spaceNumber: value.spaceNumber ?? '',
-  declineReason: value.declineReason ?? 'NOT_SELECTED',
+  declineReason: value.declineReason ?? '',
   listingRequested: value.listingRequested,
 });
 export const dayFieldsOf = (value: DayDraft): DayFields => ({
   date: value.date === '' ? null : value.date,
   status: value.status,
   spaceNumber: value.status === 'CONFIRMED' ? value.spaceNumber : null,
-  declineReason: value.status === 'DECLINED' ? value.declineReason : null,
+  declineReason:
+    value.status === 'DECLINED' && value.declineReason !== '' ? value.declineReason : null,
   listingRequested: value.listingRequested,
 });
 const dayOf = (value: unknown): EventDayEdit | null => {
@@ -45,7 +46,7 @@ const dayOf = (value: unknown): EventDayEdit | null => {
     ['NONE', 'CONSIDERING', 'APPLYING', 'APPLIED', 'SELECTED', 'CONFIRMED', 'DECLINED'].includes(
       fields.status,
     ) &&
-    ['NOT_SELECTED', 'CANCELLED_BY_USER', 'EVENT_CANCELLED'].includes(fields.declineReason)
+    ['', 'NOT_SELECTED', 'CANCELLED_BY_USER', 'EVENT_CANCELLED'].includes(fields.declineReason)
     ? {
         id: id as string | null,
         draft: {
@@ -57,13 +58,13 @@ const dayOf = (value: unknown): EventDayEdit | null => {
       }
     : null;
 };
-/** 入力だけを復元し、送信結果が未確認の新規登録は再送しない。 */
+/** 入力だけを復元し、結果が未確認の保存は再送しない。 */
 export const eventRecoveryValues = (value: unknown): EventRecoveryValues | null => {
   const record = objectOf(value);
   const dayEdit = dayOf(record?.dayEdit);
   return typeof record?.name === 'string' &&
-    typeof record.createResultUnverified === 'boolean' &&
+    typeof record.saveResultUnverified === 'boolean' &&
     [record.dayEdit === null, dayEdit !== null].some(Boolean)
-    ? { name: record.name, dayEdit, createResultUnverified: record.createResultUnverified }
+    ? { name: record.name, dayEdit, saveResultUnverified: record.saveResultUnverified }
     : null;
 };
