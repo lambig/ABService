@@ -91,6 +91,8 @@ class PublicDataGenerationIntegrationTest {
                                                 'listening_authorization_budget', 'published_asset',
                                                 -- 管理用の頒布条件は公開Queryへ未接続。
                                                 'distribution_occasion', 'distribution_line',
+                                                -- 記事の頒布参照は管理詳細と更新だけで使う。
+                                                'article_distribution_reference',
                                                 -- 開催回と日別参加も公開Queryへ未接続。
                                                 'event_occurrence', 'event_day')
                           AND NOT EXISTS (
@@ -101,6 +103,19 @@ class PublicDataGenerationIntegrationTest {
                         """)) {
             assertThat(rows.next()).isTrue();
             assertThat(rows.getLong(1)).isZero();
+        }
+    }
+
+    @Test
+    @DisplayName("頒布参照表だけの操作は公開世代を変更しない。記事本体は別途追跡する")
+    void distributionReferenceIsPrivate() throws SQLException {
+        final String initial = generation();
+        try (var connection = connection(); var statement = connection.createStatement()) {
+            statement
+                    .execute("UPDATE article_distribution_reference SET distribution_id = distribution_id WHERE false");
+            statement.execute("DELETE FROM article_distribution_reference WHERE false");
+            statement.execute("TRUNCATE article_distribution_reference");
+            assertThat(generation()).isEqualTo(initial);
         }
     }
 
