@@ -16,6 +16,11 @@ import com.abservice.domain.model.vo.markup.MarkupContent;
 import com.abservice.lib.ErrorResult;
 import com.abservice.lib.Result;
 import java.util.List;
+import static java.util.function.Predicate.not;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import com.abservice.domain.model.aggregate.distribution.DistributionOccasion;
 import java.util.Objects;
 import java.util.function.Function;
 import org.apache.commons.lang3.StringUtils;
@@ -245,6 +250,55 @@ public sealed interface Article extends Aggregate<Article, Article.@NonNull Id>
     }
 
     /**
+     * 記事が言及する頒布機会。明細の作品を記事の直接参照には含めない。
+     *
+     * @return 頒布機会IDの不変集合
+     */
+    default @NonNull Set<DistributionOccasion.Id> distributionIds() {
+        return core().distributionIds();
+    }
+
+    /**
+     * 頒布機会への参照を加える。同じ機会への言及は重ねない。
+     *
+     * @param id
+     *            頒布機会ID
+     * @param now
+     *            操作日時
+     * @return 操作後の記事。変更がなければ元の記事
+     */
+    default @NonNull Article addDistribution(DistributionOccasion.@NonNull Id id, @NonNull BusinessDateTime now) {
+        final var ids = distributionIds();
+        return ids.contains(id)
+                ? this
+                : withCore(
+                        core().withDistributions(
+                                Stream.concat(ids.stream(), Stream.of(id))
+                                        .collect(Collectors.toUnmodifiableSet()),
+                                now));
+    }
+
+    /**
+     * 指定した機会への参照だけを外す。
+     *
+     * @param id
+     *            頒布機会ID
+     * @param now
+     *            操作日時
+     * @return 操作後の記事。変更がなければ元の記事
+     */
+    default @NonNull Article removeDistribution(DistributionOccasion.@NonNull Id id, @NonNull BusinessDateTime now) {
+        final var ids = distributionIds();
+        return ids.contains(id)
+                ? withCore(
+                        core().withDistributions(
+                                ids.stream().filter(not(id::equals))
+                                        .collect(Collectors.toUnmodifiableSet()),
+                                now))
+                : this;
+    }
+
+    /**
      * 記事種別を変更した記事を返します。
      *
      * <p>
@@ -361,13 +415,16 @@ public sealed interface Article extends Aggregate<Article, Article.@NonNull Id>
      *            公開フラグ
      * @param tags
      *            タグリスト
+     * @param distributionIds
+     *            記事が言及する頒布機会のID
      * @return 再構成されたArticle
      */
     @DomainFactory
     static @NonNull Article reconstruct(Article.@NonNull Id id, @NonNull ArticleType articleType,
             @NonNull List<AlbumReference> albumReferences, @NonNull ArticleTitle title, @Nullable MarkupContent body,
             @Nullable IntroShort introShort, @Nullable BusinessDateTime publishedAt,
-            @Nullable BusinessDateTime updatedAtBusiness, boolean publicFlag, @NonNull List<ArticleTag> tags) {
+            @Nullable BusinessDateTime updatedAtBusiness, boolean publicFlag, @NonNull List<ArticleTag> tags,
+            @NonNull Set<DistributionOccasion.Id> distributionIds) {
         final var core = ArticleCore.reconstruct(
                 id,
                 title,
@@ -376,7 +433,8 @@ public sealed interface Article extends Aggregate<Article, Article.@NonNull Id>
                 publishedAt,
                 updatedAtBusiness,
                 publicFlag,
-                tags);
+                tags,
+                distributionIds);
         return articleType == ArticleType.ALBUM
                 ? AlbumArticle.factory(core, albumReferences)
                 : Article.of(

@@ -76,7 +76,11 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
                                                 ? WHERE_DOMAIN_ID_PUBLIC
                                                 : WHERE_DOMAIN_ID),
                                 ArticleTableRecord.class)
-                        .setParameter("domainId", domainId).getSingleResultOrNull());
+                        .setParameter("domainId", domainId).getSingleResultOrNull()
+                        .onItem().ifNotNull().call(
+                                article -> visibility == Visibility.ALL
+                                        ? session.fetch(article.getDistributionIds())
+                                        : Uni.createFrom().voidItem()));
     }
 
     /**
@@ -87,7 +91,8 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
     public Uni<List<ArticleTableRecord>> findAllEager() {
         return sessionFactory.withSession(
                 session -> session.createQuery(EAGER_SELECT, ArticleTableRecord.class)
-                        .getResultList());
+                        .getResultList()
+                        .call(rows -> fetchDistributions(session, rows)));
     }
 
     /**
@@ -101,7 +106,8 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
         return sessionFactory.withSession(
                 session -> session
                         .createQuery(EAGER_SELECT + "WHERE a.domainId IN :domainIds", ArticleTableRecord.class)
-                        .setParameter("domainIds", domainIds).getResultList());
+                        .setParameter("domainIds", domainIds).getResultList()
+                        .call(rows -> fetchDistributions(session, rows)));
     }
 
     /**
@@ -115,7 +121,8 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
         return sessionFactory.withSession(
                 session -> session
                         .createQuery(EAGER_SELECT + "WHERE a.articleType = :articleType", ArticleTableRecord.class)
-                        .setParameter("articleType", articleType).getResultList());
+                        .setParameter("articleType", articleType).getResultList()
+                        .call(rows -> fetchDistributions(session, rows)));
     }
 
     /**
@@ -135,7 +142,8 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
                         .createQuery(
                                 EAGER_SELECT + "WHERE a." + WHERE_ALBUM,
                                 ArticleTableRecord.class)
-                        .setParameter("albumId", albumId).getResultList());
+                        .setParameter("albumId", albumId).getResultList()
+                        .call(rows -> fetchDistributions(session, rows)));
     }
 
     /**
@@ -149,7 +157,8 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
         return sessionFactory.withSession(
                 session -> session
                         .createQuery(EAGER_SELECT + "WHERE a.isPublic = :publicFlag", ArticleTableRecord.class)
-                        .setParameter("publicFlag", publicFlag).getResultList());
+                        .setParameter("publicFlag", publicFlag).getResultList()
+                        .call(rows -> fetchDistributions(session, rows)));
     }
 
     /**
@@ -166,7 +175,8 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
                 session -> session.createQuery(
                         EAGER_SELECT + "WHERE a.publishedAt >= :startDate AND a.publishedAt <= :endDate",
                         ArticleTableRecord.class).setParameter("startDate", startDate).setParameter("endDate", endDate)
-                        .getResultList());
+                        .getResultList()
+                        .call(rows -> fetchDistributions(session, rows)));
     }
 
     /**
@@ -180,7 +190,8 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
         return sessionFactory.withSession(
                 session -> session
                         .createQuery(EAGER_SELECT + "WHERE a.title LIKE :keyword", ArticleTableRecord.class)
-                        .setParameter("keyword", "%" + titleKeyword + "%").getResultList());
+                        .setParameter("keyword", "%" + titleKeyword + "%").getResultList()
+                        .call(rows -> fetchDistributions(session, rows)));
     }
 
     /**
@@ -303,6 +314,18 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
     public Uni<Void> deleteByArticleIds(Collection<String> domainIds) {
         return findByIds(domainIds)
                 .flatMap(this::deleteEach);
+    }
+
+    /** 集約への復元時だけ、タグとの直積を避けて同じセッションで参照をまとめて初期化する。 */
+    private static Uni<Void> fetchDistributions(Mutiny.Session session, List<ArticleTableRecord> rows) {
+        return rows.isEmpty()
+                ? Uni.createFrom().voidItem()
+                : session.createQuery(
+                        "SELECT a FROM ArticleTableRecord a LEFT JOIN FETCH a.distributionIds WHERE a IN :rows",
+                        ArticleTableRecord.class)
+                        .setParameter("rows", rows)
+                        .getResultList()
+                        .replaceWithVoid();
     }
 
     /*
