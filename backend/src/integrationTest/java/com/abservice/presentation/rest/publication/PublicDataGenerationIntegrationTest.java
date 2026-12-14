@@ -90,7 +90,9 @@ class PublicDataGenerationIntegrationTest {
                                                 'listening_device', 'listening_authorization',
                                                 'listening_authorization_budget', 'published_asset',
                                                 -- 管理用の頒布条件は公開Queryへ未接続。
-                                                'distribution_occasion', 'distribution_line')
+                                                'distribution_occasion', 'distribution_line',
+                                                -- 開催回と日別参加も公開Queryへ未接続。
+                                                'event_occurrence', 'event_day')
                           AND NOT EXISTS (
                             SELECT 1 FROM pg_trigger g
                             WHERE g.tgrelid = ('public.' || t.tablename)::regclass
@@ -103,9 +105,9 @@ class PublicDataGenerationIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"distribution_occasion", "distribution_line"})
-    @DisplayName("管理用の頒布条件は公開Queryの世代を変更しない")
-    void distributionDoesNotAdvancePublicGeneration(String table) throws SQLException {
+    @ValueSource(strings = {"distribution_occasion", "distribution_line", "event_occurrence", "event_day"})
+    @DisplayName("管理用の頒布条件・催事・参加は公開Queryの世代を変更しない")
+    void managementRecordsDoNotAdvancePublicGeneration(String table) throws SQLException {
         final String initial = generation();
         try (var connection = connection(); var statement = connection.createStatement()) {
             statement.execute("UPDATE " + table + " SET version = version WHERE false");
