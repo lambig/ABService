@@ -1,8 +1,8 @@
 package com.abservice.application.query.article;
 
+import com.abservice.application.query.article.model.ArticleAlbumReferenceView;
 import com.abservice.application.query.article.model.ArticleTagView;
 import com.abservice.application.query.article.model.ArticleView;
-import com.abservice.infrastructure.persistence.entity.ArticleAlbumReferenceTableRecord;
 import com.abservice.infrastructure.persistence.entity.ArticleTableRecord;
 import com.abservice.infrastructure.persistence.entity.ArticleTagLinkTableRecord;
 import java.util.Comparator;
@@ -50,17 +50,18 @@ final class ArticleViewMapper {
     }
 
     private static ArticleView toView(ArticleTableRecord entity, List<ArticleTagView> tags) {
-        // LEGACY-API: 旧APIの単数項目は1件のときだけ返す。複数件から代表作を選ばない。
-        final var references = entity.getAlbumReferences();
-        final var reference = references.size() == 1
-                ? Optional.of(references.getFirst())
-                : Optional.<ArticleAlbumReferenceTableRecord>empty();
         return new ArticleView(
                 entity.getDomainId(),
                 entity.getVersion(),
                 entity.getArticleType(),
-                reference.map(ArticleAlbumReferenceTableRecord::getAlbumId)
-                        .orElse(null),
+                entity.getAlbumReferences().stream()
+                        .map(
+                                ref -> new ArticleAlbumReferenceView(
+                                        ref.getAlbumId(),
+                                        ref.getFormerAlbumId(),
+                                        ref.getAlbumReferenceLostAt(),
+                                        ref.getAlbumReferenceLostReason()))
+                        .toList(),
                 entity.getTitle(),
                 // NULL-MEANS-EMPTY: 本文はnullを持たない。列がNULLの既存行は空として扱う（V36 以降はNULLを持たない）
                 Optional.ofNullable(entity.getBody())
@@ -73,12 +74,6 @@ final class ArticleViewMapper {
                 entity.getUpdatedAtBusiness(),
                 Optional.ofNullable(entity.getIsPublic())
                         .orElse(false),
-                reference.map(ArticleAlbumReferenceTableRecord::getFormerAlbumId)
-                        .orElse(null),
-                reference.map(ArticleAlbumReferenceTableRecord::getAlbumReferenceLostAt)
-                        .orElse(null),
-                reference.map(ArticleAlbumReferenceTableRecord::getAlbumReferenceLostReason)
-                        .orElse(null),
                 tags);
     }
 

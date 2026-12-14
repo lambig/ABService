@@ -24,8 +24,8 @@ import org.jspecify.annotations.Nullable;
  *            30）。 タグの付け替えは記事の更新ではないためこの値を動かさず、公開・非公開は本体を変えるため進める
  * @param articleType
  *            記事種別（列挙子名）
- * @param albumId
- *            アルバムID（nullable。アルバム記事の場合のみ）
+ * @param albumReferences
+ *            失効したものを含む紹介順の作品参照（参照なしなら空）
  * @param title
  *            記事タイトル
  * @param body
@@ -40,12 +40,6 @@ import org.jspecify.annotations.Nullable;
  *            業務上の更新日時（nullable。UTC の {@link Instant}）
  * @param publicFlag
  *            公開フラグ
- * @param formerAlbumId
- *            失効した参照先アルバムのID（nullable。参照が失効している場合のみ）
- * @param albumReferenceLostAt
- *            アルバム参照が失効した日時（nullable。UTC の {@link Instant}）
- * @param albumReferenceLostReason
- *            失効の理由コード（nullable。表示文言は利用側が決める）
  * @param tags
  *            記事に付いたタグの一覧。名前の昇順（詳細照会のみ。一覧照会では空）
  */
@@ -53,7 +47,7 @@ public record ArticleView(
         String articleId,
         int revision,
         String articleType,
-        @Nullable String albumId,
+        List<ArticleAlbumReferenceView> albumReferences,
         String title,
         String body,
         String bodyFormat,
@@ -61,8 +55,5 @@ public record ArticleView(
         @Nullable Instant publishedAt,
         @Nullable Instant updatedAtBusiness,
         boolean publicFlag,
-        @Nullable String formerAlbumId,
-        @Nullable Instant albumReferenceLostAt,
-        @Nullable String albumReferenceLostReason,
         List<ArticleTagView> tags) {
 }

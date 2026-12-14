@@ -5604,6 +5604,7 @@ export interface components {
             formerAlbumId: string | null;
             albumReferenceLostAt: components["schemas"]["Instant"] | null;
             albumReferenceLostReason: string | null;
+            albumReferences: components["schemas"]["AdminArticleAlbumReferenceResponse"][];
             tags: components["schemas"]["AdminArticleTagResponse"][];
         };
         AdminAlbumDetailResponse: {
@@ -5658,6 +5659,12 @@ export interface components {
             eventNote: string | null;
             publishedAt: components["schemas"]["Instant"] | null;
             coverImageUrl: string | null;
+        };
+        AdminArticleAlbumReferenceResponse: {
+            albumId: string | null;
+            formerAlbumId: string | null;
+            albumReferenceLostAt: components["schemas"]["Instant"] | null;
+            albumReferenceLostReason: string | null;
         };
         AdminArticleDetailResponse: components["schemas"]["AdminAlbumArticleDetailResponse"] | components["schemas"]["AdminPlainArticleDetailResponse"];
         AdminArticleListResponse: {
@@ -6187,6 +6194,7 @@ export interface components {
             bodyFormat: string;
             publishedAt: components["schemas"]["Instant"];
             albumId: string | null;
+            albumIds: string[];
             tags: string[];
         };
         PublicAlbumArticleResponse: {
@@ -6200,6 +6208,7 @@ export interface components {
             introShort: string;
             publishedAt: components["schemas"]["Instant"];
             albumId: string | null;
+            albumIds: string[];
         };
         PublicAlbumDetailResponse: {
             albumId: string;

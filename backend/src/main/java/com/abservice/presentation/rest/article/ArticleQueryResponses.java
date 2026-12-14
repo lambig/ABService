@@ -2,11 +2,13 @@ package com.abservice.presentation.rest.article;
 
 import com.abservice.application.query.article.GetArticleResult;
 import com.abservice.application.query.article.ListArticlesResult;
+import com.abservice.application.query.article.model.ArticleAlbumReferenceView;
 import com.abservice.application.query.article.model.ArticleTagView;
 import com.abservice.application.query.article.model.ArticleView;
 import com.abservice.domain.exception.EntityNotFoundException;
 import com.abservice.domain.model.vo.article.ArticleType;
 import com.abservice.presentation.rest.article.response.AdminAlbumArticleDetailResponse;
+import com.abservice.presentation.rest.article.response.AdminArticleAlbumReferenceResponse;
 import com.abservice.presentation.rest.article.response.AdminArticleDetailResponse;
 import com.abservice.presentation.rest.article.response.AdminArticleListResponse;
 import com.abservice.presentation.rest.article.response.AdminArticleResponse;
@@ -22,6 +24,7 @@ import com.abservice.presentation.rest.article.response.PublicPlainArticleRespon
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 
 /**
@@ -141,7 +144,10 @@ final class ArticleQueryResponses {
                     view.body(),
                     view.bodyFormat(),
                     publicPublishedAt(view),
-                    view.albumId(),
+                    singleReference(view)
+                            .map(ArticleAlbumReferenceView::albumId)
+                            .orElse(null),
+                    publicAlbumIds(view),
                     toTagNames(view));
             case NOTE, NEWS, EVENT, OTHER -> new PublicPlainArticleDetailResponse(
                     view.articleId(),
@@ -162,7 +168,10 @@ final class ArticleQueryResponses {
                     view.title(),
                     view.introShort(),
                     publicPublishedAt(view),
-                    view.albumId());
+                    singleReference(view)
+                            .map(ArticleAlbumReferenceView::albumId)
+                            .orElse(null),
+                    publicAlbumIds(view));
             case NOTE, NEWS, EVENT, OTHER -> new PublicPlainArticleResponse(
                     view.articleId(),
                     view.articleType(),
@@ -173,6 +182,7 @@ final class ArticleQueryResponses {
     }
 
     private static AdminArticleDetailResponse toAdminArticleDetailResponse(ArticleView view) {
+        final var single = singleReference(view);
         return switch (ArticleType.valueOf(view.articleType())) {
             case ALBUM -> new AdminAlbumArticleDetailResponse(
                     view.articleId(),
@@ -185,10 +195,20 @@ final class ArticleQueryResponses {
                     view.publishedAt(),
                     view.updatedAtBusiness(),
                     view.publicFlag(),
-                    view.albumId(),
-                    view.formerAlbumId(),
-                    view.albumReferenceLostAt(),
-                    view.albumReferenceLostReason(),
+                    single.map(ArticleAlbumReferenceView::albumId)
+                            .orElse(null),
+                    single.map(ArticleAlbumReferenceView::formerAlbumId)
+                            .orElse(null),
+                    single.map(ArticleAlbumReferenceView::albumReferenceLostAt)
+                            .orElse(null),
+                    single.map(ArticleAlbumReferenceView::albumReferenceLostReason)
+                            .orElse(null),
+                    view.albumReferences().stream()
+                            .map(
+                                    ref -> new AdminArticleAlbumReferenceResponse(
+                                            ref.albumId(), ref.formerAlbumId(),
+                                            ref.albumReferenceLostAt(), ref.albumReferenceLostReason()))
+                            .toList(),
                     toTagResponses(view));
             case NOTE, NEWS, EVENT, OTHER -> new AdminPlainArticleDetailResponse(
                     view.articleId(),
@@ -213,6 +233,19 @@ final class ArticleQueryResponses {
         return Objects.requireNonNull(
                 view.publishedAt(),
                 "公開向けの照会結果は公開中のものに限るため、publishedAt は値を持つ");
+    }
+
+    private static Optional<ArticleAlbumReferenceView> singleReference(ArticleView view) {
+        return view.albumReferences().size() == 1
+                ? Optional.of(view.albumReferences().getFirst())
+                : Optional.empty();
+    }
+
+    private static List<String> publicAlbumIds(ArticleView view) {
+        return view.albumReferences().stream()
+                .map(ArticleAlbumReferenceView::albumId)
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     private static List<String> toTagNames(ArticleView view) {

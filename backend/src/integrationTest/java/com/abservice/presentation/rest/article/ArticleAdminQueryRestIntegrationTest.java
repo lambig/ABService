@@ -96,6 +96,7 @@ class ArticleAdminQueryRestIntegrationTest {
                 .post("/api/v1/articles").then().statusCode(201).extract().path("articleId");
 
         authorized().when().get("/api/v1/admin/articles/" + articleId).then().statusCode(200)
+                .body("albumReferences", empty())
                 .body("$", hasKey("albumId"))
                 .body("$", hasKey("formerAlbumId"))
                 .body("$", hasKey("albumReferenceLostAt"))
