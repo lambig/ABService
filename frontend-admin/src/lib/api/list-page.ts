@@ -56,7 +56,7 @@ export const rangeOf = (page: PageMetadata): Readonly<{ first: number; last: num
  *
  * <p>
  * 「送れる」ではなく「端にいる」を返す。画面が要るのは送りの導線を塞ぐ条件で、肯定形のまま扱える
- * （CODING_GUIDELINES §9）。
+ * （CODING_GUIDELINES §6）。
  * </p>
  *
  * @param page 応答が返したページ
