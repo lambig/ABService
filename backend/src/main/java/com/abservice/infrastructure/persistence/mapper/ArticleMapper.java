@@ -22,6 +22,9 @@ import com.abservice.infrastructure.persistence.entity.ArticleTagLinkTableRecord
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.HashSet;
+import com.abservice.domain.model.aggregate.distribution.DistributionOccasion;
 import java.util.stream.IntStream;
 import java.util.Objects;
 import java.util.Optional;
@@ -58,7 +61,10 @@ public final class ArticleMapper {
                 toBusinessDateTime(entity.getUpdatedAtBusiness()),
                 Optional.ofNullable(entity.getIsPublic())
                         .orElse(false),
-                toTags(entity.getArticleTagLinks()));
+                toTags(entity.getArticleTagLinks()),
+                entity.getDistributionIds().stream()
+                        .map(DistributionOccasion.Id::new)
+                        .collect(Collectors.toUnmodifiableSet()));
     }
 
     /**
@@ -184,6 +190,10 @@ public final class ArticleMapper {
                 .setPublishedAt(toInstant(article.publishedAt()))
                 .setUpdatedAtBusiness(toInstant(article.updatedAtBusiness()))
                 .setIsPublic(article.publicFlag());
+        entity.setDistributionIds(
+                article.distributionIds().stream()
+                        .map(DistributionOccasion.Id::value)
+                        .collect(Collectors.toCollection(HashSet::new)));
         entity.setAlbumReferences(new ArrayList<>(referenceRows(article, entity)));
         return entity;
     }

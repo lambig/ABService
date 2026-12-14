@@ -43,6 +43,8 @@ import org.jspecify.annotations.Nullable;
  *            失効の理由コード（nullable。表示文言はクライアントが決める）
  * @param albumReferences
  *            失効したものを含む紹介順の参照（参照なしなら空）
+ * @param distributionIds
+ *            記事が言及する頒布機会のID（管理用、昇順）
  * @param tags
  *            記事に付いたタグの一覧（名前の昇順）
  */
@@ -63,5 +65,6 @@ public record AdminAlbumArticleDetailResponse(
         @Nullable Instant albumReferenceLostAt,
         @Nullable String albumReferenceLostReason,
         List<AdminArticleAlbumReferenceResponse> albumReferences,
+        List<String> distributionIds,
         List<AdminArticleTagResponse> tags) implements AdminArticleDetailResponse {
 }

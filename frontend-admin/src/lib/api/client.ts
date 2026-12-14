@@ -707,3 +707,17 @@ export const removeArticleAlbum = (
     `/api/v1/articles/${encodeURIComponent(articleId)}/albums/${encodeURIComponent(albumId)}?expectedRevision=${String(expectedRevision)}`,
     session,
   );
+
+/** 機会の条件は変更せず、記事の編集世代を条件に参照だけを変更する。 */
+export const changeArticleDistribution = (
+  session: AdminSession,
+  articleId: string,
+  distributionId: string,
+  expectedRevision: number,
+  method: 'PUT' | 'DELETE',
+): Promise<ApiResult<Schemas['ChangeArticleDistributionResponse']>> =>
+  request<Schemas['ChangeArticleDistributionResponse']>(
+    method,
+    `/api/v1/articles/${encodeURIComponent(articleId)}/distributions/${encodeURIComponent(distributionId)}?expectedRevision=${String(expectedRevision)}`,
+    session,
+  );

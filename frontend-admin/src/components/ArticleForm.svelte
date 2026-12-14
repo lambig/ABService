@@ -6,6 +6,7 @@
   import SessionControls from '$components/SessionControls.svelte';
   import MarkupInput from '$components/MarkupInput.svelte';
   import ApiKeyForm from '$components/ApiKeyForm.svelte';
+  import ArticleDistributionEditor from '$components/ArticleDistributionEditor.svelte';
   import ArticleAlbumEditor from '$components/ArticleAlbumEditor.svelte';
   import ArticleTagsEditor from '$components/ArticleTagsEditor.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
@@ -135,6 +136,7 @@
     | { readonly kind: 'saved' }
     | { readonly kind: 'confirming' }
     | { readonly kind: 'invalid'; readonly errors: FormErrors }
+    | { readonly kind: 'uncertain' }
     | { readonly kind: 'conflicted' }
     | { readonly kind: 'refused'; readonly message: string }
     | { readonly kind: 'detached'; readonly articleId: string; readonly message: string };
@@ -163,6 +165,8 @@
     draft: ArticleDraft;
     tags: readonly AdminArticleTag[];
     albumReferences: readonly ArticleAlbumReference[];
+    distributionIds: readonly string[];
+    restriction: 'uncertain' | 'conflicted' | 'idle';
   }>;
 
   /**
@@ -225,6 +229,7 @@
          * 保存の前に確認するかどうかの判断にも使う。
          */
         readonly albumReferences: readonly ArticleAlbumReference[];
+        readonly distributionIds: readonly string[];
         readonly submission: Submission;
       };
 
@@ -269,6 +274,8 @@
     draft: ArticleDraft,
     tags: readonly AdminArticleTag[],
     albumReferences: readonly ArticleAlbumReference[],
+    distributionIds: readonly string[],
+    restriction: 'uncertain' | 'conflicted' | 'idle' = 'idle',
   ): View => ({
     kind: 'editing',
     session,
@@ -276,7 +283,8 @@
     draft,
     tags,
     albumReferences,
-    submission: { kind: 'idle' },
+    distributionIds,
+    submission: { kind: restriction },
   });
 
   const lock = (message: string | null, resumption: Resumption): void => {
@@ -304,6 +312,7 @@
           draftOf(result.value),
           result.value.tags,
           albumReferencesOf(result.value),
+          result.value.distributionIds,
         )
       : result.kind === 'unauthorized'
         ? {
@@ -325,7 +334,7 @@
 
   /** 新規作成は読み込むものが無い。鍵だけを確かめて入力へ入る */
   const start = (session: AdminSession): void => {
-    view = editing(session, null, EMPTY_DRAFT, [], []);
+    view = editing(session, null, EMPTY_DRAFT, [], [], []);
   };
 
   const unspecify = (): void => {
@@ -382,6 +391,8 @@
             resumption.pending.draft,
             resumption.pending.tags,
             resumption.pending.albumReferences,
+            resumption.pending.distributionIds,
+            resumption.pending.restriction,
           );
         })
       : resumption.kind === 'load'
@@ -600,7 +611,9 @@
   ): Promise<ApiResult<Saved>> =>
     target === null ? created(session, draft) : updated(session, target, draft);
 
-  /** いま抱えている入力。編集中でなければ持たない */
+  /** 参照変更中に別の操作で認証が失効すると、元の応答は反映されない。再取得まで結果不明として扱う。 */
+  let editingReferences = $state(false);
+
   /**
    * 保存が断られたときに、鍵を入れ直した後で続けること。
    *
@@ -615,6 +628,12 @@
             draft: current.draft,
             tags: current.tags,
             albumReferences: current.albumReferences,
+            distributionIds: current.distributionIds,
+            restriction: [editingReferences, current.submission.kind === 'uncertain'].some(Boolean)
+              ? 'uncertain'
+              : current.submission.kind === 'conflicted'
+                ? 'conflicted'
+                : 'idle',
           },
         }
       : { kind: 'open' };
@@ -636,7 +655,7 @@
   };
 
   /**
-   * 参照の変更を画面全体へ取り込む。種別を変えるときの確認も、この値で決まる。
+   * 頒布機会の参照と編集世代だけを画面全体へ取り込む。
    *
    * <p>
    * **参照の設定・解除は記事そのものを更新するため、世代が進む。**付け外しの応答は保存後の世代を返すため、
@@ -644,6 +663,15 @@
    * 追い越すことになる（#323）。
    * </p>
    */
+  const withDistributions = (distributionIds: readonly string[], revision: number): void => {
+    const current = view;
+    view =
+      current.kind === 'editing' && current.target !== null
+        ? { ...current, distributionIds, target: { ...current.target, revision } }
+        : current;
+  };
+
+  /** 紹介する作品と編集世代だけを更新する。種別変更時の確認もこの参照で決まる。 */
   const withAlbum = (next: readonly ArticleAlbumReference[], revision: number): void => {
     const current = view;
     view =
@@ -664,7 +692,7 @@
    * 古い `target` はそのまま保持し、「最新を読み込む」を選ぶまで自動では更新しない（#287・#323）。
    * </p>
    */
-  const albumOperationConflicted = (): void => {
+  const referenceOperationConflicted = (): void => {
     withSubmission({ kind: 'conflicted' });
   };
 
@@ -753,8 +781,6 @@
    */
   const dropsAlbum = (current: Extract<View, { readonly kind: 'editing' }>): boolean =>
     [current.albumReferences.length > 0, current.draft.articleType !== 'ALBUM'].every(Boolean);
-
-  let editingReferences = $state(false);
 
   const submit = (event: SubmitEvent): void => {
     event.preventDefault();
@@ -866,6 +892,7 @@
 
   /** タグを付ける先。まだ作られていなければ null */
   const taggedArticleId = $derived(target === null ? null : target.articleId);
+  const distributionIds = $derived(view.kind === 'editing' ? view.distributionIds : []);
   const albumReferences = $derived(view.kind === 'editing' ? view.albumReferences : []);
 
   /** 参照の区画を出すか。参照を持てるのは `ALBUM` 種別だけ（DECISIONS 21） */
@@ -885,6 +912,7 @@
   const refusedMessage = $derived(submission.kind === 'refused' ? submission.message : null);
   const detachedMessage = $derived(submission.kind === 'detached' ? submission.message : null);
   const saving = $derived(submission.kind === 'saving');
+  const uncertain = $derived(submission.kind === 'uncertain');
   const conflicted = $derived(submission.kind === 'conflicted');
   const savedNotice = $derived(submission.kind === 'saved' ? '保存しました。' : null);
 
@@ -1034,6 +1062,17 @@
           </section>
         {/if}
 
+        {#if uncertain}
+          <section class="space-y-2" role="alert">
+            <h2 class="text-destructive text-base font-medium">参照の変更結果を確認できません</h2>
+            <p class="text-muted-foreground text-sm">
+              すでに保存された可能性があります。未保存の入力を控えてから最新の状態を読み込んでください。入力は保存済みの内容に置き換わります。
+            </p>
+            <Button type="button" variant="outline" disabled={editingReferences} onclick={reload}
+              >最新を読み込む</Button
+            >
+          </section>
+        {/if}
         {#if conflicted}
           <section class="space-y-2" role="alert">
             <h2 class="text-destructive text-base font-medium">
@@ -1067,7 +1106,7 @@
         {/if}
 
         <div class="flex items-center gap-4">
-          <Button type="submit" disabled={blocked}>
+          <Button type="submit" disabled={[blocked, uncertain].some(Boolean)}>
             {saving ? '保存しています…' : saveLabel}
           </Button>
           <a class="text-sm underline underline-offset-4" href={ARTICLE_LIST_PATH}>一覧へ戻る</a>
@@ -1088,11 +1127,29 @@
             onChanged={withTags}
           />
 
+          {#if target !== null}
+            <ArticleDistributionEditor
+              {session}
+              {distributionIds}
+              articleId={target.articleId}
+              expectedRevision={target.revision}
+              disabled={[blocked, conflicted, uncertain].some(Boolean)}
+              onBusy={(busy: boolean) => {
+                editingReferences = busy;
+              }}
+              onUnauthorized={lockWithInput}
+              onChanged={withDistributions}
+              onUnknown={() => {
+                withSubmission({ kind: 'uncertain' });
+              }}
+              onConflict={referenceOperationConflicted}
+            />
+          {/if}
           {#if albumReferable}
             <ArticleAlbumEditor
               {session}
               {albumReferences}
-              disabled={[blocked, conflicted].some(Boolean)}
+              disabled={[blocked, conflicted, uncertain].some(Boolean)}
               onBusy={(busy: boolean) => {
                 editingReferences = busy;
               }}
@@ -1100,7 +1157,7 @@
               expectedRevision={target === null ? null : target.revision}
               onUnauthorized={lockWithInput}
               onChanged={withAlbum}
-              onConflict={albumOperationConflicted}
+              onConflict={referenceOperationConflicted}
             />
           {/if}
         {/key}

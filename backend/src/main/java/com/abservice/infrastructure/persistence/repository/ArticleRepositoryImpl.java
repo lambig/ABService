@@ -101,6 +101,7 @@ public class ArticleRepositoryImpl implements ArticleRepository {
     private static ArticleTableRecord copyArticleScalarFields(ArticleTableRecord target, ArticleTableRecord source) {
         target.setArticleType(source.getArticleType());
         copyAlbumReference(target, source);
+        target.setDistributionIds(source.getDistributionIds());
         target.setTitle(source.getTitle());
         target.setBody(source.getBody());
         target.setBodyFormat(source.getBodyFormat());

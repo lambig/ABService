@@ -25,6 +25,7 @@ const detail = {
       albumReferenceLostReason: null,
     },
   ],
+  distributionIds: [],
   tags: [],
 } satisfies AdminArticleDetail;
 

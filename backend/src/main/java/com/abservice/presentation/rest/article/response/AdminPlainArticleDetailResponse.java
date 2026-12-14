@@ -34,6 +34,8 @@ import org.jspecify.annotations.Nullable;
  *            業務上の更新日時（nullable。UTC）
  * @param publicFlag
  *            公開フラグ
+ * @param distributionIds
+ *            記事が言及する頒布機会のID（管理用、昇順）
  * @param tags
  *            記事に付いたタグの一覧（名前の昇順）
  */
@@ -49,5 +51,6 @@ public record AdminPlainArticleDetailResponse(
         @Nullable Instant publishedAt,
         @Nullable Instant updatedAtBusiness,
         boolean publicFlag,
+        List<String> distributionIds,
         List<AdminArticleTagResponse> tags) implements AdminArticleDetailResponse {
 }

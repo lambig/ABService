@@ -15,6 +15,8 @@ import com.abservice.domain.model.vo.markup.MarkupContent;
 import com.abservice.lib.ErrorResult;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import com.abservice.domain.model.aggregate.distribution.DistributionOccasion;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
@@ -75,6 +77,10 @@ public final class ArticleCore {
     @NonNull
     private final List<ArticleTag> tags;
 
+    /** 直接紹介する作品とは独立した頒布機会への参照 */
+    @NonNull
+    private final Set<DistributionOccasion.Id> distributionIds;
+
     /** title必須違反時のエラー */
     private static final ErrorResult TITLE_REQUIRED_ERROR = new ErrorResult(
             "title",
@@ -96,7 +102,8 @@ public final class ArticleCore {
     @DomainConstructor
     private ArticleCore(Article.@NonNull Id id, @NonNull ArticleTitle title, @NonNull MarkupContent body,
             @NonNull IntroShort introShort, @Nullable BusinessDateTime publishedAt,
-            @Nullable BusinessDateTime updatedAtBusiness, boolean publicFlag, @NonNull List<ArticleTag> tags) {
+            @Nullable BusinessDateTime updatedAtBusiness, boolean publicFlag, @NonNull List<ArticleTag> tags,
+            @NonNull Set<DistributionOccasion.Id> distributionIds) {
         this.id = id;
         this.title = title;
         this.body = body;
@@ -105,12 +112,14 @@ public final class ArticleCore {
         this.updatedAtBusiness = updatedAtBusiness;
         this.publicFlag = publicFlag;
         this.tags = tags;
+        this.distributionIds = Set.copyOf(distributionIds);
     }
 
     @DomainFactory
     static @NonNull ArticleCore factory(Article.@Nullable Id id, @Nullable ArticleTitle title,
             @Nullable MarkupContent body, @Nullable IntroShort introShort, @Nullable BusinessDateTime publishedAt,
-            @Nullable BusinessDateTime updatedAtBusiness, boolean publicFlag, @Nullable List<ArticleTag> tags) {
+            @Nullable BusinessDateTime updatedAtBusiness, boolean publicFlag, @Nullable List<ArticleTag> tags,
+            @NonNull Set<DistributionOccasion.Id> distributionIds) {
         return Policy.<Stub>of(
                 self -> self.title() != null,
                 TITLE_REQUIRED_ERROR)
@@ -123,7 +132,8 @@ public final class ArticleCore {
                                 publishedAt,
                                 updatedAtBusiness,
                                 publicFlag,
-                                tags),
+                                tags,
+                                distributionIds),
                         Stub::asArticleCore)
                 .resolve(Policy::illegalArgument);
     }
@@ -131,7 +141,7 @@ public final class ArticleCore {
     @NullUnmarked
     private record Stub(Article.Id id, ArticleTitle title, MarkupContent body, IntroShort introShort,
             BusinessDateTime publishedAt, BusinessDateTime updatedAtBusiness, boolean publicFlag,
-            List<ArticleTag> tags) {
+            List<ArticleTag> tags, @NonNull Set<DistributionOccasion.Id> distributionIds) {
 
         @AggregateFactory
         @NonNull
@@ -144,7 +154,8 @@ public final class ArticleCore {
                     publishedAt(),
                     updatedAtBusiness(),
                     publicFlag(),
-                    Objects.requireNonNull(tags));
+                    Objects.requireNonNull(tags),
+                    distributionIds);
         }
     }
 
@@ -176,7 +187,8 @@ public final class ArticleCore {
                 null,
                 currentDateTime,
                 false,
-                Collections.emptyList());
+                Collections.emptyList(),
+                Set.of());
     }
 
     /**
@@ -198,12 +210,15 @@ public final class ArticleCore {
      *            公開フラグ
      * @param tags
      *            タグリスト
+     * @param distributionIds
+     *            記事が言及する頒布機会のID
      * @return 再構成された共通状態
      */
     @DomainFactory
     static @NonNull ArticleCore reconstruct(Article.@NonNull Id id, @NonNull ArticleTitle title,
             @Nullable MarkupContent body, @Nullable IntroShort introShort, @Nullable BusinessDateTime publishedAt,
-            @Nullable BusinessDateTime updatedAtBusiness, boolean publicFlag, @NonNull List<ArticleTag> tags) {
+            @Nullable BusinessDateTime updatedAtBusiness, boolean publicFlag, @NonNull List<ArticleTag> tags,
+            @NonNull Set<DistributionOccasion.Id> distributionIds) {
         return ArticleCore.factory(
                 id,
                 title,
@@ -212,7 +227,8 @@ public final class ArticleCore {
                 publishedAt,
                 updatedAtBusiness,
                 publicFlag,
-                tags);
+                tags,
+                distributionIds);
     }
 
     @NonNull
@@ -225,7 +241,8 @@ public final class ArticleCore {
                 publishedAt,
                 currentDateTime,
                 publicFlag,
-                tags);
+                tags,
+                distributionIds);
     }
 
     @NonNull
@@ -238,7 +255,8 @@ public final class ArticleCore {
                 publishedAt,
                 currentDateTime,
                 publicFlag,
-                tags);
+                tags,
+                distributionIds);
     }
 
     @NonNull
@@ -251,7 +269,8 @@ public final class ArticleCore {
                 publishedAt,
                 currentDateTime,
                 publicFlag,
-                tags);
+                tags,
+                distributionIds);
     }
 
     @NonNull
@@ -264,7 +283,8 @@ public final class ArticleCore {
                 resolvePublishedAt(currentDateTime),
                 currentDateTime,
                 true,
-                tags);
+                tags,
+                distributionIds);
     }
 
     private @NonNull BusinessDateTime resolvePublishedAt(@NonNull BusinessDateTime currentDateTime) {
@@ -282,7 +302,8 @@ public final class ArticleCore {
                 publishedAt,
                 currentDateTime,
                 false,
-                tags);
+                tags,
+                distributionIds);
     }
 
     /**
@@ -306,7 +327,8 @@ public final class ArticleCore {
                 publishedAt,
                 currentDateTime,
                 publicFlag,
-                tags);
+                tags,
+                distributionIds);
     }
 
     @NonNull
@@ -359,7 +381,22 @@ public final class ArticleCore {
                 publishedAt,
                 updatedAtBusiness,
                 publicFlag,
-                nextTags);
+                nextTags,
+                distributionIds);
+    }
+
+    @NonNull
+    ArticleCore withDistributions(@NonNull Set<DistributionOccasion.Id> ids, @NonNull BusinessDateTime now) {
+        return ArticleCore.factory(
+                id,
+                title,
+                body,
+                introShort,
+                publishedAt,
+                now,
+                publicFlag,
+                tags,
+                ids);
     }
 
     /**

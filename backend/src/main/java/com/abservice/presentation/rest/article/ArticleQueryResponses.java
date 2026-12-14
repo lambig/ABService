@@ -209,6 +209,7 @@ final class ArticleQueryResponses {
                                             ref.albumId(), ref.formerAlbumId(),
                                             ref.albumReferenceLostAt(), ref.albumReferenceLostReason()))
                             .toList(),
+                    view.distributionIds(),
                     toTagResponses(view));
             case NOTE, NEWS, EVENT, OTHER -> new AdminPlainArticleDetailResponse(
                     view.articleId(),
@@ -221,6 +222,7 @@ final class ArticleQueryResponses {
                     view.publishedAt(),
                     view.updatedAtBusiness(),
                     view.publicFlag(),
+                    view.distributionIds(),
                     toTagResponses(view));
         };
     }
