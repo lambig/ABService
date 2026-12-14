@@ -41,6 +41,12 @@ override_resource {
   }
 }
 
+override_resource {
+  target          = aws_cloudfront_function.card_asset_request
+  override_during = plan
+  values          = { arn = "arn:aws:cloudfront::123456789012:function/test-card-assets" }
+}
+
 variables {
   domain_name = "example.invalid"
   alarm_email = "alerts@example.invalid"
@@ -58,6 +64,13 @@ run "prepare_plan_dependencies" {
 
 run "prepare_apex" {
   command = plan
+  assert {
+    condition = (strcontains(aws_cloudfront_function.card_asset_request.code, "cf.selectRequestOriginById(\"s3-frontend-public\")") &&
+      contains(["", null], one([for o in aws_cloudfront_distribution.main.origin : o if o.origin_id == "s3-frontend-public"]).origin_path) &&
+      one([for b in aws_cloudfront_distribution.main.ordered_cache_behavior : b if b.path_pattern == "/assets/*"]).target_origin_id == "s3-assets" &&
+    length([for b in aws_cloudfront_distribution.main.ordered_cache_behavior : b if b.path_pattern == "/assets/*"]) == 1)
+    error_message = "Canonical cards must select the existing root public origin; other assets must retain their origin."
+  }
 
   assert {
     condition = alltrue([
@@ -101,7 +114,10 @@ run "prepare_apex" {
   assert {
     condition = alltrue([
       for behavior in aws_cloudfront_distribution.main.ordered_cache_behavior :
-      length(behavior.lambda_function_association) == 0 && length(behavior.function_association) == 0
+      length(behavior.lambda_function_association) == 0 &&
+      (behavior.path_pattern == "/api/*" ? length(behavior.function_association) == 0 :
+        length(behavior.function_association) == 1 && one(behavior.function_association).event_type == "viewer-request" &&
+      one(behavior.function_association).function_arn == aws_cloudfront_function.card_asset_request.arn)
       if contains(["/api/*", "/assets/*"], behavior.path_pattern)
     ]) && length(aws_cloudfront_distribution.main.custom_error_response) == 0
     error_message = "API/asset errors must bypass HTML rewriting and distribution-wide custom errors."

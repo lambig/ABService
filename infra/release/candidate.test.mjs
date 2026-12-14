@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { candidateApi, requiredJobNames, requiredJobs, verifyCandidate } from './candidate.mjs';
+import { readFileSync } from 'node:fs';
+import { candidateApi, dailyContractPaths, requiredJobNames, requiredJobs, verifyCandidate } from './candidate.mjs';
 
 test('the listening release contract requires both real OS job names', () => {
   assert.deepEqual(requiredJobs.filter((name) => name.startsWith('Listening frontend')), [
@@ -53,8 +54,8 @@ const verify = (responses = fixture(), patch = {}, onMain = true) => verifyCandi
   return responses[path];
 }, () => onMain);
 
-test('neither a missing nor unsuccessful OS leg can pass release validation', async () => {
-  for (const name of ['Listening frontend (ubuntu-latest)', 'Listening frontend (windows-latest)']) {
+test('neither a missing nor unsuccessful OS or offline-player leg can pass release validation', async () => {
+  for (const name of requiredJobs.filter(name => name.startsWith('Listening frontend') || name.startsWith('Offline player integration'))) {
     for (const outcome of ['missing', 'duplicate', 'skipped', 'failure', 'cancelled']) {
       const responses = fixture();
       const page = responses['actions/runs/123/attempts/2/jobs?per_page=100&page=1'];
@@ -182,4 +183,74 @@ test('a successful partial rerun cannot substitute for all release checks', asyn
     total_count: 1, jobs: [{ name: 'CI gate', status: 'completed', conclusion: 'success' }],
   };
   await assert.rejects(verify(responses), /Missing or duplicate CI job/);
+});
+
+const dailyFixture = () => {
+  const responses = fixture();
+  Object.assign(responses['actions/runs/123'], { event: 'schedule', head_branch: 'main' });
+  for (const path of dailyContractPaths) responses[`contents/${path}?ref=${commit}`] = {
+    type: 'file', encoding: 'base64',
+    content: readFileSync(new URL(`../../${path}`, import.meta.url)).toString('base64'),
+  };
+  return responses;
+};
+
+test('main daily CI for the exact candidate can replace a repeated full release run', async () => {
+  const record = await verify(dailyFixture());
+  assert.equal(record.codeSha, commit);
+  assert.equal(record.branch, input.branch);
+  assert.equal(record.ciRunId, '123');
+  assert.equal(record.ciAttempt, 2);
+});
+
+test('daily reuse rejects changed conditions, even with the same successful job names', async () => {
+  for (const path of dailyContractPaths) {
+    const responses = dailyFixture();
+    responses[`contents/${path}?ref=${commit}`].content = Buffer.from('different contract').toString('base64');
+    await assert.rejects(verify(responses), /Daily CI contract changed/);
+  }
+  const missing = dailyFixture();
+  delete missing[`contents/${dailyContractPaths[0]}?ref=${commit}`];
+  await assert.rejects(verify(missing));
+});
+
+test('daily success cannot substitute a different candidate, partial attempt or skipped browser', async () => {
+  for (const [field, value] of [
+    ['head_sha', 'b'.repeat(40)], ['head_branch', input.branch], ['head_branch', 'feature'],
+    ['event', 'push'], ['event', 'workflow_dispatch'], ['workflow_id', 43],
+    ['repository', { full_name: 'other/repo' }], ['head_repository', { full_name: 'fork/repo' }],
+    ['status', 'in_progress'], ['conclusion', 'failure'], ['run_attempt', 0],
+  ]) {
+    const responses = dailyFixture(); responses['actions/runs/123'][field] = value;
+    await assert.rejects(verify(responses));
+  }
+  const page = 'actions/runs/123/attempts/2/jobs?per_page=100&page=1';
+  for (const result of ['skipped', 'failure', 'cancelled']) {
+    const responses = dailyFixture(); responses[page].jobs[1].conclusion = result;
+    await assert.rejects(verify(responses));
+  }
+  const partial = dailyFixture();
+  partial[page] = { total_count: 1, jobs: [{ name: 'CI gate', status: 'completed', conclusion: 'success' }] };
+  await assert.rejects(verify(partial), /Missing or duplicate CI job/);
+  const browser = dailyFixture();
+  browser[page].jobs.find(job => job.name.startsWith('E2E ')).steps[0].conclusion = 'skipped';
+  await assert.rejects(verify(browser), /must execute Playwright/);
+  for (const path of ['git/ref/heads/release/1.10', 'git/ref/tags/v1.10.0']) {
+    const responses = dailyFixture(); responses[path].object.sha = 'b'.repeat(40);
+    await assert.rejects(verify(responses));
+  }
+  await assert.rejects(verify(dailyFixture(), {}, false));
+});
+
+test('the fixed two-shard contract expands both names and rejects changed or dynamic shard shapes', () => {
+  const workflow = 'name: CI\njobs:\n  check:\n    name: Player (${{ matrix.shard }}/2)\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2]\n';
+  assert.deepEqual(requiredJobNames(workflow), ['Player (1/2)', 'Player (2/2)']);
+  assert.deepEqual(requiredJobs.filter(name => name.startsWith('Offline player integration')), [
+    'Offline player integration (Chromium / SW / OPFS / FLAC) (1/2)',
+    'Offline player integration (Chromium / SW / OPFS / FLAC) (2/2)',
+  ]);
+  for (const invalid of [workflow.replace('[1, 2]', '[1, 1]'), workflow.replace('[1, 2]', '[1, 2, 3]'),
+    workflow.replace('matrix.shard', 'matrix.other'), workflow.replace('        shard:', '        include: []\n        shard:')]) {
+    assert.throws(() => requiredJobNames(invalid));
+  }
 });

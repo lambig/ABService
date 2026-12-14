@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { browserSelection, browserSuites, browserOutputs } from './browser-policy.mjs';
-const workspaces = Object.entries(browserSuites).map(([name, s]) => ({ name, location: s.location,
+const workspaces = Object.entries(browserSuites).map(([name, s]) => ({ name, location: s.location, abservice: { ciTracks: [name === 'e2e' ? 'application' : 'listening'] },
   scripts: name === 'e2e' ? {} : { 'test:browser': 'playwright test' },
   dependencies: name === 'offline-player' ? { player: '*', storage: '*', shell: '*' } : {} }));
 const select = (files, extra = {}) => browserSelection({ event: 'pull_request', ref: 'refs/pull/1/merge', files, workspaces, ...extra });
@@ -40,7 +40,7 @@ test('browser-sensitive source selects transitive consumers in PRs, without repe
   only(select(['packages/player/src/player.ts']), ['player', 'offline-player']);
   only(select(['packages/player/src/player.ts'], { event: 'push', ref: 'refs/heads/main' }), []);
   assert.equal(select(['frontend-public/src/page.astro'], { workspaces: [...workspaces,
-    { name: 'site', location: 'frontend-public' }] }).e2e, 'all');
+    { name: 'site', location: 'frontend-public', abservice: { ciTracks: ['application'] } }] }).e2e, 'all');
 });
 test('deleted/renamed scenarios run the remaining suite and cannot silently match zero files', () => {
   const plan = select(['packages/player/e2e/old.spec.ts', 'packages/player/e2e/new.spec.ts'],
@@ -50,14 +50,14 @@ test('deleted/renamed scenarios run the remaining suite and cannot silently matc
 
 test('admin UI changes also run the cross-device preparation browser check', () => {
   const plan = select(['frontend-admin/src/components/ListeningPreparation.svelte'], {
-    workspaces: [...workspaces, { name: 'admin', location: 'frontend-admin' }],
+    workspaces: [...workspaces, { name: 'admin', location: 'frontend-admin', abservice: { ciTracks: ['application'] } }],
   });
   only(plan, ['e2e', 'offline-player']);
   assert.equal(plan['offline-player'], 'all');
 });
 
 test('admin Vitest-only changes omit browsers while mixed production changes retain them', () => {
-  const adminWorkspaces = [...workspaces, { name: 'admin', location: 'frontend-admin' }];
+  const adminWorkspaces = [...workspaces, { name: 'admin', location: 'frontend-admin', abservice: { ciTracks: ['application'] } }];
   const tests = ['frontend-admin/src/components/AlbumForm.test.ts',
     'frontend-admin/src/lib/api/http.test.ts', 'frontend-admin/vitest.config.ts',
     'frontend-admin/vitest.setup.ts'];
@@ -85,7 +85,7 @@ test('release and manual runs are always full; unknown scope and toolchain chang
   }
   only(select(['docs/RELEASE_WORKFLOW.md']), []);
   assert.throws(() => select(['README.md'], { workspaces: [...workspaces,
-    { name: 'new', location: 'packages/new', scripts: { 'test:browser': 'playwright test' } }] }), /Register browser workspace/);
+    { name: 'new', location: 'packages/new', abservice: { ciTracks: ['application'] }, scripts: { 'test:browser': 'playwright test' } }] }), /Register browser workspace/);
 });
 
 test('stack preparation and non-browser acceptance remain unconditional within the application job', () => {

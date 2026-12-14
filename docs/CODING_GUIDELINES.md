@@ -1,142 +1,64 @@
 # コーディングガイドライン
 
-本書は ABService の**設計上の意図・判断基準**（なぜその書き方を選ぶか）を記述する。
+静的解析を通る複数の実装から、業務上の意味と責務に合うものを選ぶための判断基準を示す。構文・型・依存・注釈の条件や実装手順は、下記の設定・試験・現行コードを参照する。
 
-**機械的に検証できる規約は静的解析で強制済みであり、本書では繰り返さない。** 強制ルールの一覧と実体は §1、および各設定（`backend/config/`・`backend/build.gradle`）が正。
+## 1. 検査と契約の参照先
 
-具体的な実装例は本書に埋め込まず、**現行コードの実クラスを正**とする（記載例の陳腐化と実装との乖離を避けるため）。
-
----
-
-## 1. 静的解析の参照先
-
-検査内容と例外は設定・テストを正とし、規則一覧を本書へ転記しない。
-
-| 対象 | 設定・検査の正本 |
+| 対象 | 正本 |
 | --- | --- |
-| Javaの依存・構造 | [ArchUnit試験](../backend/src/test/java/com/abservice/architecture/) |
-| Javaの記法 | [Checkstyle](../backend/config/checkstyle/)・[PMD](../backend/config/pmd/ruleset.xml) |
-| null安全・検査器の版と組合せ | [build定義](../backend/build.gradle) |
-| Javaの整形 | [Spotless設定](../backend/config/spotless/eclipse-formatter.xml) |
-| TypeScriptの規約 | [共通ESLint設定・独自規則](../packages/eslint-config/) |
-| 検査の実行対象と集約判定 | [CI](../.github/workflows/ci.yml)・[選択規則](../scripts/ci-policy.mjs) |
+| Javaの依存・構造・生成経路 | [ArchUnit試験](../backend/src/test/java/com/abservice/architecture/) |
+| Javaの記法・コメント書式 | [Checkstyle](../backend/config/checkstyle/)・[PMD](../backend/config/pmd/ruleset.xml) |
+| null安全・検査器の組合せ・整形 | [build定義](../backend/build.gradle)・[Spotless設定](../backend/config/spotless/eclipse-formatter.xml) |
+| TypeScriptの記法・コメント書式 | [共通ESLint設定・独自規則と試験](../packages/eslint-config/) |
+| 検査の実行範囲 | [CI](../.github/workflows/ci.yml)・[選択規則](../scripts/ci-policy.mjs) |
+| エラーのHTTP表現 | [例外マッパー](../backend/src/main/java/com/abservice/presentation/rest/exception/) |
 
-**Java と TypeScript は同じ規約を別々の機構で表す。** 片方のルールを変えたらもう片方も見る（対応関係は `packages/eslint-config/index.js` の各ルールのコメントが持つ）。言語差でそのまま写せなかったものは #232 が記録している。`switch` は禁じたうえで網羅性を `abservice-patterns` の照合で保つ形にしており（[DECISIONS.md](DECISIONS.md) 28）、中置論理積（`&&`）は nullish 合成や条件付きレンダリングで実質必須のため対象外にしている。
+対象がまだなくても、規約を検査する規則は機能実装に先立って導入し、最初の実装から適用する。規則の変更時はJavaとTypeScriptで守る意図を照合し、言語差を含む対応関係はESLint設定のコメントで確認する。検出範囲・例外・正負例は各検査が正であり、この文書に一覧を複製しない。
 
-**規約ハーネス自身も検査対象にする。** eslint の独自ルールと設定は `packages/eslint-config/test/` が正負例で固定し、CI の `frontend-check` が全ワークスペースの lint・型検査とあわせて実行する。ルールの実装や設定が退行したらここで落ちる。
+## 2. 値と状態の所有先
 
-**維持すべき設計方針**（今後の拡張で保つ）:
-- **規約ベースのルールは実装を待たず先行導入する**。対象0件の間は `allowEmptyShould(true)` で不活性、最初の実装が入った瞬間から強制。「機能実装を待ってからルール化」はしない。
-- **値の生成は式のみ**（ternary / switch 式）。`if` は副作用・例外（`throw`）分岐に限る。sealed 型 + switch 式で網羅性を javac が担保。§6 のエラー表現と整合。
-- **NullAway / ErrorProne**: 内部APIへの依存があるため組合せを揃えて更新する。採用版と互換性の理由は[build定義](../backend/build.gradle)、昇格方針は[CONTRIBUTION.md](../CONTRIBUTION.md#技術スタックの固定と昇格)を参照する。
-- 追加ルールの検討状況は GitHub issue（`roadmap-backlog` ラベル）が正。SpotBugs / PMD 組込ルールセットの再導入は #193、カバレッジ計測は #192。
+値の所属は参照する集約の数ではなく、守る業務上の契約で決める。複数の集約が使うだけでは汎用値にならない。音楽の名義・役割表記のように業務の意味を共有する値と、書式や表現を支える値を区別する。
 
----
+不正な組合せを型で表せなくできるなら、独立したフラグと後追いの検証を増やさない。型で防げない条件はPolicyへ置く。構造検査は依存を制限できるが、値の業務上の意味や文字列経由の参照の妥当性までは判断しない。
 
-## 2. 型安全性を最優先する
+## 3. 生成と検証の境界
 
-採用するJavaの型システムを活用し、不正状態をコンパイル時に排除する。
+新規作成、入力の解釈、保存済み状態の再構成では、同じ値でも失敗の意味が異なる。外部入力は訂正に必要なエラーを返せる入口へ渡し、検証済みの値を後続処理で再検証しない。更新後の状態も、生成時と同じ不変条件を満たしてから返す。具体的な構築経路は現行モデルと§1の検査を参照する。
 
-- **値オブジェクト**: `record`（不変）。ビジネス概念を表す値はプリミティブを直接使わず VO 化する。
-- **値の所有先**: 参照集約の数ではなく、守る業務上の契約で決める。音楽の名義・役割表記は作品と楽曲が共有するコアの値であり、汎用値にはしない。依存の境界は `CreditValueArchitectureTest`、許容例・違反例は `CreditDependencyRuleTest` を正とする。本文と書式の支援値も同様に責務を分け、`MarkupValueArchitectureTest` と `MarkupDependencyRuleTest` で依存の境界を検査する。構造検査は業務上の意味や文字列経由の参照までは判断しない。
-- **状態表現**: sealed interface + `record` で状態を型として表し、`switch` 式の網羅性検査を javac に担保させる。boolean フラグ + 実行時チェックで状態を管理しない。
-- **不正状態の検証**: 実行時例外に依存せず、まず型で防ぐ。型で防げない検証は `Policy`（`domain.model.policy`）で表現する。**命令的な `if`+`throw` は禁止**（PMD `ForbiddenIfStatement`）。`if` は副作用・例外分岐に限り、値の生成は式（三項 / `switch` 式）で行う。
-- **Policyの俯瞰性**: 同じ入力の条件・エラー・適用順を一か所で読めるように定義し、再利用や独立した検証段階という理由のない分割はしない。全エラー集約と先頭エラーでの終了は契約に従い選び、定義をまとめるために既存のエラー優先順位を変えない。PMD `ScatteredPolicy` は同じ宣言から使う複数の単一使用 private Policy メンバーを検出する。共有の意味的な妥当性、述語や別型への間接的な分散はレビュー対象として残る。
+Policyは同じ入力の条件・エラー・適用順を一か所で読める形にする。再利用や独立した検証段階という理由がある場合に分割し、単に式を短くするためだけに散らさない。全エラーの集約と先頭エラーでの終了は利用側の契約に従い、定義を整理するためにエラーの優先順位を変えない。
 
-参照実装: 状態の型表現は `domain.model.vo.event`（`EventToParticipate` とその permits）、検証の Policy 化は各集約・VO（`Album` / `AlbumTitle` 等）。
+## 4. 照会・更新と失敗の意味
 
-## 3. 不変性
+入力の形式・範囲、機能を利用できる条件、照会した対象の存在を分ける。入力側で正規化済みの照会条件を作り、利用可否はサービス、存在判定は照会結果を得た後に扱う。複数の条件を満たさないときの失敗の優先順位は、各APIの既存契約に合わせる。範囲外を補正していた契約を、整理に伴って拒否へ変えない。共通の検証規則へHTTP・DB・非同期処理の都合を持ち込まない。
 
-- **値オブジェクト**: 完全に不変（`record`）。
-- **エンティティ / 集約**: Lombok `@With(AccessLevel.PRIVATE)` による不変更新パターン。更新は新しいインスタンスを返す。
-- コレクションは `List.copyOf` 等で不変化して保持する。
+更新は正本の業務規則を通し、照会は表示・検索に必要な形を選ぶ。ドメインの状態を外部の表現へそのまま流さず、入力不正・未存在・業務状態による拒否を呼出元が区別できるようにする。
 
-## 4. 生成パターンの選択
+保存時の楽観ロックと、利用者が編集を始めた世代の照合は別の競合を防ぐ。保存直前に最新値を取得できても、古い画面の入力で上書きしてよい根拠にはならない。具体的な応答は§1のマッパー、編集世代を保持する理由は[設計判断](DECISIONS.md)を参照する。
 
-コンストラクタは `private`（ArchUnit で強制）とし、用途に応じて生成手段を選ぶ:
+## 5. 例外的な実装に残すコメント
 
-| 状況 | 手段 | 参照 |
-|---|---|---|
-| 単純な値の詰め込み（検証のみ） | Lombok ファクトリ（`@AllArgsConstructor(staticName = "of")`）またはコンパクトコンストラクタ + `of()` | `AlbumTitle` |
-| 型変換・簡単な加工 | Static Factory Method（`create()` / `reconstruct()`） | `Track` |
-| 外部依存（Repository 等）や複雑な生成 | `Factory` クラス（`@ApplicationScoped`） | `domain.factory` |
-| 永続化層からの再構成 | `reconstruct()` | 各集約・エンティティ |
+標準の実装を選ばなかった、その箇所固有の理由を残す。コメントを消すと「なぜ通常の方法にしなかったのか」が分からなくなるなら、例外の根拠として有用である。命名やAPIの意味、一般的な設計規則を各所で繰り返す説明は、命名・Javadoc・規則の正本へ集約する。書式の条件は§1を参照する。
 
-VO の外部入力用の生成は、例外 throw の `of()`（内部生成）と `Result` を返す `fromInput()`（外部入力・複数エラー収集）の2系統を用意する（`ArticleType` / `MarkupContent` が先行例）。
+同じ抑制理由が反復するときは、共有できる設計上の意味があるかを確認する。意味が共通なら独自注釈と検査への接続を検討し、単に警告をまとめて消すための抽象化にはしない。
 
-## 5. CQRS とリアクティブ
+## 6. 合成と文字列整形
 
-- **更新系は `CommandService`**: `Repository`（Write Model）経由でドメインモデルを操作。`execute()` は `@WithTransaction` で `Uni<Output>` を返す。
-- **照会系は `QueryService`**: `DataSource` から Read Model DTO を取得。`query()` は `Uni<Result>` を返す。
-- **Queryの入力検証と照会可否を分ける**: ページ範囲やID形式は入力側の `Policy` で検証し、成功時に正規化済みの照会条件を生成する。`Result` から `ValidationException` への変換はapplication側で行い、機能有効化はサービス、対象の存在判定は照会後に扱う。検証順序はAPIの既存契約に合わせる。範囲外を補正する一覧Queryでは、補正を拒否へ変更せず、ページ・並び順・絞り込みを正規化済み条件にまとめて照会へ渡す。`GetListeningPreparationService.Query.asValidated()` がこの境界の参照例で、共通PolicyへHTTP・DB・Mutinyを持ち込まない。
-- ドメインオブジェクトを外部へ直接公開せず、Input/Output・Request/Response DTO を介す。
-- 同期→非同期は `Uni.createFrom().item(() -> ...)`、連鎖は `flatMap`、同期変換は `onItem().transform`、未存在の例外化は `onItem().ifNull().failWith(...)`。
-- ブロッキングの `@Transactional` は使わない（Mutiny 非互換）。`@WithTransaction` を使う。
+汎用の関数・述語・文字列整形は[toolboxの公開API](https://github.com/lambig/toolbox-java#readme)を使い、同等物を内部へ複製しない。採用版はbuild定義、版ごとの契約はsources・Javadoc・リリース記録を参照する。
 
-レイヤ依存方向・返却型契約・CQRS の非対称（Command=Repository / Query=DataSource）は ArchUnit が強制する（§1）。参照実装: `application.service.article` / `application.query.article`、REST は `presentation.rest.article`。
+述語と射影の合成でPolicyの条件を俯瞰できるようにし、point-free・カリー化を優先する。成否の確認と値の取出しは[Result](../backend/src/main/java/com/abservice/lib/Result.java)の合成、型の絞込みは[DomainObject](../backend/src/main/java/com/abservice/domain/model/DomainObject.java)へ集約する。足りない汎用操作は所有するライブラリで扱う。
 
-## 6. エラー表現
+文字列整形はテンプレートを一つに保ち、条件分岐は束縛する値の側で扱う。HTML・SQL等の安全性を文字列置換へ委ねない。
 
-3層で使い分ける（`Result` のAPIと使用例は `lib.Result` の Javadoc・`ResultTest`・`lib.example.ResultExample` が正）:
+## 7. 取得・検証・判定の命名
 
-- **値検証（複数エラー収集）**: `Result<T>`（`lib.Result`）。
-- **リソース未存在**: empty `Uni` → `EntityNotFoundException` へ変換。
-- **ビジネスルール違反**: `DomainException` 階層（`ValidationException` / `EntityNotFoundException` / `BusinessRuleViolationException`）。
-- **HTTP 変換**: presentation 層の `DomainExceptionMapper` が RFC9457 `ProblemDetail`（400/404/409/5xx）へ変換する。
-- **同時更新の競合**: `@Version` による楽観ロックの競合はドメイン例外ではなく永続化層から上がるため、専用マッパーが 409 へ変換する（意図して検出している競合を想定外障害＝500として返さない）。応答に内部情報は載せない。全項目置換の更新は、これとは別に「編集を始めた時点の世代」を条件に取り、保存前の突き合わせで古いフォームを同じ 409 へ落とす（[DECISIONS.md](DECISIONS.md) 30）。検出する位置が2つあるのは、後の要求が最新を読み直す経路では楽観ロックが働かないためで、応答としては区別しない。
+`find*` は戻り値を使う取得、`require*` は条件を満たさなければ失敗させる検証を表す。取得結果を捨てて検証だけに使うなら、呼出元の意図と名前を揃える。判定する条件が増えたら名前も見直し、公開状態の確認に参照失効の判定を足したものを公開状態だけの名前にしない。
 
-## 7. データベース
+## 8. 集約間操作の責務
 
-- 共通監査列（7列）は `AuditableTableRecord` と各マイグレーションが正。日時の時刻源はアプリケーション、actor 4列は未特定のまま運用する。運用ルールと理由は [DECISIONS.md](DECISIONS.md) §5。
-- ドメイン ID（UUIDv7 文字列）と DB 内部 ID（`Long`）の分離は `EntityId` と `*TableRecord` が正。理由は [DECISIONS.md](DECISIONS.md) §1。
-- ドメイン層の日付・日時は `BusinessDate` / `BusinessDateTime` を使う（`java.time` 直接使用は domain では ArchUnit で禁止）。インフラ層・変換処理では `LocalDate` 等の使用を許可する。
+参照先の状態に依存する操作は、参照先を伴う「試み」として組み立て、規則と成功時の遷移を操作の内側に置く。参照先を取得するI/Oはドメインサービスが担当し、呼出元へ「先に検証してから遷移する」という手順を漏らさない。サービス内でしか意味を持たず、永続化や識別子を必要としない操作は、そのサービスのネスト型に置く。
 
-## 8. コメント方針
+[呼出元制限の検査](../backend/src/test/java/com/abservice/architecture/AggregateConstructionArchTest.java)は、遷移を操作オブジェクト以外から呼べないことを確かめる。操作内部で検証成功時だけ遷移することまで保証する検査ではない。その責務は操作の実装と振舞いの試験で確認する。
 
-**why（一般的な動機・ルールの背景）はインラインコメントに書かない。** 一般的な設計判断・規約の理由は、その規約自体が定義されている場所（PMD/Checkstyleルールのメッセージ・ArchUnitルールの Javadoc・関連アノテーションの Javadoc）に書く。同じ説明を複数クラスに逐語コピペしない（#99・[[abservice-archunit-plan]] も参照）。フィールド・型・publicメソッドの意味は、コメントではなく命名で表現するか Javadoc に書く（`domain.model` 配下は Checkstyle が Javadoc 必須を強制）。
+コマンドサービスは取得・保存・出力の合成を担う。集約単体で決まる業務制約を、集約間操作へ移さない。現行の責務の例は[記事公開](../backend/src/main/java/com/abservice/domain/service/ArticlePublicationService.java)と[作品関連付け](../backend/src/main/java/com/abservice/domain/service/ArticleAlbumAttachmentService.java)を参照する。
 
-**インラインコメント（`//`）として許容されるのは "why not" のみ**: その実装箇所において、標準的なやり方やアプリケーション全体の方針と異なる特殊な設計・実装判断が行われた理由（HACK・ワークアラウンド・型推論の限界・lintルール抑制の安全性根拠など）。判定基準: このコメントを消したとき、読み手が「なぜ普通のやり方・アプリの標準パターンにしなかったのか」と疑問に思うなら why not（許容）。「これは何を意味するのか」としか思わないなら why（Javadoc/命名/docsへ）。
-
-why not コメントは大文字+ハイフンの語＋コロンのプレフィックスを付与する（Checkstyle `InlineCommentRequiresWhyNotPrefix` が強制、例: `// HACK: 理由` `// CRTP: 理由`）。複数行にまたがる説明は `//` の行連続ではなく `/* PREFIX: ... */` ブロックコメントを使う（プレフィックスは1行目のみでよく、フォーマッタによる再改行の影響を受けない）。
-
-参照実装: `AuditableTableRecord`（CRTP）、`ArticleRepositoryImpl`（HIBERNATE-CASCADE）、`AlbumDistribution`（EMPTY-RULESET）。
-
-**同一の why not 理由が複数箇所に反復する場合**（`@SuppressWarnings` の仕組み上、理由コメントは抑止対象の箇所ごとに物理的に必要になるため起こりうる）は、その理由が単発の例外ではなく再利用可能な設計パターンであることの表れなので、意味を表す独自アノテーション＋各静的解析ツール固有の抑止経路（Checkstyleは `SuppressionXpathFilter`、PMDはルールごとの `violationSuppressXPath`）に置き換えることを検討する。`@SuppressWarnings` を別アノテーションで包んでも抑止効果は継承されない（Javaのメタアノテーションの仕組み上）ため、各ツールへの接続はツールごとに個別に設定する。ArchUnitと併用する場合は `@Retention(RetentionPolicy.CLASS)` が必要（ArchUnitはコンパイル済みバイトコードをインポートするため）。参照実装: `DomainConstructor` / `DomainFactory`（Always Validパターンの全項目構築経路、`ParameterNumber` 抑止、#103）。
-
----
-
-## 9. 述語合成と文字列整形
-
-汎用の関数・述語・文字列整形にはtoolboxの公開APIを使用し、同等物をABService内へ複製しない。採用する版は[build定義](../backend/build.gradle)、各ライブラリの利用案内は[toolboxの利用ガイド](https://github.com/lambig/toolbox-java#readme)を参照する。採用版のAPI・ソース・互換性は、その版のsources/Javadoc・リリース記録で確認する。
-
-ABServiceでの選択基準は次のとおり。
-
-- 述語と射影の合成を使い、Policyの条件を一か所で読めるようにする。
-- point-free・カリー化を優先する。`Objects.equals` のstatic importは継承した `Object.equals` と衝突するため、射影と比較を合成する。
-- 型の絞り込みは[DomainObject](../backend/src/main/java/com/abservice/domain/model/DomainObject.java)へ集約し、各所で判別・キャストを繰り返さない。
-- 成否を検査して値を取り出す処理は、[Result](../backend/src/main/java/com/abservice/lib/Result.java)の合成へまとめる。足りない操作は所有するライブラリで扱う。
-- 文字列整形はテンプレートを一つに保ち、条件分岐は束縛する値の側で扱う。HTML・SQL等の安全性を文字列置換へ委ねない。
-
-参照実装: [Policy](../backend/src/main/java/com/abservice/domain/model/policy/)と[Isdn](../backend/src/main/java/com/abservice/domain/model/vo/album/Isdn.java)。
-
----
-
-## 10. 名前は処理と揃える（取得と検証を混ぜない）
-
-- **`find*` は取得**。呼び出し側が戻り値を使うことを意味する。戻り値を捨てて検証目的だけで呼ぶなら、それは取得ではない
-- **`require*` は検証**。満たさなければ失敗させる意図を名前に出す。取得を伴う必要がなければ戻り値も返さない
-- **判定の名前は判定している内容と一致させる**。分岐の理由が増えたら名前を広げる（例: 公開状態だけを見ていたメソッドに参照失効の判定を足したなら、名前は「公開状態の確認」ではなくなる）
-- **集約をまたぐ操作は「試み」をオブジェクトにする**。参照先を伴って構築し、規則の判定（`asValidated`）と規則を満たすときだけの遷移を自身に持たせる。規則は値だけで評価できる `Policy` としてその内側に閉じ、呼び出し側が検証対象を組み立てない。参照先を引く責務（I/O）はドメインサービスが持ち、操作オブジェクトを組み立てて実行する
-- **操作オブジェクトはドメインサービスのネスト型に置く**。永続化されず識別子も持たず、そのサービスの中でだけ意味を持つアドホックなモデルであり、アプリケーション全体のモデル（集約・VO）と同じ場所に置かない
-- **「検証してから遷移を呼ぶ」順序を呼び出し側に持たせない**。参照先の状態に依存する遷移は `@CrossAggregateTransition` を付け、`@CrossAggregateOperation` の操作オブジェクト以外から呼べないことを ArchUnit で強制する（参照先を渡さなければ構築できないため、順序を守り忘れる経路が構造上なくなる）
-- コマンドサービスは取得・保存・出力の合成に徹し、集約単体で決まる制約（記事種別など）はコマンドサービスかドメインモデルに残す
-
-参照実装: `domain.service.ArticlePublicationService`（参照先の取得と、ネストした操作オブジェクト `ArticlePublication` / `AlbumAttachment` による規則と遷移）、`domain.service.AlbumExistenceService`（存在確認のみ）。
-
----
-
-## 参考資料
-
-- [ARCHITECTURE.md](ARCHITECTURE.md) - 構成・境界・経路の決定
-- [DECISIONS.md](DECISIONS.md) - なぜその構造にしたか（設計判断の記録）
-- 参照実装は現行コード: `application.service.article` / `application.query.article` / `presentation.rest.article`、リポジトリは `infrastructure.persistence.repository`
+構成全体は[アーキテクチャ](ARCHITECTURE.md)、恒久的な採用理由は[設計判断](DECISIONS.md)を参照する。

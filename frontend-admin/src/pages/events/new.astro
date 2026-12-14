@@ -1,0 +1,6 @@
+---
+import EventEditor from '$components/EventEditor.svelte';
+import AdminLayout from '$layouts/AdminLayout.astro';
+---
+
+<AdminLayout title="開催回"><EventEditor client:only="svelte" mode="new" /></AdminLayout>

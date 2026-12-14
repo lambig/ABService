@@ -40,6 +40,13 @@ override_resource {
 }
 
 override_resource {
+  target = aws_cloudfront_function.card_asset_request
+  values = {
+    arn = "arn:aws:cloudfront::123456789012:function/card-asset-request"
+  }
+}
+
+override_resource {
   target = aws_wafv2_web_acl.cloudfront
   values = {
     arn = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/abservice/00000000-0000-0000-0000-000000000000"

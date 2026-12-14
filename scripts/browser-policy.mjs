@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { publicFrontendSpecs } from './public-e2e-inputs.mjs';
 
 // Each entry is also a separately gated CI job. New browser workspaces must register here.
 export const browserSuites = {
@@ -13,7 +14,7 @@ export const browserSuites = {
 export const browserJobs = Object.fromEntries(Object.keys(browserSuites).filter((id) => id !== 'e2e')
   .map((id) => [`${id}-browser`, `browser_${id.replaceAll('-', '_')}`]));
 export const browserKeys = ['browser_e2e', ...Object.values(browserJobs)];
-export const browserSelection = ({ event, ref, files, workspaces, exists = () => true }) => {
+export const browserSelection = ({ event, ref, files, workspaces, exists = () => true, e2eSpecs }) => {
   const plan = Object.fromEntries(Object.keys(browserSuites).map((id) => [id, []]));
   const all = (ids = Object.keys(plan)) => ids.forEach((id) => { plan[id] = 'all'; });
   const locations = Object.values(browserSuites).map((suite) => suite.location);
@@ -73,6 +74,13 @@ export const browserSelection = ({ event, ref, files, workspaces, exists = () =>
       continue;
     }
     all(); // CI tooling, root dependencies, removed/unknown workspaces: never silently omit checks.
+  }
+  // Narrow only direct public-workspace edits. Shared dependencies and mixed
+  // inputs keep the existing transitive-consumer selection above.
+  if (event === 'pull_request' && files.some((file) => file.startsWith('frontend-public/'))
+    && files.every((file) => /^docs\/.*\.md$|^[^/]+\.md$/.test(file)
+      || (file.startsWith('frontend-public/') && !/(^|\/)package(?:-lock)?\.json$/.test(file)))) {
+    plan.e2e = publicFrontendSpecs(e2eSpecs);
   }
   return Object.fromEntries(Object.entries(plan).map(([id, mode]) => [id,
     mode === 'all' ? mode : [...new Set(mode)].sort()]));

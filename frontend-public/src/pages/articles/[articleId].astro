@@ -42,7 +42,7 @@ const { article, album } = Astro.props;
 const articleHtml = renderArticle(
   { ...article, album },
   PUBLIC_ASSET_BASE_PATH,
-  (await defaultArtistName()) ?? null,
+  (await defaultArtistName(Astro.request)) ?? null,
 );
 
 /*

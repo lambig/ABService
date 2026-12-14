@@ -108,6 +108,17 @@ resource "aws_cloudfront_function" "resolve_static_uri" {
   code    = file("${path.module}/functions/resolve-static-uri.js")
 }
 
+# Both edge roots use the same canonical card matcher and existing public origin.
+resource "aws_cloudfront_function" "card_asset_request" {
+  name    = "${var.project_name}-card-asset-request"
+  runtime = "cloudfront-js-2.0"
+  publish = true
+  code = templatefile("${path.module}/functions/card-asset-request.js.tftpl", {
+    router           = replace(file("${path.module}/functions/card-asset-request.mjs"), "export function", "function")
+    public_origin_id = jsonencode(local.public_origin_id)
+  })
+}
+
 resource "aws_cloudfront_origin_access_control" "s3" {
   name                              = "${var.project_name}-s3-oac"
   origin_access_control_origin_type = "s3"
@@ -260,7 +271,11 @@ resource "aws_cloudfront_distribution" "main" {
 
   # アセットは確定後に内容が変わらない（キーがUUIDv7で一意）ため長期キャッシュしてよい
   ordered_cache_behavior {
-    path_pattern               = "/assets/*"
+    path_pattern = "/assets/*"
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.card_asset_request.arn
+    }
     response_headers_policy_id = var.cloudfront_free_compatible ? null : aws_cloudfront_response_headers_policy.security["assets"].id
     cache_policy_id            = var.cloudfront_free_compatible ? local.managed_cache_optimized : null
     origin_request_policy_id   = null

@@ -97,6 +97,15 @@ resource "aws_cloudfront_function" "listening_request" {
     enabled = jsonencode(var.listening_enabled)
   })
 }
+resource "aws_cloudfront_function" "card_asset_request" {
+  name    = "${var.name}-card-asset-request"
+  runtime = "cloudfront-js-2.0"
+  publish = true
+  code = templatefile("${path.module}/../functions/card-asset-request.js.tftpl", {
+    router           = replace(file("${path.module}/../functions/card-asset-request.mjs"), "export function", "function")
+    public_origin_id = jsonencode("public")
+  })
+}
 resource "aws_cloudfront_function" "resolve_static_uri" {
   name    = "${var.name}-resolve-static-uri"
   runtime = "cloudfront-js-2.0"
@@ -129,6 +138,10 @@ resource "aws_cloudfront_distribution" "main" {
   price_class         = "PriceClass_All"
   web_acl_id          = aws_wafv2_web_acl.cloudfront.arn
   lifecycle {
+    precondition {
+      condition     = length(local.ordered_behaviors) + 1 <= 5
+      error_message = "The CloudFront Free plan allows at most five cache behaviors, including the default."
+    }
     precondition {
       condition     = !var.enabled || var.free_plan_verified
       error_message = "Read back the FREE/ACTIVE subscription before enabling delivery."
@@ -204,10 +217,10 @@ resource "aws_cloudfront_distribution" "main" {
       cache_policy_id          = ordered_cache_behavior.value.kind == "assets" ? local.managed_cache_optimized : local.managed_cache_disabled
       origin_request_policy_id = ordered_cache_behavior.value.kind == "api" ? local.managed_origin_api : null
       dynamic "function_association" {
-        for_each = contains(["admin", "listening"], ordered_cache_behavior.value.kind) ? [true] : []
+        for_each = contains(["admin", "listening", "assets"], ordered_cache_behavior.value.kind) ? [true] : []
         content {
           event_type   = "viewer-request"
-          function_arn = ordered_cache_behavior.value.kind == "listening" ? aws_cloudfront_function.listening_request.arn : aws_cloudfront_function.resolve_static_uri.arn
+          function_arn = ordered_cache_behavior.value.kind == "listening" ? aws_cloudfront_function.listening_request.arn : ordered_cache_behavior.value.kind == "assets" ? aws_cloudfront_function.card_asset_request.arn : aws_cloudfront_function.resolve_static_uri.arn
         }
       }
       function_association {

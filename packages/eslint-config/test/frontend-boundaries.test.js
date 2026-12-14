@@ -170,3 +170,24 @@ describe.each(['frontend-admin', 'frontend-public'])(
     });
   },
 );
+
+describe('request-scoped site contents in the actual public config', () => {
+  const eslint = appLint('frontend-public');
+  it.each([
+    ['ts', "import { listSiteContents as load } from '$lib/api/client'; export const result = load;"],
+    ['mjs', "export { listSiteContents as load } from '$lib/api/client';"],
+    ['astro', "---\nimport { listSiteContents } from '$lib/api/client';\nconst result = await listSiteContents();\n---\n<p>{String(result)}</p>"],
+    ['svelte', '<script lang="ts">import { listSiteContents } from \'$lib/api/client\';</script><p>{listSiteContents.name}</p>'],
+  ])('rejects direct site I/O in a %s renderer', async (extension, source) => {
+    const result = await messages(eslint, source, `src/components/Probe.${extension}`);
+    expect(result.map(({ ruleId }) => ruleId)).toContain('review/site-contents');
+  });
+  it('permits API types, unrelated API operations and the one shared owner', async () => {
+    for (const source of [
+      "export type { Value } from '$lib/api/client';",
+      "export { type Value } from '$lib/api/client';",
+      "export { otherOperation } from '$lib/api/client';",
+    ]) expect(await messages(eslint, source, 'src/components/probe.ts')).toEqual([]);
+    expect(await messages(eslint, "export { listSiteContents } from '$lib/api/client';", 'src/lib/site/site.ts')).toEqual([]);
+  });
+});

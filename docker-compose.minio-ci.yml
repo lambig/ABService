@@ -1,0 +1,11 @@
+# CI starts only the images loaded by the build-minio action.
+# Missing images must fail instead of rebuilding or pulling an unrelated tag.
+services:
+  minio:
+    image: abservice-minio:ci
+    build: !reset null
+    pull_policy: never
+  minio-init:
+    image: abservice-minio-client:ci
+    build: !reset null
+    pull_policy: never

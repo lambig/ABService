@@ -38,6 +38,19 @@ class Installation(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("{}")
 
+    def test_hotfix_base_change_after_build_leaves_host_files_unchanged(self):
+        state = self.root / "var/lib/abservice/cohost"
+        (state / "deploy.lock").touch()
+        (state / "current.json").write_text(json.dumps({"source": "c" * 40, "name": "fixture"}))
+        before = {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+        data = payload()
+        data["expected_runtime"] = {"base": "b" * 40, "target": "fixture"}
+        with self.assertRaisesRegex(ValueError, "base changed"):
+            installer.install(data, self.root, lambda *a, **k: self.fail("No mutation or Docker call"))
+        self.preflight.assert_not_called()
+        for path, content in before.items():
+            self.assertEqual(path.read_bytes(), content)
+
     def test_incompatible_candidate_leaves_every_host_file_unchanged(self):
         before = {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
         self.preflight.side_effect = ValueError("incompatible history")

@@ -37,7 +37,8 @@ const PAGE_SIZE = 100;
  * 欠けたページで公開サイトを作るより、作らない方がよい。
  * </p>
  */
-const fetchPublic = createJsonFetcher(API_BASE_URL);
+/* 静的ビルドだけで共有する。開発サーバの別リクエストへ古い公開データを持ち越さない。 */
+const fetchPublic = createJsonFetcher(API_BASE_URL, fetch, { memoize: import.meta.env.PROD });
 
 /** ページ送りの応答。総ページ数から残りを決めるために使う */
 interface PagedResponse<T> {

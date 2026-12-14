@@ -21,10 +21,11 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 
+import { routeCardAsset } from '../../infra/functions/card-asset-request.mjs';
 import { renderStaticNotFound } from '../../infra/functions/static-page-404.mjs';
 import { securityHeaders } from '../../infra/headers/security.mjs';
 import { apps, basePathOf, portOf, stack } from '../src/support/config.ts';
@@ -164,6 +165,10 @@ const relayAsset = async (pathname, response) => {
 const respondFile = (file, response) =>
   readFile(file).then((body) => {
     response.writeHead(200, {
+      'Cache-Control':
+        relative(distDir, file).split(sep)[0] === '_astro'
+          ? 'public,max-age=31536000,immutable'
+          : 'public,max-age=0,must-revalidate',
       'Content-Type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream',
       'Content-Length': body.byteLength,
     });
@@ -189,9 +194,17 @@ createServer((request, response) => {
     }),
   ).forEach(([key, value]) => response.setHeader(key, value));
 
-  return pathname.startsWith(ASSET_PREFIX)
-    ? relayAsset(pathname, response)
-    : respondStatic(pathname, request.method, response);
+  const cardRequest = { uri: pathname, method: request.method };
+  let publicCard = false;
+  if (appName === 'public')
+    routeCardAsset(cardRequest, () => {
+      publicCard = true;
+    });
+  return publicCard
+    ? respondStatic(cardRequest.uri, request.method, response)
+    : pathname.startsWith(ASSET_PREFIX)
+      ? relayAsset(pathname, response)
+      : respondStatic(pathname, request.method, response);
 }).listen(port, '127.0.0.1', () => {
   console.log(`${appName} を配信しています: http://127.0.0.1:${String(port)}`);
 });

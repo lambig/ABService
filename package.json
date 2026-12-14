@@ -13,6 +13,8 @@
     "e2e"
   ],
   "scripts": {
+    "workspace": "node scripts/workspace.mjs",
+    "test:workspace": "node --test scripts/workspace.test.mjs scripts/workspace-lifecycle.test.mjs scripts/publication-check.test.mjs",
     "dev": "concurrently \"npm run dev:backend\" \"npm run dev:public\"",
     "dev:backend": "cd backend && ./gradlew quarkusDev",
     "start:backend:e2e": "backend/gradlew -p backend quarkusBuild && node e2e/scripts/start-backend.mjs",
@@ -105,7 +107,8 @@
     "test:public-presentation": "npm run test -w abservice-public-presentation"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2"
+    "concurrently": "^8.2.2",
+    "yaml": "2.9.1"
   },
   "overrides": {
     "eslint-plugin-functional": {
@@ -114,7 +117,7 @@
     "minimatch@>=10 <11": "11.0.1"
   },
   "engines": {
-    "node": "24.22.3",
+    "node": "24.24.0",
     "npm": "11.19.1"
   },
   "repository": {

@@ -91,5 +91,8 @@ await (process.env.E2E_VERIFY_SEED_REUSE === 'true'
   ? verifyBuildFixtureReuse()
   : Promise.resolve());
 console.log('E2E preparation: building frontend artifacts');
-build('abservice-frontend-public', { API_BASE_URL: stack.backendBaseUrl });
+build('abservice-frontend-public', {
+  API_BASE_URL: stack.backendBaseUrl,
+  DEV_ASSET_ORIGIN: stack.assetOrigin,
+});
 build('abservice-frontend-admin', { PUBLIC_API_BASE_URL: stack.backendBaseUrl });

@@ -61,7 +61,7 @@ import io.smallrye.mutiny.Uni;
  *            結果の型
  * @see com.abservice.application.service.CommandService 更新側のサービス
  * @see <a href=
- *      "https://github.com/lambig/ABService/blob/main/docs/CODING_GUIDELINES.md#queryservice">実装詳細</a>
+ *      "https://github.com/lambig/ABService/blob/main/docs/CODING_GUIDELINES.md#4-照会更新と失敗の意味">設計判断</a>
  */
 public interface QueryService<Q extends QueryService.Query, R extends QueryService.Result> {
     /**
