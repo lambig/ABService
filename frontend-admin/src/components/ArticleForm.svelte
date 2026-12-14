@@ -611,7 +611,9 @@
   ): Promise<ApiResult<Saved>> =>
     target === null ? created(session, draft) : updated(session, target, draft);
 
-  /** いま抱えている入力。編集中でなければ持たない */
+  /** 参照変更中に別の操作で認証が失効すると、元の応答は反映されない。再取得まで結果不明として扱う。 */
+  let editingReferences = $state(false);
+
   /**
    * 保存が断られたときに、鍵を入れ直した後で続けること。
    *
@@ -627,12 +629,11 @@
             tags: current.tags,
             albumReferences: current.albumReferences,
             distributionIds: current.distributionIds,
-            restriction:
-              current.submission.kind === 'uncertain'
-                ? 'uncertain'
-                : current.submission.kind === 'conflicted'
-                  ? 'conflicted'
-                  : 'idle',
+            restriction: [editingReferences, current.submission.kind === 'uncertain'].some(Boolean)
+              ? 'uncertain'
+              : current.submission.kind === 'conflicted'
+                ? 'conflicted'
+                : 'idle',
           },
         }
       : { kind: 'open' };
@@ -780,8 +781,6 @@
    */
   const dropsAlbum = (current: Extract<View, { readonly kind: 'editing' }>): boolean =>
     [current.albumReferences.length > 0, current.draft.articleType !== 'ALBUM'].every(Boolean);
-
-  let editingReferences = $state(false);
 
   const submit = (event: SubmitEvent): void => {
     event.preventDefault();
@@ -1065,13 +1064,13 @@
 
         {#if uncertain}
           <section class="space-y-2" role="alert">
-            <h2 class="text-destructive text-base font-medium">
-              頒布機会の変更結果を確認できません
-            </h2>
+            <h2 class="text-destructive text-base font-medium">参照の変更結果を確認できません</h2>
             <p class="text-muted-foreground text-sm">
               すでに保存された可能性があります。未保存の入力を控えてから最新の状態を読み込んでください。入力は保存済みの内容に置き換わります。
             </p>
-            <Button type="button" variant="outline" onclick={reload}>最新を読み込む</Button>
+            <Button type="button" variant="outline" disabled={editingReferences} onclick={reload}
+              >最新を読み込む</Button
+            >
           </section>
         {/if}
         {#if conflicted}

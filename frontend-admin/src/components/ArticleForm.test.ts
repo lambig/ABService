@@ -105,7 +105,7 @@ describe('記事の保存と入力状態', () => {
       await userEvent.type(title, '改');
       const remove = await screen.findByRole('button', { name: '参照を外す' });
       await userEvent.click(remove);
-      await screen.findByText('頒布機会の変更結果を確認できません');
+      await screen.findByText('参照の変更結果を確認できません');
       expect(title).toHaveProperty('value', '記事改');
       expect(remove).toHaveProperty('disabled', true);
       expect(screen.getByRole('button', { name: '頒布機会を探す' })).toHaveProperty(
@@ -145,7 +145,7 @@ describe('記事の保存と入力状態', () => {
     render(ArticleForm, { mode: 'edit' });
     await userEvent.type(await screen.findByLabelText('タイトル'), '改');
     await userEvent.click(screen.getByRole('button', { name: '参照を外す' }));
-    await screen.findByText('頒布機会の変更結果を確認できません');
+    await screen.findByText('参照の変更結果を確認できません');
     await userEvent.click(screen.getByRole('button', { name: '外す' }));
     await userEvent.type(await screen.findByLabelText('管理APIの鍵'), 'dummy');
     await userEvent.click(screen.getByRole('button', { name: '開く' }));
@@ -158,6 +158,44 @@ describe('記事の保存と入力状態', () => {
     expect(screen.queryByRole('button', { name: '参照を外す' })).toBeNull();
     expect(screen.getByRole('button', { name: '保存する' })).toHaveProperty('disabled', false);
   });
+
+  it.each(['timeout', 'success'])(
+    '解除の応答前にタグ操作で再認証したら旧応答後も読み直しを求める（%s）',
+    async (outcome) => {
+      getArticle.mockResolvedValueOnce({
+        kind: 'ok',
+        value: {
+          ...detail,
+          tags: [{ tagId: 'tag-test', name: '試験' }],
+          distributionIds: ['test-id'],
+        },
+      });
+      const pending = Promise.withResolvers<ApiResult<unknown>>();
+      changeArticleDistribution.mockReturnValueOnce(pending.promise);
+      removeArticleTag.mockResolvedValueOnce({ kind: 'unauthorized', status: 401 });
+      render(ArticleForm, { mode: 'edit' });
+      await userEvent.type(await screen.findByLabelText('タイトル'), '改');
+      await userEvent.click(screen.getByRole('button', { name: '参照を外す' }));
+      await userEvent.click(screen.getByRole('button', { name: '外す' }));
+      await userEvent.type(await screen.findByLabelText('管理APIの鍵'), 'dummy');
+      await userEvent.click(screen.getByRole('button', { name: '開く' }));
+      await screen.findByDisplayValue('記事改');
+      expect(getArticle).toHaveBeenCalledTimes(1);
+      pending.resolve(
+        outcome === 'timeout'
+          ? { kind: 'failed', reason: 'timeout', message: 'タイムアウト' }
+          : { kind: 'ok', value: { articleId: ARTICLE_ID, revision: 4, distributionIds: [] } },
+      );
+      await pending.promise;
+      await screen.findByText('参照の変更結果を確認できません');
+      expect(screen.getByRole('button', { name: '保存する' })).toHaveProperty('disabled', true);
+      expect(screen.getByRole('button', { name: '参照を外す' })).toHaveProperty('disabled', true);
+      await userEvent.click(screen.getByRole('button', { name: '最新を読み込む' }));
+      expect(await screen.findByLabelText('タイトル')).toHaveProperty('value', '記事');
+      expect(screen.queryByRole('button', { name: '参照を外す' })).toBeNull();
+      expect(screen.getByRole('button', { name: '保存する' })).toHaveProperty('disabled', false);
+    },
+  );
 
   it('保存中は入力と二重送信を防ぎ、通信失敗後は入力を保って編集を再開できる', async () => {
     const pending = Promise.withResolvers<ApiResult<unknown>>();
