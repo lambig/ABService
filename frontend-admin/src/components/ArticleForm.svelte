@@ -25,6 +25,7 @@
     getArticle,
     updateArticle,
     type AdminArticleDetail,
+    type ArticleAlbumReference,
     type AdminArticleTag,
     type ApiResult,
   } from '$lib/api/client';
@@ -161,7 +162,7 @@
     target: Target | null;
     draft: ArticleDraft;
     tags: readonly AdminArticleTag[];
-    albumId: string | null;
+    albumReferences: readonly ArticleAlbumReference[];
   }>;
 
   /**
@@ -218,12 +219,12 @@
          */
         readonly tags: readonly AdminArticleTag[];
         /**
-         * 参照している作品。無ければ null。
+         * 紹介順の作品参照。失効したものを含む。
          *
          * タグと同じく本体の保存とは別の経路で変わる。**種別を `ALBUM` から変えると落ちる**ため、
          * 保存の前に確認するかどうかの判断にも使う。
          */
-        readonly albumId: string | null;
+        readonly albumReferences: readonly ArticleAlbumReference[];
         readonly submission: Submission;
       };
 
@@ -267,14 +268,14 @@
     target: Target | null,
     draft: ArticleDraft,
     tags: readonly AdminArticleTag[],
-    albumId: string | null,
+    albumReferences: readonly ArticleAlbumReference[],
   ): View => ({
     kind: 'editing',
     session,
     target,
     draft,
     tags,
-    albumId,
+    albumReferences,
     submission: { kind: 'idle' },
   });
 
@@ -288,8 +289,8 @@
    * 参照を持てるのは `ALBUM` 種別だけで、応答も種別ごとのサブタイプに分かれている（DECISIONS 21）。
    * 種別で枝を選ぶ以上のことはしない。
    */
-  const albumIdOf = (article: AdminArticleDetail): string | null =>
-    article.articleType === 'ALBUM' ? article.albumId : null;
+  const albumReferencesOf = (article: AdminArticleDetail): readonly ArticleAlbumReference[] =>
+    article.articleType === 'ALBUM' ? article.albumReferences : [];
 
   const loaded = (
     session: AdminSession,
@@ -302,7 +303,7 @@
           { articleId, revision: result.value.revision, publishedAt: result.value.publishedAt },
           draftOf(result.value),
           result.value.tags,
-          albumIdOf(result.value),
+          albumReferencesOf(result.value),
         )
       : result.kind === 'unauthorized'
         ? {
@@ -324,7 +325,7 @@
 
   /** 新規作成は読み込むものが無い。鍵だけを確かめて入力へ入る */
   const start = (session: AdminSession): void => {
-    view = editing(session, null, EMPTY_DRAFT, [], null);
+    view = editing(session, null, EMPTY_DRAFT, [], []);
   };
 
   const unspecify = (): void => {
@@ -380,7 +381,7 @@
             resumption.pending.target,
             resumption.pending.draft,
             resumption.pending.tags,
-            resumption.pending.albumId,
+            resumption.pending.albumReferences,
           );
         })
       : resumption.kind === 'load'
@@ -613,7 +614,7 @@
             target: current.target,
             draft: current.draft,
             tags: current.tags,
-            albumId: current.albumId,
+            albumReferences: current.albumReferences,
           },
         }
       : { kind: 'open' };
@@ -643,13 +644,13 @@
    * 追い越すことになる（#323）。
    * </p>
    */
-  const withAlbum = (next: string | null, revision: number): void => {
+  const withAlbum = (next: readonly ArticleAlbumReference[], revision: number): void => {
     const current = view;
     view =
       current.kind === 'editing'
         ? {
             ...current,
-            albumId: next,
+            albumReferences: next,
             target: current.target === null ? current.target : { ...current.target, revision },
           }
         : current;
@@ -659,7 +660,7 @@
    * 参照の付け外しが編集開始時点より後の保存によって断られたときの画面全体の扱い。
    *
    * <p>
-   * 本文保存の競合（{@link rejectionOf}）と同じ `conflicted` 状態にする。入力・タグ・albumId・
+   * 本文保存の競合（{@link rejectionOf}）と同じ `conflicted` 状態にする。入力・タグ・albumReferences・
    * 古い `target` はそのまま保持し、「最新を読み込む」を選ぶまで自動では更新しない（#287・#323）。
    * </p>
    */
@@ -698,8 +699,10 @@
    * 結果をここへ取り込まないと、種別を戻したときに落ちた参照を残っているように見せる。
    * </p>
    */
-  const albumAfterSave = (current: Extract<View, { readonly kind: 'editing' }>): string | null =>
-    current.draft.articleType === 'ALBUM' ? current.albumId : null;
+  const albumAfterSave = (
+    current: Extract<View, { readonly kind: 'editing' }>,
+  ): readonly ArticleAlbumReference[] =>
+    current.draft.articleType === 'ALBUM' ? current.albumReferences : [];
 
   const viewAfterSave = (saved: Saved): View => {
     const current = view;
@@ -711,7 +714,7 @@
         : {
             ...current,
             target: saved.target,
-            albumId: albumAfterSave(current),
+            albumReferences: albumAfterSave(current),
             submission: { kind: 'saved' },
           };
   };
@@ -749,26 +752,36 @@
    * </p>
    */
   const dropsAlbum = (current: Extract<View, { readonly kind: 'editing' }>): boolean =>
-    [current.albumId !== null, current.draft.articleType !== 'ALBUM'].every(Boolean);
+    [current.albumReferences.length > 0, current.draft.articleType !== 'ALBUM'].every(Boolean);
+
+  let editingReferences = $state(false);
 
   const submit = (event: SubmitEvent): void => {
     event.preventDefault();
 
     const current = view;
-    void (current.kind === 'editing' &&
-    recoveryChoice === 'ready' &&
-    submittable(current.submission)
-      ? requested(current)
-      : Promise.resolve());
+    void (editingReferences
+      ? Promise.resolve()
+      : current.kind === 'editing' && recoveryChoice === 'ready' && submittable(current.submission)
+        ? requested(current)
+        : Promise.resolve());
   };
 
   /** 確かめることがあれば確認へ、無ければそのまま保存へ */
   const requested = (current: Extract<View, { readonly kind: 'editing' }>): Promise<void> =>
-    dropsAlbum(current)
+    dropsAlbum(current) && current.albumReferences.length > 1
       ? settled(() => {
-          withSubmission({ kind: 'confirming' });
+          withSubmission({
+            kind: 'refused',
+            message:
+              '複数の作品を参照しています。作品紹介に戻し、個別に参照を外してから種別を変更してください。',
+          });
         })
-      : submitWith(current.session, current.target, current.draft);
+      : dropsAlbum(current)
+        ? settled(() => {
+            withSubmission({ kind: 'confirming' });
+          })
+        : submitWith(current.session, current.target, current.draft);
 
   /** 参照が落ちることを確かめたうえで保存する */
   const confirmSave = (): void => {
@@ -853,10 +866,15 @@
 
   /** タグを付ける先。まだ作られていなければ null */
   const taggedArticleId = $derived(target === null ? null : target.articleId);
-  const albumId = $derived(view.kind === 'editing' ? view.albumId : null);
+  const albumReferences = $derived(view.kind === 'editing' ? view.albumReferences : []);
 
   /** 参照の区画を出すか。参照を持てるのは `ALBUM` 種別だけ（DECISIONS 21） */
   const albumReferable = $derived(draft.articleType === 'ALBUM');
+  const previewIds = $derived(
+    albumReferable
+      ? albumReferences.flatMap((ref) => (ref.albumId === null ? [] : [ref.albumId]))
+      : [],
+  );
 
   const submission = $derived<Submission>(
     view.kind === 'editing' ? view.submission : { kind: 'idle' },
@@ -875,7 +893,9 @@
 
   /** 入力と保存を塞ぐ条件。送信中と、作成後に世代を読めていない状態 */
   const blocked = $derived(
-    [saving, recoveryChoice === 'pending', submission.kind === 'detached'].some(Boolean),
+    [saving, editingReferences, recoveryChoice === 'pending', submission.kind === 'detached'].some(
+      Boolean,
+    ),
   );
 
   const messagesOf = (path: ArticleFieldPath): readonly string[] => errors.byField.get(path) ?? [];
@@ -1071,7 +1091,11 @@
           {#if albumReferable}
             <ArticleAlbumEditor
               {session}
-              {albumId}
+              {albumReferences}
+              disabled={[blocked, conflicted].some(Boolean)}
+              onBusy={(busy: boolean) => {
+                editingReferences = busy;
+              }}
               articleId={taggedArticleId}
               expectedRevision={target === null ? null : target.revision}
               onUnauthorized={lockWithInput}
@@ -1092,7 +1116,7 @@
         {session}
         {draft}
         {tags}
-        albumId={albumReferable ? albumId : null}
+        albumIds={previewIds}
         publishedAt={target?.publishedAt ?? null}
         onUnauthorized={() => {
           lockWithInput('鍵が受け付けられませんでした。鍵を入れ直してください。');

@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
-import { renameArticleOutsideTheScreen } from '../support/admin-api.ts';
+import { deleteAlbum, renameArticleOutsideTheScreen } from '../support/admin-api.ts';
+import { deleteScratchAlbums, seedScratchAlbumDetail } from '../support/scratch-albums.ts';
 import { revokeBrowserSession } from '../support/admin-sessions.ts';
 import { albumArticle, showcase } from '../support/build-fixtures.ts';
 import { stack } from '../support/config.ts';
@@ -520,6 +521,57 @@ test.describe('管理画面の記事のタグ', () => {
  * 押した時点で反映される。
  */
 test.describe('管理画面の記事の作品参照', () => {
+  test.afterEach(deleteScratchAlbums);
+
+  test('3作品の中央を削除した後に失効した参照だけを外し、残りを紹介順で表示する', async ({
+    page,
+  }) => {
+    const article = await seedScratchArticle('複数参照');
+    const a = await seedScratchAlbumDetail('最初');
+    const b = await seedScratchAlbumDetail('中央');
+    const c = await seedScratchAlbumDetail('最後');
+    await openAlbumArticle(page, article.articleId);
+    const link = async (title: string): Promise<void> => {
+      await page.getByLabel(ALBUM_SEARCH_KEYWORD_LABEL).fill(title);
+      await page.getByRole('button', { name: ALBUM_SEARCH_LABEL }).click();
+      await albumCandidatesOf(page).getByRole('button', { name: ALBUM_LINK_LABEL }).click();
+      await expect(linkedAlbumOf(page).filter({ hasText: title })).toBeVisible();
+    };
+    await link(a.title);
+    await link(b.title);
+    await link(c.title);
+    const works = page
+      .frameLocator('iframe[title="公開記事のプレビュー"]')
+      .locator('[data-public-album]');
+    await expect(works).toContainText([a.title, b.title, c.title]);
+    await deleteAlbum(b.albumId);
+    await page.reload();
+    const lost = linkedAlbumOf(page).filter({ hasText: '削除済み' });
+    await expect(lost).toContainText(b.albumId);
+    await lost.getByRole('button', { name: ALBUM_UNLINK_LABEL }).click();
+    await expect(linkedAlbumOf(page)).toHaveCount(2);
+    await page.reload();
+    await expect(linkedAlbumOf(page)).toContainText([a.title, c.title]);
+    await expect(works).toHaveCount(2);
+    await expect(works).toContainText([a.title, c.title]);
+    await page.getByLabel(TYPE_LABEL).selectOption('NOTE');
+    await page.getByRole('button', { name: SAVE_LABEL }).click();
+    await expect(page.getByText(/複数の作品を参照しています/u)).toBeVisible();
+    await page.getByLabel(TYPE_LABEL).selectOption('ALBUM');
+    await page.getByLabel(TITLE_LABEL).fill(`${article.title} 未保存`);
+    await renameArticleOutsideTheScreen(article.articleId, `${article.title} 別の保存`);
+    await linkedAlbumOf(page)
+      .filter({ hasText: a.title })
+      .getByRole('button', { name: ALBUM_UNLINK_LABEL })
+      .click();
+    await expect(page.getByText(CONFLICT_HEADING)).toBeVisible();
+    await expect(page.getByLabel(TITLE_LABEL)).toHaveValue(`${article.title} 未保存`);
+    await expect(linkedAlbumOf(page)).toHaveCount(2);
+    await page.getByRole('button', { name: RELOAD_LABEL }).click();
+    await expect(page.getByLabel(TITLE_LABEL)).toHaveValue(`${article.title} 別の保存`);
+    await expect(linkedAlbumOf(page)).toContainText([a.title, c.title]);
+  });
+
   test('作品を検索して参照し、外せる', async ({ page }) => {
     const article = await seedScratchArticle('作品参照');
 

@@ -141,7 +141,7 @@ const HERO_CLASS =
  * 並びは「基本情報 → 顔（プレイヤーか画像）→ 説明 → 曲目 → 原作の出典 → 補足 → 頒布情報」。
  * 顔は見出しの直後に置き、文より先に絵が入る。
  *
- * 記事へ展開する（embedded）ときは、作品の見出し・発売日・品番を出さない——記事の見出しが作品を名指しており、
+ * 複数作品の紹介では各作品に小見出しを付ける。単独で記事へ展開する（embedded）ときは、作品の見出し・発売日・品番を出さない——記事の見出しが作品を名指しており、
  * 同じ大きさの見出しが2つ並ぶと段差が読めない。発売日は記事の公開日と無ラベルで並ぶと見分けられず、
  * 品番は作品ページの URL と作品ページが持つ。
  */
@@ -150,6 +150,7 @@ export const renderAlbum = (
   assetBasePath: string,
   options: Readonly<{
     embedded?: boolean;
+    showTitle?: boolean;
     defaultArtistName?: string | null;
     bodyParts?: Readonly<{ lead: string; details: string }>;
   }> = {},
@@ -160,7 +161,7 @@ export const renderAlbum = (
     .filter((value) => value !== null)
     .join(" / ");
   const headline = embedded
-    ? ""
+    ? options.showTitle === true ? `<h2 class="text-xl font-semibold">${properNoun(album.title)}</h2>` : ""
     : `<h1 class="text-3xl font-semibold">${properNoun(album.title)}</h1>`;
   const artist =
     album.artistDisplayName === options.defaultArtistName

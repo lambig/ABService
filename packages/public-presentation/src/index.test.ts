@@ -14,7 +14,7 @@ const article: ArticlePresentation = {
   bodyFormat: "PLAIN_TEXT",
   publishedAt: null,
   tags: ["<tag>"],
-  album: null,
+  albums: [],
 };
 const album: AlbumPresentation = {
   albumId: "a/b",
@@ -52,7 +52,7 @@ describe("公開記事の描画", () => {
   });
   it("公開日時と作品詳細を描画し、曲目の後ろにイベントと額を置く", () => {
     const html = renderArticle(
-      { ...article, publishedAt: "2026-08-15T16:00:00Z", album },
+      { ...article, publishedAt: "2026-08-15T16:00:00Z", albums: [album] },
       "/assets",
     );
     expect(html).toContain("2026年8月16日");
@@ -73,7 +73,7 @@ describe("公開記事の描画", () => {
     expect(html).toContain('translate="no"');
   });
   it("頒布情報の節に、日付・名・会場の行とスペース・サークル名の行、価格を置き、スペース番号だけを立てる", () => {
-    const html = renderArticle({ ...article, album }, "/assets");
+    const html = renderArticle({ ...article, albums: [album] }, "/assets");
     expect(html).toContain(
       '<section data-album-distribution class="space-y-2"><h3 class="text-lg font-medium">頒布情報</h3>',
     );
@@ -95,7 +95,7 @@ describe("公開記事の描画", () => {
       originalWorkNote: "「原作」より各曲",
       catalogNumber: "CAT-001",
     };
-    const embedded = renderArticle({ ...article, album: note }, "/assets");
+    const embedded = renderArticle({ ...article, albums: [note] }, "/assets");
     expect(embedded).not.toContain('<h2 class="text-3xl');
     expect(embedded).not.toContain("2026年8月14日");
     expect(embedded).not.toContain("CAT-001");
@@ -139,7 +139,7 @@ describe("公開記事の描画", () => {
   ])("危険な画像URL %s を描画しない", (url) => {
     expect(
       renderArticle(
-        { ...article, album: { ...album, coverImageUrl: url } },
+        { ...article, albums: [{ ...album, coverImageUrl: url }] },
         "/assets",
       ),
     ).not.toContain("<img");
@@ -162,12 +162,12 @@ describe("公開記事の描画", () => {
     const html = renderArticle(
       {
         ...article,
-        album: {
+        albums: [{
           ...album,
           eventName: null,
           coverImageUrl: null,
           basePrice: null,
-        },
+        }],
       },
       "/assets",
     );
@@ -177,12 +177,30 @@ describe("公開記事の描画", () => {
     expect(html).not.toContain("頒布情報");
     expect(html).not.toContain("会場");
   });
+  it("複数作品の曲目と試聴を各見出しの下に並べ、本文と補足は一度ずつ表示する", () => {
+    const second = {
+      ...album,
+      albumId: "second",
+      title: "作品B",
+      externalAudios: [{ url: "https://soundcloud.com/example/test" }],
+      tracks: [{ trackNo: 1, title: "曲B", artistDisplayName: null, tunes: [] }],
+    };
+    const html = renderArticle({
+      ...article, body: "本文A\n\n## 補足C", bodyFormat: "MARKDOWN", albums: [album, second],
+    }, "/assets");
+    expect(html.match(/data-article-body|data-article-details|本文A|補足C/g)).toEqual([
+      "data-article-body", "本文A", "data-article-details", "補足C",
+    ]);
+    expect(html.match(/data-public-album/g)).toHaveLength(2);
+    expect(html).toMatch(/<h2[^>]*>.*?&lt;album&gt;.*?&lt;track&gt;.*?<h2[^>]*>.*?作品B.*?data-album-audio.*?曲B/s);
+    expect(html).not.toContain("作品の説明");
+  });
   it("記事は本文を一度だけ表示し、説明の直後に曲目、補足を置く", () => {
     const withAudio = {
       ...album,
       externalAudios: [{ url: "https://soundcloud.com/example/test" }],
     };
-    const html = renderArticle({ ...article, body: "説明文\n\n## 頒布の案内\n\n補足本文", bodyFormat: "MARKDOWN", album: withAudio }, "/assets");
+    const html = renderArticle({ ...article, body: "説明文\n\n## 頒布の案内\n\n補足本文", bodyFormat: "MARKDOWN", albums: [withAudio] }, "/assets");
     expect(html.indexOf("data-album-audio")).toBeLessThan(
       html.indexOf("prose-body"),
     );
@@ -209,7 +227,7 @@ describe("公開記事の描画", () => {
   it("説明文が無く注意事項から始まる場合も、注意事項は曲目より下に置く", () => {
     const body = "## 注意事項\n\n保持する注記\n\n## 頒布案内\n\n店舗への案内";
     const standalone = renderAlbum({ ...album, description: body }, "/assets");
-    const embedded = renderArticle({ ...article, body, bodyFormat: "MARKDOWN", album }, "/assets");
+    const embedded = renderArticle({ ...article, body, bodyFormat: "MARKDOWN", albums: [album] }, "/assets");
     for (const html of [standalone, embedded]) {
       expect(html.indexOf("data-album-tracks")).toBeLessThan(html.indexOf("注意事項"));
       expect(html.indexOf("注意事項")).toBeLessThan(html.indexOf("頒布案内"));
