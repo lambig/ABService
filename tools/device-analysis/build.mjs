@@ -34,6 +34,13 @@ if(process.argv.includes('--verify')){
   const cargoHome=process.env.CARGO_HOME;assert.ok(cargoHome,'Set CARGO_HOME');
   mkdirSync(path.join(root,'.cargo'),{recursive:true});
   writeFileSync(path.join(root,'.cargo/config.toml'),'[source.crates-io]\nreplace-with = "vendored-sources"\n[source.vendored-sources]\ndirectory = "vendor"\n');
+  if(process.argv.includes('--native-hcqt')){
+    const target=path.resolve(root,'../musical-analysis/pc/build');mkdirSync(target,{recursive:true});
+    const flags=['--remap-path-prefix',`${root.replaceAll('\\','/')}=/analysis/`,'--remap-path-prefix',`${cargoHome.replaceAll('\\','/')}=/cargo`];
+    execFileSync(cargo,['build','--manifest-path',path.join(root,'hcqt/Cargo.toml'),'--features','pc','--release','--locked','--offline'],{cwd:root,stdio:'inherit',env:{...process.env,CARGO_ENCODED_RUSTFLAGS:flags.join('\x1f')}});
+    const file=process.platform==='win32'?'hcqt_port.dll':process.platform==='darwin'?'libhcqt_port.dylib':'libhcqt_port.so';
+    copyFileSync(path.join(root,'hcqt/target/release',file),path.join(target,file));
+  }else{
   for(const [dir,name] of [['hcqt','hcqt_port'],['melody','device_melody_feasibility']]){
     const flags=['-C','target-feature=+simd128','-C','link-arg=--max-memory=268435456','--remap-path-prefix',`${root.replaceAll('\\','/')}=/analysis/`,'--remap-path-prefix',`${cargoHome.replaceAll('\\','/')}=/cargo`];
     execFileSync(cargo,['build','--manifest-path',path.join(root,dir,'Cargo.toml'),'--target','wasm32-unknown-unknown','--release','--locked','--offline'],{cwd:root,stdio:'inherit',env:{...process.env,CARGO_ENCODED_RUSTFLAGS:flags.join('\x1f')}});
@@ -42,4 +49,5 @@ if(process.argv.includes('--verify')){
   for(const dir of ['input','harmony'])execFileSync(process.execPath,[path.join(root,dir,'build.mjs')],{cwd:path.join(root,dir),stdio:'inherit'});
   for(const [dir,name] of [['input','flac.wasm'],['input','soxr.wasm'],['harmony','stream-harmony.wasm']])copyFileSync(path.join(root,dir,name),path.join(assets,name));
   writeFileSync(path.join(root,'build.json'),JSON.stringify(record(),null,2)+'\n');
+  }
 }

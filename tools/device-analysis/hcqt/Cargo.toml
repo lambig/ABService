@@ -3,6 +3,8 @@ name = "hcqt-port"
 version = "0.1.0"
 edition = "2021"
 publish = false
+[features]
+pc = ["rustfft/avx", "rustfft/sse"]
 [lib]
 crate-type = ["cdylib"]
 [dependencies]
