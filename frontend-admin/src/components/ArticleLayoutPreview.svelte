@@ -39,9 +39,11 @@
         readonly name: string;
         readonly copyrightHolder: string | null;
         readonly albums: readonly AdminAlbumDetail[];
+        readonly missing: readonly string[];
         readonly defaultArtistName: string | null;
       };
   let view = $state<View>({ kind: 'loading' });
+  const missingIds = $derived(view.kind === 'ready' ? view.missing : []);
   let generation = $state(0);
   let frameDocument = $state.raw<Document | null>(null);
   onDestroy(() => {
@@ -62,11 +64,15 @@
     ]);
     const result: ApiResult<unknown> = albums.find((item) => item.kind === 'unauthorized') ?? site;
     const loaded = albums.flatMap((item) => (item.kind === 'ok' ? [item.value] : []));
+    const missing = currentAlbumIds.filter((_id, index) => {
+      const item = albums[index];
+      return item?.kind === 'failed' && item.status === 404;
+    });
     return request !== generation
       ? undefined
       : applySessionResult(currentSession, result, () => {
           view =
-            site.kind === 'ok' && loaded.length === currentAlbumIds.length
+            site.kind === 'ok' && loaded.length + missing.length === currentAlbumIds.length
               ? {
                   kind: 'ready',
                   name: site.value.find((item) => item.key === 'site.name')?.content ?? 'Site',
@@ -74,6 +80,7 @@
                     site.value.find((item) => item.key === 'footer.copyright.holder')?.content ??
                     null,
                   albums: loaded,
+                  missing,
                   defaultArtistName:
                     site.value.find((item) => item.key === 'site.artist')?.content ?? null,
                 }
@@ -143,7 +150,9 @@
       ],
       [
         '[data-article-body]',
-        albumIds.length === 0 ? renderArticleBody(draft, PUBLIC_ASSET_BASE_PATH) : parts.lead,
+        view.kind === 'ready' && view.albums.length === 0
+          ? renderArticleBody(draft, PUBLIC_ASSET_BASE_PATH)
+          : parts.lead,
       ],
       ['[data-article-details]', parts.details],
     ] as const;
@@ -204,6 +213,13 @@
       >再試行</Button
     >
   {:else}
+    {#if missingIds.length > 0}
+      <p role="alert" class="text-destructive text-sm">
+        見つからない作品（{missingIds.join(
+          '、',
+        )}）を除いて表示しています。入力は保持しています。記事を読み直す前に、未保存の本文を控えてください。
+      </p>
+    {/if}
     <Button type="button" variant="outline" onclick={() => void load(session, albumIds)}
       >関連情報を更新</Button
     >

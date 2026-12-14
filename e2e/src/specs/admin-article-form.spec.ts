@@ -544,8 +544,23 @@ test.describe('管理画面の記事の作品参照', () => {
       .frameLocator('iframe[title="公開記事のプレビュー"]')
       .locator('[data-public-album]');
     await expect(works).toContainText([a.title, b.title, c.title]);
+    const body = page.getByLabel(BODY_LABEL, { exact: true });
+    await body.fill('未保存の紹介文');
     await deleteAlbum(b.albumId);
-    await page.reload();
+    await page.getByRole('button', { name: '関連情報を更新' }).click();
+    await expect(works).toHaveCount(2);
+    await expect(works).toContainText([a.title, c.title]);
+    await expect(page.getByRole('alert').filter({ hasText: b.albumId })).toBeVisible();
+    const previewBody = page
+      .frameLocator('iframe[title="公開記事のプレビュー"]')
+      .locator('[data-article-body]');
+    await expect(previewBody).toContainText('未保存の紹介文');
+    await body.fill('続きを編集中');
+    await expect(previewBody).toContainText('続きを編集中');
+    await page.getByRole('button', { name: SAVE_LABEL }).click();
+    await expect(page.getByText(CONFLICT_HEADING)).toBeVisible();
+    await expect(body).toHaveValue('続きを編集中');
+    await page.getByRole('button', { name: RELOAD_LABEL }).click();
     const lost = linkedAlbumOf(page).filter({ hasText: '削除済み' });
     await expect(lost).toContainText(b.albumId);
     await lost.getByRole('button', { name: ALBUM_UNLINK_LABEL }).click();
