@@ -72,19 +72,30 @@ class AlbumPreconditionsRestIntegrationTest {
      * 事前に問うた内容が、実行後に返る内容と一致することを確かめる。ここがずれると事前確認の意味が失われる。
      */
     @Test
-    @DisplayName("削除の前提として返った記事は、実際に削除したときの影響一覧と一致する")
+    @DisplayName("同じ状態なら削除の照会と実行で対象記事と記事ごとの非公開化が一致する")
     void deletionPreconditionsMatchTheActualOutcome() {
         final var albumId = createPublishedAlbum("一致テストアルバム");
         final var publishedId = createPublishedAlbumArticle("一致テスト公開記事", albumId);
         final var draftId = createAlbumArticle("一致テスト下書き記事", albumId);
 
-        authorized().when().get("/api/v1/admin/albums/" + albumId + "/preconditions?operation=delete")
+        final var published = "find { it.articleId == '%s' }".formatted(publishedId);
+        final var draft = "find { it.articleId == '%s' }".formatted(draftId);
+        final var preview = authorized().get("/api/v1/admin/albums/" + albumId + "/preconditions?operation=delete")
                 .then().statusCode(200)
-                .body("deletion.affectedArticles.articleId", hasItems(publishedId, draftId));
+                .body("deletion.affectedArticles.size()", equalTo(2))
+                .body("deletion.affectedArticles.articleId", hasItems(publishedId, draftId))
+                .body("deletion.affectedArticles." + published + ".becomesUnpublished", equalTo(true))
+                .body("deletion.affectedArticles." + draft + ".becomesUnpublished", equalTo(false))
+                .extract().jsonPath();
+
+        final Boolean forPublished = preview.get("deletion.affectedArticles." + published + ".becomesUnpublished");
+        final Boolean forDraft = preview.get("deletion.affectedArticles." + draft + ".becomesUnpublished");
 
         authorized().when().delete("/api/v1/albums/" + albumId).then().statusCode(200)
                 .body("affectedArticles.size()", equalTo(2))
-                .body("affectedArticles.articleId", hasItems(publishedId, draftId));
+                .body("affectedArticles.articleId", hasItems(publishedId, draftId))
+                .body("affectedArticles." + published + ".unpublished", equalTo(forPublished))
+                .body("affectedArticles." + draft + ".unpublished", equalTo(forDraft));
     }
 
     @Test
