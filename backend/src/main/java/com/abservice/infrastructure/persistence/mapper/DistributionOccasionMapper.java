@@ -1,5 +1,6 @@
 package com.abservice.infrastructure.persistence.mapper;
 
+import com.abservice.domain.model.aggregate.event.EventOccurrence;
 import com.abservice.domain.model.aggregate.album.Album;
 import com.abservice.domain.model.aggregate.distribution.DistributionLine;
 import com.abservice.domain.model.aggregate.distribution.DistributionOccasion;
@@ -33,6 +34,9 @@ public final class DistributionOccasionMapper {
     public static DistributionOccasion toDomain(DistributionOccasionTableRecord record) {
         return DistributionOccasion.reconstruct(
                 new DistributionOccasion.Id(record.getDomainId()),
+                Optional.ofNullable(record.getEventDomainId())
+                        .map(EventOccurrence.Id::new)
+                        .orElse(null),
                 new DistributionContext(
                         record.getName(),
                         record.getChannel(),
@@ -73,6 +77,10 @@ public final class DistributionOccasionMapper {
         return target.setName(
                 source.context()
                         .name())
+                .setEventDomainId(
+                        Optional.ofNullable(source.eventId())
+                                .map(EventOccurrence.Id::value)
+                                .orElse(null))
                 .setChannel(
                         source.context()
                                 .channel())

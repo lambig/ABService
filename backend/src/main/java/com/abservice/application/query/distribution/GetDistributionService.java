@@ -7,6 +7,9 @@ import com.abservice.domain.exception.ValidationException;
 import com.abservice.domain.model.aggregate.distribution.DistributionOccasion;
 import com.abservice.infrastructure.persistence.datasource.DistributionOccasionDataSource;
 import com.abservice.infrastructure.persistence.datasource.AlbumDataSource;
+import com.abservice.infrastructure.persistence.datasource.EventOccurrenceDataSource;
+import com.abservice.infrastructure.persistence.entity.EventOccurrenceTableRecord;
+import org.jspecify.annotations.Nullable;
 import com.abservice.infrastructure.persistence.entity.DistributionOccasionTableRecord;
 import com.abservice.infrastructure.persistence.entity.DistributionLineTableRecord;
 import com.abservice.infrastructure.persistence.entity.AlbumTableRecord;
@@ -30,6 +33,7 @@ import lombok.AllArgsConstructor;
 public class GetDistributionService implements QueryService<GetDistributionQuery, DistributionDetailView> {
     private final DistributionOccasionDataSource dataSource;
     private final AlbumDataSource albums;
+    private final EventOccurrenceDataSource events;
     @Override
     @WithSession
     public Uni<DistributionDetailView> query(GetDistributionQuery query) {
@@ -44,6 +48,17 @@ public class GetDistributionService implements QueryService<GetDistributionQuery
                 .flatMap(this::detail);
     }
     private Uni<DistributionDetailView> detail(DistributionOccasionTableRecord occasion) {
+        return Optional.ofNullable(occasion.getEventDomainId())
+                .map(
+                        id -> events.find("domainId", id)
+                                .firstResult()
+                                .map(EventOccurrenceTableRecord::getName)
+                                .flatMap(name -> withLines(occasion, name)))
+                .orElseGet(() -> withLines(occasion, null));
+    }
+
+    private Uni<DistributionDetailView> withLines(DistributionOccasionTableRecord occasion,
+            @Nullable String eventName) {
         final var ids = occasion.getLines()
                 .stream()
                 .map(DistributionLineTableRecord::getActiveAlbumId)
@@ -52,12 +67,17 @@ public class GetDistributionService implements QueryService<GetDistributionQuery
                 .toList();
         return ids.isEmpty()
                 ? Uni.createFrom()
-                        .item(toView(occasion, Map.of()))
+                        .item(
+                                toView(
+                                        occasion,
+                                        eventName,
+                                        Map.of()))
                 : albums.find("domainId in ?1", ids)
                         .list()
                         .map(
                                 values -> toView(
                                         occasion,
+                                        eventName,
                                         values.stream()
                                                 .collect(
                                                         Collectors.toUnmodifiableMap(
@@ -66,9 +86,11 @@ public class GetDistributionService implements QueryService<GetDistributionQuery
     }
 
     private static DistributionDetailView toView(DistributionOccasionTableRecord value,
+            @Nullable String eventName,
             Map<String, AlbumTableRecord> albums) {
         return new DistributionDetailView(value.getDomainId(), value.getVersion(), value.getName(), value.getChannel(),
                 value.getDistributor(), value.getRegion(), value.getStartsOn(), value.getEndsOn(), value.getStatus(),
+                value.getEventDomainId(), eventName,
                 value.getLines()
                         .stream()
                         .map(line -> lineView(line, albums))

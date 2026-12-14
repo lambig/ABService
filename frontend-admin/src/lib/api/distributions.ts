@@ -39,11 +39,63 @@ export const listDistributions = (
   page = 0,
 ): Promise<ApiResult<DistributionPage>> =>
   request('GET', `/api/v1/admin/distributions?page=${String(page)}&size=20`, session);
-export const getDistribution = (
+const nonBlank = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim().length > 0;
+const nullableText = (value: unknown): boolean =>
+  value === null ? true : typeof value === 'string';
+const validPrice = (price: DistributionPrice | null): boolean =>
+  price === null
+    ? true
+    : typeof price === 'object' &&
+      Number.isInteger(price.amount) &&
+      price.amount >= 0 &&
+      price.amount <= 2147483647 &&
+      nonBlank(price.currencyCode);
+const validLine = (line: DistributionLine | null): boolean =>
+  line !== null &&
+  nonBlank(line.id) &&
+  nonBlank(line.albumId) &&
+  nullableText(line.albumTitle) &&
+  (line.albumPublic === null ? true : typeof line.albumPublic === 'boolean') &&
+  validPrice(line.price) &&
+  nullableText(line.acquisitionMethod) &&
+  nullableText(line.albumReferenceLostAt);
+/** 関連付けの応答も編集内容全体を置き換えるため、明細まで確認する。 */
+const validDetail = (value: DistributionDetail | null, id: string): value is DistributionDetail =>
+  value !== null &&
+  value.id === id &&
+  Number.isInteger(value.revision) &&
+  value.revision >= 0 &&
+  value.revision <= 2147483647 &&
+  nonBlank(value.name) &&
+  nonBlank(value.channel) &&
+  typeof value.distributor === 'string' &&
+  typeof value.region === 'string' &&
+  nullableText(value.startsOn) &&
+  nullableText(value.endsOn) &&
+  typeof value.status === 'string' &&
+  Object.hasOwn(DISTRIBUTION_STATUS, value.status) &&
+  (value.eventId === null
+    ? value.eventName === null
+    : nonBlank(value.eventId) && nonBlank(value.eventName)) &&
+  Array.isArray(value.lines) &&
+  value.lines.every(validLine) &&
+  new Set(value.lines.map((line) => line.id)).size === value.lines.length;
+export const getDistribution = async (
   session: AdminSession,
   id: string,
-): Promise<ApiResult<DistributionDetail>> =>
-  request('GET', `/api/v1/admin/distributions/${encodeURIComponent(id)}`, session);
+): Promise<ApiResult<DistributionDetail>> => {
+  const result = await request<DistributionDetail>(
+    'GET',
+    `/api/v1/admin/distributions/${encodeURIComponent(id)}`,
+    session,
+  );
+  return result.kind !== 'ok'
+    ? result
+    : validDetail(result.value, id)
+      ? result
+      : { kind: 'failed', reason: 'invalid-response', message: '頒布機会の詳細を確認できません。' };
+};
 export const createDistribution = (
   session: AdminSession,
   fields: DistributionContext,
@@ -63,6 +115,32 @@ export const updateDistributionContext = (
     ...fields,
     expectedRevision: target.revision,
   } satisfies Schemas['ChangeDistributionContextRequest']);
+export const changeDistributionEvent = async (
+  session: AdminSession,
+  target: DistributionTarget,
+  eventId: string | null,
+): Promise<ApiResult<DistributionDetail>> => {
+  const path = `/api/v1/distributions/${encodeURIComponent(target.id)}/event`;
+  const result = await (eventId === null
+    ? request<DistributionDetail>(
+        'DELETE',
+        `${path}?expectedRevision=${String(target.revision)}`,
+        session,
+      )
+    : request<DistributionDetail>('PUT', `${path}/${encodeURIComponent(eventId)}`, session, {
+        expectedRevision: target.revision,
+      } satisfies Schemas['DistributionRevisionRequest']));
+  const value = result.kind === 'ok' ? result.value : null;
+  return result.kind !== 'ok'
+    ? result
+    : validDetail(value, target.id) && value.eventId === eventId && value.revision > target.revision
+      ? result
+      : {
+          kind: 'failed',
+          reason: 'invalid-response',
+          message: '開催回の関連付け結果を確認できません。',
+        };
+};
 export const addDistributionLine = (
   session: AdminSession,
   target: DistributionTarget,

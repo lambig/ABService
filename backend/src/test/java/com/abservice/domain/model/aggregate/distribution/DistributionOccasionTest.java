@@ -475,6 +475,7 @@ class DistributionOccasionTest {
         assertThatThrownBy(
                 () -> DistributionOccasion.reconstruct(
                         id,
+                        null,
                         CONTEXT,
                         new DistributionStatus.Draft(),
                         List.of(line, duplicateId)))
@@ -482,6 +483,7 @@ class DistributionOccasionTest {
         assertThatThrownBy(
                 () -> DistributionOccasion.reconstruct(
                         id,
+                        null,
                         CONTEXT,
                         new DistributionStatus.Draft(),
                         List.of(line, duplicateAlbum)))
@@ -489,6 +491,7 @@ class DistributionOccasionTest {
         assertThatThrownBy(
                 () -> DistributionOccasion.reconstruct(
                         id,
+                        null,
                         CONTEXT,
                         new DistributionStatus.Confirmed(),
                         List.of(incomplete)))
@@ -496,6 +499,7 @@ class DistributionOccasionTest {
         assertThatThrownBy(
                 () -> DistributionOccasion.reconstruct(
                         id,
+                        null,
                         CONTEXT,
                         new DistributionStatus.Confirmed(),
                         List.of()))
@@ -514,6 +518,7 @@ class DistributionOccasionTest {
         final var source = new ArrayList<>(List.of(line));
         final var restored = DistributionOccasion.reconstruct(
                 DistributionOccasion.Id.generate(),
+                null,
                 CONTEXT,
                 new DistributionStatus.Confirmed(),
                 source);
@@ -528,6 +533,7 @@ class DistributionOccasionTest {
         assertThatThrownBy(
                 () -> DistributionOccasion.reconstruct(
                         restored.id(),
+                        null,
                         CONTEXT,
                         null,
                         List.of(line)))
@@ -536,11 +542,13 @@ class DistributionOccasionTest {
                 () -> DistributionOccasion.reconstruct(
                         restored.id(),
                         null,
+                        null,
                         restored.status(),
                         List.of(line)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(
                 () -> DistributionOccasion.reconstruct(
+                        null,
                         null,
                         CONTEXT,
                         restored.status(),
@@ -549,6 +557,7 @@ class DistributionOccasionTest {
         assertThatThrownBy(
                 () -> DistributionOccasion.reconstruct(
                         restored.id(),
+                        null,
                         CONTEXT,
                         restored.status(),
                         null))
@@ -557,6 +566,7 @@ class DistributionOccasionTest {
         assertThatThrownBy(
                 () -> DistributionOccasion.reconstruct(
                         restored.id(),
+                        null,
                         CONTEXT,
                         restored.status(),
                         source))

@@ -33,6 +33,8 @@ public class DistributionOccasionTableRecord extends AuditableTableRecord<Distri
     private Long distributionOccasionId;
     @Column(name = "domain_id", nullable = false, unique = true)
     private String domainId;
+    @Column(name = "event_domain_id")
+    private String eventDomainId;
     @Column(name = "name", nullable = false)
     private String name;
     @Column(name = "channel", nullable = false)

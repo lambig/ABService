@@ -29,10 +29,40 @@ export const eventFailureText = (result: Exclude<ApiResult<unknown>, { kind: 'ok
         result.problem?.detail ?? result.message,
         ...(result.problem?.errors ?? []).map((error) => `${error.field}: ${error.message}`),
       ].join('\n');
-export const listEvents = (session: AdminSession, page = 0): Promise<ApiResult<EventPage>> =>
-  request('GET', `/api/v1/admin/events?page=${String(page)}&size=20`, session);
 const nonEmpty = (value: unknown): value is string =>
   typeof value === 'string' && value.trim().length > 0;
+const validSummary = (item: EventPage['items'][number] | null): boolean =>
+  item !== null &&
+  nonEmpty(item.id) &&
+  nonEmpty(item.name) &&
+  Number.isInteger(item.dayCount) &&
+  item.dayCount >= 0;
+export const listEvents = async (
+  session: AdminSession,
+  page = 0,
+): Promise<ApiResult<EventPage>> => {
+  const result = await request<EventPage>(
+    'GET',
+    `/api/v1/admin/events?page=${String(page)}&size=20`,
+    session,
+  );
+  const value = result.kind === 'ok' ? result.value : null;
+  return result.kind !== 'ok'
+    ? result
+    : value !== null &&
+        value.page === page &&
+        Number.isInteger(value.totalPages) &&
+        value.totalPages >= 0 &&
+        Array.isArray(value.items) &&
+        value.items.every(validSummary) &&
+        new Set(value.items.map((item) => item.id)).size === value.items.length
+      ? result
+      : {
+          kind: 'failed',
+          reason: 'invalid-response',
+          message: '開催回一覧の応答を確認できません。',
+        };
+};
 const validDay = (day: EventDay | null): boolean =>
   day !== null &&
   nonEmpty(day.id) &&
