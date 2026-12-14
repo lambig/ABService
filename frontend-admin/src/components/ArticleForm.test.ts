@@ -42,6 +42,7 @@ const detail = {
   publishedAt: null,
   updatedAtBusiness: null,
   publicFlag: false,
+  distributionIds: [],
   tags: [],
 } satisfies AdminArticleDetail;
 

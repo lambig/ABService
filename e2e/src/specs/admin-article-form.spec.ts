@@ -163,6 +163,54 @@ const openWithKey = async (page: Page, url: string): Promise<void> => {
 /* 検査の中で作った記事を残さない。残ると次回の組み立てに混ざり、公開サイトの母集団の前提を壊す */
 test.afterEach(deleteScratchArticles);
 
+test('頒布機会の参照は本文と別に反映し、競合時は入力と参照を保つ', async ({ page }) => {
+  const article = await seedScratchArticle('頒布参照');
+  const name = `通販 ${article.articleId}`;
+  await openWithKey(page, `${stack.adminBaseUrl}/distributions`);
+  await page.getByRole('link', { name: '頒布機会を登録', exact: true }).click();
+  await page.getByLabel('頒布機会名', { exact: true }).fill(name);
+  await page.getByLabel('経路', { exact: true }).fill('通販');
+  await page.getByRole('button', { name: '草案を登録', exact: true }).click();
+  await expect(page).toHaveURL(/distributionId=/u);
+
+  await page.goto(`${EDIT_ARTICLE_URL}?articleId=${article.articleId}`);
+  const title = page.getByLabel(TITLE_LABEL);
+  const linked = page.getByRole('list', { name: '参照中の頒布機会' });
+  const remove = linked.getByRole('button', { name: '参照を外す' });
+  const alternate = `${article.title} 別の操作`;
+  await title.fill('入力中');
+  await page.getByRole('button', { name: '頒布機会を探す' }).click();
+  await page
+    .getByRole('list', { name: '頒布機会の候補' })
+    .getByRole('listitem')
+    .filter({ hasText: name })
+    .getByRole('button', { name: 'この記事で参照する' })
+    .click();
+  await expect(linked).toContainText(name);
+  await expect(title).toHaveValue('入力中');
+  await page.reload();
+  await expect(title).toHaveValue(article.title);
+  await page.getByRole('button', { name: '退避した入力を復元する' }).click();
+  await expect(title).toHaveValue('入力中');
+  await expect(linked).toContainText(name);
+  await title.fill('未保存');
+  await renameArticleOutsideTheScreen(article.articleId, alternate);
+  await remove.click();
+  await expect(page.getByText(CONFLICT_HEADING)).toBeVisible();
+  await expect(title).toHaveValue('未保存');
+  await expect(linked).toContainText(name);
+  await page.getByRole('button', { name: RELOAD_LABEL }).click();
+  await expect(title).toHaveValue(alternate);
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+  await title.fill(article.title);
+  await page.getByRole('button', { name: SAVE_LABEL }).click();
+  await expect(page.getByText(SAVED_NOTICE)).toBeVisible();
+  await page.reload();
+  await expect(title).toHaveValue(article.title);
+  await expect(linked.getByRole('listitem')).toHaveCount(0);
+});
+
 test.describe('管理画面の記事の編集', () => {
   test('一覧から編集を開くと、登録されている値が入っている', async ({ page }) => {
     const article = await seedScratchArticle('編集');

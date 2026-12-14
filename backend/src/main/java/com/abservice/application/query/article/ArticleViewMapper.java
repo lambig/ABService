@@ -74,6 +74,7 @@ final class ArticleViewMapper {
                 entity.getUpdatedAtBusiness(),
                 Optional.ofNullable(entity.getIsPublic())
                         .orElse(false),
+                entity.getDistributionIds().stream().sorted().toList(),
                 tags);
     }
 

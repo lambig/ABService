@@ -6,6 +6,7 @@
   import SessionControls from '$components/SessionControls.svelte';
   import MarkupInput from '$components/MarkupInput.svelte';
   import ApiKeyForm from '$components/ApiKeyForm.svelte';
+  import ArticleDistributionEditor from '$components/ArticleDistributionEditor.svelte';
   import ArticleAlbumEditor from '$components/ArticleAlbumEditor.svelte';
   import ArticleTagsEditor from '$components/ArticleTagsEditor.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
@@ -163,6 +164,7 @@
     draft: ArticleDraft;
     tags: readonly AdminArticleTag[];
     albumReferences: readonly ArticleAlbumReference[];
+    distributionIds: readonly string[];
   }>;
 
   /**
@@ -225,6 +227,7 @@
          * 保存の前に確認するかどうかの判断にも使う。
          */
         readonly albumReferences: readonly ArticleAlbumReference[];
+        readonly distributionIds: readonly string[];
         readonly submission: Submission;
       };
 
@@ -269,6 +272,7 @@
     draft: ArticleDraft,
     tags: readonly AdminArticleTag[],
     albumReferences: readonly ArticleAlbumReference[],
+    distributionIds: readonly string[],
   ): View => ({
     kind: 'editing',
     session,
@@ -276,6 +280,7 @@
     draft,
     tags,
     albumReferences,
+    distributionIds,
     submission: { kind: 'idle' },
   });
 
@@ -304,6 +309,7 @@
           draftOf(result.value),
           result.value.tags,
           albumReferencesOf(result.value),
+          result.value.distributionIds,
         )
       : result.kind === 'unauthorized'
         ? {
@@ -325,7 +331,7 @@
 
   /** 新規作成は読み込むものが無い。鍵だけを確かめて入力へ入る */
   const start = (session: AdminSession): void => {
-    view = editing(session, null, EMPTY_DRAFT, [], []);
+    view = editing(session, null, EMPTY_DRAFT, [], [], []);
   };
 
   const unspecify = (): void => {
@@ -382,6 +388,7 @@
             resumption.pending.draft,
             resumption.pending.tags,
             resumption.pending.albumReferences,
+            resumption.pending.distributionIds,
           );
         })
       : resumption.kind === 'load'
@@ -615,6 +622,7 @@
             draft: current.draft,
             tags: current.tags,
             albumReferences: current.albumReferences,
+            distributionIds: current.distributionIds,
           },
         }
       : { kind: 'open' };
@@ -644,6 +652,14 @@
    * 追い越すことになる（#323）。
    * </p>
    */
+  const withDistributions = (distributionIds: readonly string[], revision: number): void => {
+    const current = view;
+    view =
+      current.kind === 'editing' && current.target !== null
+        ? { ...current, distributionIds, target: { ...current.target, revision } }
+        : current;
+  };
+
   const withAlbum = (next: readonly ArticleAlbumReference[], revision: number): void => {
     const current = view;
     view =
@@ -664,7 +680,7 @@
    * 古い `target` はそのまま保持し、「最新を読み込む」を選ぶまで自動では更新しない（#287・#323）。
    * </p>
    */
-  const albumOperationConflicted = (): void => {
+  const referenceOperationConflicted = (): void => {
     withSubmission({ kind: 'conflicted' });
   };
 
@@ -866,6 +882,7 @@
 
   /** タグを付ける先。まだ作られていなければ null */
   const taggedArticleId = $derived(target === null ? null : target.articleId);
+  const distributionIds = $derived(view.kind === 'editing' ? view.distributionIds : []);
   const albumReferences = $derived(view.kind === 'editing' ? view.albumReferences : []);
 
   /** 参照の区画を出すか。参照を持てるのは `ALBUM` 種別だけ（DECISIONS 21） */
@@ -1088,6 +1105,21 @@
             onChanged={withTags}
           />
 
+          {#if target !== null}
+            <ArticleDistributionEditor
+              {session}
+              {distributionIds}
+              articleId={target.articleId}
+              expectedRevision={target.revision}
+              disabled={[blocked, conflicted].some(Boolean)}
+              onBusy={(busy: boolean) => {
+                editingReferences = busy;
+              }}
+              onUnauthorized={lockWithInput}
+              onChanged={withDistributions}
+              onConflict={referenceOperationConflicted}
+            />
+          {/if}
           {#if albumReferable}
             <ArticleAlbumEditor
               {session}
@@ -1100,7 +1132,7 @@
               expectedRevision={target === null ? null : target.revision}
               onUnauthorized={lockWithInput}
               onChanged={withAlbum}
-              onConflict={albumOperationConflicted}
+              onConflict={referenceOperationConflicted}
             />
           {/if}
         {/key}
