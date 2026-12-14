@@ -12,6 +12,7 @@ import com.abservice.test.CleanDatabase;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import io.restassured.response.ValidatableResponse;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -566,4 +567,102 @@ class DistributionRestIntegrationTest {
         }
     }
 
+    @Test
+    @DisplayName("お品書きは管理者だけが取得し、公開した作品だけを候補に残す")
+    void menuForPublishedAlbums() {
+        final var id = create("Menu");
+        final var path = ADMIN + "/" + id + "/menu";
+        given().get(path).then().statusCode(401);
+        authorized().get(ADMIN + "/invalid/menu").then().statusCode(400);
+        authorized().get(ADMIN + "/" + UUID.randomUUID() + "/menu").then().statusCode(404);
+        authorized().get(path).then().statusCode(200)
+                .body("lines.size()", equalTo(0))
+                .body("days.size()", equalTo(0));
+        final var work = album("First");
+        add(
+                id,
+                work,
+                complete(500),
+                200);
+        authorized().get(path).then().statusCode(200).body("lines.size()", equalTo(0));
+        authorized().post("/api/v1/albums/" + work + "/publish").then().statusCode(200);
+        authorized().get(path).then().statusCode(200)
+                .body("lines[0].albumId", equalTo(work))
+                .body("lines[0].title", equalTo("First"))
+                .body("lines[0].amount", equalTo(500))
+                .body("lines[0].fractionDigits", equalTo(0))
+                .body("lines[0].intros.size()", equalTo(0));
+        authorized().delete("/api/v1/albums/" + work).then().statusCode(200);
+        authorized().get(path).then().statusCode(200).body("lines.size()", equalTo(0));
+    }
+    @Test
+    @DisplayName("公開記事の短文は直接紹介した各作品だけに現れ、公開を取り下げると消える")
+    void sharedMenuIntro() {
+        final var id = create("Shared");
+        final var path = ADMIN + "/" + id + "/menu";
+        final var first = album("First");
+        final var second = album("Second");
+        final var third = album("Third");
+        for (final var work : List.of(
+                first,
+                second,
+                third)) {
+            authorized().post("/api/v1/albums/" + work + "/publish").then().statusCode(200);
+            add(
+                    id,
+                    work,
+                    complete(500),
+                    200);
+        }
+        final String blank = authorized().contentType(ContentType.JSON)
+                .body(
+                        Map.of(
+                                "title",
+                                "No visible description",
+                                "articleType",
+                                "ALBUM",
+                                "body",
+                                "Example",
+                                "bodyFormat",
+                                "PLAIN_TEXT",
+                                "introShort",
+                                "\u00a0"))
+                .post("/api/v1/articles").then().statusCode(201).extract().path("articleId");
+        final int revision = authorized().get("/api/v1/admin/articles/" + blank).then().statusCode(200).extract()
+                .path("revision");
+        authorized().queryParam("expectedRevision", revision).put("/api/v1/articles/" + blank + "/albums/" + first)
+                .then().statusCode(200);
+        authorized().post("/api/v1/articles/" + blank + "/publish").then().statusCode(200);
+        final String article = authorized().contentType(ContentType.JSON)
+                .body(
+                        Map.of(
+                                "title",
+                                "First and second",
+                                "articleType",
+                                "ALBUM",
+                                "body",
+                                "Example",
+                                "bodyFormat",
+                                "PLAIN_TEXT",
+                                "introShort",
+                                "Short"))
+                .post("/api/v1/articles").then().statusCode(201).extract().path("articleId");
+        for (final var work : List.of(first, second)) {
+            final int version = authorized().get("/api/v1/admin/articles/" + article).then().statusCode(200).extract()
+                    .path("revision");
+            authorized().queryParam("expectedRevision", version).put("/api/v1/articles/" + article + "/albums/" + work)
+                    .then().statusCode(200);
+        }
+        authorized().get(path).then().statusCode(200).body("lines[0].intros.size()", equalTo(0));
+        authorized().post("/api/v1/articles/" + article + "/publish").then().statusCode(200);
+        authorized().get(path).then().statusCode(200)
+                .body("lines[0].intros.size()", equalTo(1))
+                .body("lines[0].intros[0].articleId", equalTo(article))
+                .body("lines[1].intros[0].introShort", equalTo("Short"))
+                .body("lines[2].intros.size()", equalTo(0));
+        authorized().post("/api/v1/articles/" + article + "/unpublish").then().statusCode(200);
+        authorized().get(path).then().statusCode(200)
+                .body("lines[0].intros.size()", equalTo(0))
+                .body("lines[1].intros.size()", equalTo(0));
+    }
 }

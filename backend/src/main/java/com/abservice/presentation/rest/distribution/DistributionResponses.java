@@ -6,6 +6,8 @@ import com.abservice.presentation.rest.distribution.response.DistributionLineRes
 import com.abservice.presentation.rest.distribution.response.DistributionListResponse;
 import com.abservice.presentation.rest.distribution.response.DistributionSummaryResponse;
 import com.abservice.presentation.rest.distribution.response.DistributionPriceResponse;
+import com.abservice.application.query.distribution.MenuView;
+import com.abservice.presentation.rest.distribution.response.MenuResponse;
 import java.util.Optional;
 import com.abservice.presentation.rest.distribution.response.DistributionStatusResponse;
 /** Maps the read model to the REST output contract. */
@@ -40,5 +42,48 @@ final class DistributionResponses {
                                         DistributionStatusResponse.valueOf(item.status()), item.lineCount()))
                         .toList(),
                 value.page(), value.size(), value.totalElements(), value.totalPages());
+    }
+    static MenuResponse menu(MenuView value) {
+        return new MenuResponse(
+                value.id(),
+                value.revision(),
+                value.status(),
+                value.name(),
+                value.distributor(),
+                value.eventId(),
+                value.eventRevision(),
+                value.eventName(),
+                value.days().stream().map(DistributionResponses::day).toList(),
+                value.lines().stream().map(DistributionResponses::menuLine).toList());
+    }
+
+    private static MenuResponse.MenuDayResponse day(MenuView.Day day) {
+        return new MenuResponse.MenuDayResponse(
+                day.id(),
+                day.occursOn(),
+                day.spaceNumber());
+    }
+
+    private static MenuResponse.MenuLineResponse menuLine(MenuView.Line line) {
+        return new MenuResponse.MenuLineResponse(
+                line.id(),
+                line.albumId(),
+                line.title(),
+                line.albumRevision(),
+                line.coverImageUrl(),
+                line.coverSha256(),
+                line.amount(),
+                line.currencyCode(),
+                line.fractionDigits(),
+                line.acquisitionMethod(),
+                line.intros().stream().map(DistributionResponses::intro).toList());
+    }
+
+    private static MenuResponse.MenuIntroResponse intro(MenuView.Intro intro) {
+        return new MenuResponse.MenuIntroResponse(
+                intro.articleId(),
+                intro.revision(),
+                intro.title(),
+                intro.introShort());
     }
 }
