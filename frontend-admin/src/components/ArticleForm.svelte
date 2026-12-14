@@ -166,6 +166,7 @@
     tags: readonly AdminArticleTag[];
     albumReferences: readonly ArticleAlbumReference[];
     distributionIds: readonly string[];
+    restriction: 'uncertain' | 'conflicted' | 'idle';
   }>;
 
   /**
@@ -274,6 +275,7 @@
     tags: readonly AdminArticleTag[],
     albumReferences: readonly ArticleAlbumReference[],
     distributionIds: readonly string[],
+    restriction: 'uncertain' | 'conflicted' | 'idle' = 'idle',
   ): View => ({
     kind: 'editing',
     session,
@@ -282,7 +284,7 @@
     tags,
     albumReferences,
     distributionIds,
-    submission: { kind: 'idle' },
+    submission: { kind: restriction },
   });
 
   const lock = (message: string | null, resumption: Resumption): void => {
@@ -390,6 +392,7 @@
             resumption.pending.tags,
             resumption.pending.albumReferences,
             resumption.pending.distributionIds,
+            resumption.pending.restriction,
           );
         })
       : resumption.kind === 'load'
@@ -624,6 +627,12 @@
             tags: current.tags,
             albumReferences: current.albumReferences,
             distributionIds: current.distributionIds,
+            restriction:
+              current.submission.kind === 'uncertain'
+                ? 'uncertain'
+                : current.submission.kind === 'conflicted'
+                  ? 'conflicted'
+                  : 'idle',
           },
         }
       : { kind: 'open' };

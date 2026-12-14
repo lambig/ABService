@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const {
   getArticle,
   changeArticleDistribution,
+  removeArticleTag,
   updateArticle,
   createArticle,
   listArticleTags,
@@ -14,6 +15,7 @@ const {
 } = vi.hoisted(() => ({
   getArticle: vi.fn(),
   changeArticleDistribution: vi.fn(),
+  removeArticleTag: vi.fn(),
   updateArticle: vi.fn(),
   createArticle: vi.fn(),
   listArticleTags: vi.fn<typeof import('$lib/api/client').listArticleTags>(),
@@ -23,16 +25,24 @@ const {
 vi.mock('$lib/api/client', () => ({
   getArticle,
   changeArticleDistribution,
+  removeArticleTag,
   updateArticle,
   createArticle,
   listArticleTags,
   listSiteContents,
   addArticleTag: vi.fn(),
-  removeArticleTag: vi.fn(),
   getAlbum: vi.fn(),
   searchAlbums: vi.fn(),
   setArticleAlbum: vi.fn(),
   removeArticleAlbum: vi.fn(),
+}));
+
+vi.mock('$lib/api/sessions', async (original) => ({
+  ...(await original<typeof import('$lib/api/sessions')>()),
+  exchangeSession: vi.fn().mockResolvedValue({
+    kind: 'ok',
+    value: { token: 'abs_session_mock', expiresAt: new Date(Date.now() + 1_800_000).toISOString() },
+  }),
 }));
 
 vi.mock('$lib/api/distributions', () => ({
@@ -116,6 +126,38 @@ describe('記事の保存と入力状態', () => {
       expect(screen.getByRole('button', { name: '保存する' })).toHaveProperty('disabled', false);
     },
   );
+
+  it('解除結果が不明ならタグ操作後の再認証をまたいで入力と保存制限を保つ', async () => {
+    getArticle.mockResolvedValueOnce({
+      kind: 'ok',
+      value: {
+        ...detail,
+        tags: [{ tagId: 'tag-test', name: '試験' }],
+        distributionIds: ['test-id'],
+      },
+    });
+    changeArticleDistribution.mockResolvedValueOnce({
+      kind: 'failed',
+      reason: 'network',
+      message: '通信エラー',
+    });
+    removeArticleTag.mockResolvedValueOnce({ kind: 'unauthorized', status: 401 });
+    render(ArticleForm, { mode: 'edit' });
+    await userEvent.type(await screen.findByLabelText('タイトル'), '改');
+    await userEvent.click(screen.getByRole('button', { name: '参照を外す' }));
+    await screen.findByText('頒布機会の変更結果を確認できません');
+    await userEvent.click(screen.getByRole('button', { name: '外す' }));
+    await userEvent.type(await screen.findByLabelText('管理APIの鍵'), 'dummy');
+    await userEvent.click(screen.getByRole('button', { name: '開く' }));
+    await screen.findByDisplayValue('記事改');
+    expect(getArticle).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: '保存する' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: '参照を外す' })).toHaveProperty('disabled', true);
+    await userEvent.click(screen.getByRole('button', { name: '最新を読み込む' }));
+    expect(await screen.findByLabelText('タイトル')).toHaveProperty('value', '記事');
+    expect(screen.queryByRole('button', { name: '参照を外す' })).toBeNull();
+    expect(screen.getByRole('button', { name: '保存する' })).toHaveProperty('disabled', false);
+  });
 
   it('保存中は入力と二重送信を防ぎ、通信失敗後は入力を保って編集を再開できる', async () => {
     const pending = Promise.withResolvers<ApiResult<unknown>>();
