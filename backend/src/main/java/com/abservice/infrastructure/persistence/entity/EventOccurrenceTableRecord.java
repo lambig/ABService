@@ -34,7 +34,7 @@ public class EventOccurrenceTableRecord extends AuditableTableRecord<EventOccurr
     private String domainId;
     @Column(name = "name", nullable = false)
     private String name;
-    @OneToMany(mappedBy = "occurrence", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "occurrence", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @OrderBy("position ASC")
     private List<EventDayTableRecord> days = new ArrayList<>();
 }

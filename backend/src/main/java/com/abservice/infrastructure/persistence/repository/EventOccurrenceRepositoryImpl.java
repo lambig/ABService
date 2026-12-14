@@ -1,6 +1,7 @@
 package com.abservice.infrastructure.persistence.repository;
 
-import static java.util.function.Predicate.not;
+import com.abservice.domain.model.policy.Policy;
+import com.abservice.lib.ErrorResult;
 import com.abservice.domain.model.aggregate.event.EventDay;
 import com.abservice.domain.model.aggregate.event.EventOccurrence;
 import com.abservice.domain.repository.event.EventOccurrenceRepository;
@@ -69,6 +70,7 @@ public class EventOccurrenceRepositoryImpl implements EventOccurrenceRepository 
                 occurrence.id()
                         .value())
                 .flatMap(dataSource::refreshClaimed)
+                .invoke(record -> requireExistingDays(record, occurrence))
                 .invoke(record -> {
                     record.setName(
                             occurrence.name()
@@ -77,14 +79,25 @@ public class EventOccurrenceRepositoryImpl implements EventOccurrenceRepository 
                 })
                 .flatMap(dataSource::persistAndFlush);
     }
-    private static void reconcileDays(EventOccurrenceTableRecord record, EventOccurrence occurrence) {
+    private static void requireExistingDays(EventOccurrenceTableRecord record, EventOccurrence occurrence) {
         final var desiredIds = occurrence.days()
                 .stream()
                 .map(EventDay::id)
                 .map(EventDay.Id::value)
                 .collect(Collectors.toSet());
-        record.getDays()
-                .removeIf(not(day -> desiredIds.contains(day.getDomainId())));
+        Policy.<EventOccurrenceTableRecord>of(
+                current -> current.getDays()
+                        .stream()
+                        .map(EventDayTableRecord::getDomainId)
+                        .allMatch(desiredIds::contains),
+                new ErrorResult(
+                        "days",
+                        "Existing event days cannot be removed",
+                        "EVENT_DAY_REMOVAL_NOT_ALLOWED"))
+                .verify(record, Function.identity())
+                .resolve(Policy::illegalArgument);
+    }
+    private static void reconcileDays(EventOccurrenceTableRecord record, EventOccurrence occurrence) {
         final var existing = record.getDays()
                 .stream()
                 .collect(Collectors.toMap(EventDayTableRecord::getDomainId, Function.identity()));

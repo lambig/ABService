@@ -250,7 +250,14 @@ class EventOccurrenceRepositoryIntegrationTest {
     @Test
     @RunOnVertxContext
     void savesDateSwapDayOrderAndNewDayAtomically(UniAsserter asserter) {
-        final var original = twoDays();
+        final var source = twoDays();
+        final var original = source.correctDay(
+                source.days()
+                        .getFirst()
+                        .id(),
+                date(1),
+                new DayParticipation.Applied(),
+                true);
         final var a = original.days()
                 .getFirst();
         final var b = original.days()
@@ -293,8 +300,17 @@ class EventOccurrenceRepositoryIntegrationTest {
                 List.of(
                         original.days()
                                 .getFirst(),
-                        other.days()
-                                .getLast()));
+                        original.days()
+                                .getLast(),
+                        EventDay.reconstruct(
+                                other.days()
+                                        .getLast()
+                                        .id(),
+                                date(3),
+                                other.days()
+                                        .getLast()
+                                        .participation(),
+                                true)));
         asserter.execute(
                 () -> repository.insert(original)
                         .invoke(saved::set));
@@ -412,6 +428,53 @@ class EventOccurrenceRepositoryIntegrationTest {
                             winner.get()
                                     .revision());
         });
+    }
+
+    @Test
+    @RunOnVertxContext
+    void rejectsMissingSavedDayEvenAtCurrentRevision(UniAsserter asserter) {
+        rejectMissingSavedDays(false, asserter);
+    }
+
+    @Test
+    @RunOnVertxContext
+    void rejectsOmittingAllSavedDaysEvenAtCurrentRevision(UniAsserter asserter) {
+        rejectMissingSavedDays(true, asserter);
+    }
+
+    private void rejectMissingSavedDays(boolean omitAll, UniAsserter asserter) {
+        final var original = twoDays();
+        final var saved = new AtomicReference<Revisioned>();
+        final var missingDays = EventOccurrence.reconstruct(
+                original.id(),
+                new EventName("Must remain unchanged"),
+                omitAll
+                        ? List.of()
+                        : List.of(
+                                original.days()
+                                        .getFirst()));
+        asserter.execute(
+                () -> repository.insert(original)
+                        .invoke(saved::set));
+        asserter.assertFailedWith(
+                () -> repository.update(
+                        missingDays,
+                        saved.get()
+                                .revision()),
+                IllegalArgumentException.class);
+        asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
+            assertThat(snapshot(found.occurrence()))
+                    .isEqualTo(snapshot(original));
+            assertThat(found.revision())
+                    .isEqualTo(
+                            saved.get()
+                                    .revision());
+        });
+        asserter.execute(
+                () -> repository.update(
+                        original.rename(new EventName("Valid correction")),
+                        saved.get()
+                                .revision()));
     }
 
     private static Uni<Void> syntheticFailure() {
