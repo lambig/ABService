@@ -1,6 +1,6 @@
 {
   "sources": {
-    "build.mjs": "62d0f8ff53a51cb75d4ff8af941ea032b38a006d576f4ff73af4fd73de772795",
+    "build.mjs": "79007fbd038c32d363a056f6a79c24acf8d6d7d75b1a2f6a9b52b05c321ebd4c",
     "harmony/COPYING-GPL-3.0.txt": "fb981668c18a279e285fc4d83fba1e836cc84dd4daa73c9697d3cfd2d8aca6e0",
     "harmony/NOTICES.txt": "f74fd642933cb61521bf80d30f1d32817bd5c4c855f698ee9f9ece3af001d30b",
     "harmony/THIRD_PARTY.md": "c77f21be4107c058400e67bc7d1efd2ebe355763aa3179a438dec5bc6735241d",
@@ -15,11 +15,11 @@
     "harmony/upstream-files.json": "4ab6d88f5494e2a4c98552b5553d324ba3102f3db7a3986bd1a72259c6fd9b8e",
     "harmony/upstream.json": "ccefed6a75d1b68af38be2c866a88f3a8081e338e48dde6eb1987ec3bec6159a",
     "hcqt/Cargo.lock": "8474d443d14029cee2e84d4e61a1d8a8cc1fa198207191f6c114433d308fc595",
-    "hcqt/Cargo.toml": "2e2e9e7752f1bae6191344b52d557d25fc7ce6e6b03cdbc719ea906d6e9e4904",
+    "hcqt/Cargo.toml": "1c8533bd4d22b0dafda5c3a03ba0368792fe320f6fea59218540d745af634ba3",
     "hcqt/generate-kernels.py": "437540f1bc1c20406024a388ab38668246d36a8f42b0a97551cc1fc9ca0132b6",
     "hcqt/kernels.bin": "3e9231f52f47b592839b490f7c169fa67d51ebf725b258143abcf661c81a12d5",
     "hcqt/librosa-LICENSE.md": "1746ca32b53fa31941c38b63a986e4126ab998e81a2f73a566000847a588e2a3",
-    "hcqt/src/lib.rs": "eb98455ba2c5fe89436b62de2fd55be6bc088912ea959c9dc2f9a010e092221f",
+    "hcqt/src/lib.rs": "2ac675ee2fe24bd674a2dc7c17a78ae427905d750eaf08e328f5786fba250e61",
     "input/LICENSE": "5dbec6e6cc02bcbdad2b556e8286d9891a900fdce7cd1ad155e1910a4f1bc063",
     "input/SOURCE.md": "169e2a36c5a533b8f6731716dc26d337b5651697332ae962324546b4a3766600",
     "input/build.mjs": "b3522c26fc5ea7c08adbb2b3e88963999b4e9e8dd3ccca747d509e151e6059b1",
@@ -41,7 +41,7 @@
     "flac.wasm": "82ffda7086cb136b2ee3da90511f515d14950dd7e53bbff2daa514689a318bb4",
     "soxr.wasm": "8f6d2b20bbe5e30a033eff5cd2723ebbd97d81f611d538d5cf4e0dee292f67d7",
     "stream-harmony.wasm": "e898594bdb8693fb575074eb912b49cdd2ab9362ff622b82ab4d837d1b01abce",
-    "hcqt.wasm": "cbd51fd2a640cf6dc2f5e26bd5080be9021e94ba015f68a14f9b9b219e253f77",
+    "hcqt.wasm": "33c5da348d9b03bc7ad50d4f98d689ec5a20184b36867c0bfff17b6141f87148",
     "melody.wasm": "321b474bd416a3ebbb831e009701b690358fda9994d3d2c6b44f9091adec4bff"
   }
 }

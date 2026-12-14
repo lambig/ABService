@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,8 +36,19 @@ const fixture = (t) => {
     packages['node_modules/' + manifest.name] = { link: true, resolved: location };
   }
   put('package-lock.json', { packages });
-  const specs = readdirSync(new URL('../../e2e/src/specs/', import.meta.url), { recursive: true }).filter((file) => file.endsWith('.spec.ts'));
-  for (const spec of specs) put('e2e/src/specs/' + spec, '// fixture only');
+  // Keep this candidate inventory fixed so new repository scenarios cannot mask
+  // a regression in the planner-to-classifier connection with an 'all' fallback.
+  const specs = [
+    'albums', 'articles', 'card-covers', 'color-scheme', 'font-loading', 'footer',
+    'home', 'markup-parity', 'navigation', 'page-kind', 'responsive',
+    'security-headers', 'site-content-output', 'site-marks', 'smoke', 'static-404',
+    'article-layout-preview', 'admin-audio-entry', 'admin-album-external-audios',
+    'admin-album-form', 'admin-album-recovery', 'admin-album-results', 'admin-album-sections',
+    'admin-album-tracks', 'admin-article-form', 'admin-editor-recovery',
+    'admin-external-audio-preview', 'admin-markdown-assistance', 'admin-sessions', 'admin-distributions',
+    'admin-site-contents', 'admin-album-pagination', 'admin-albums', 'admin-articles',
+  ];
+  for (const spec of specs) put(`e2e/src/specs/${spec}.spec.ts`, '// fixture only');
   put('frontend-public/src/page.ts', 'old');
   put('backend/runtime.java', 'old');
   const commit = () => { git('add', '.'); git('commit', '-m', 'fixture'); return git('rev-parse', 'HEAD'); };
@@ -61,8 +72,11 @@ test('public hotfix uses the supplied production tree, not current main or dirty
   assert.deepEqual(plan.files, ['frontend-public/src/page.ts']);
   assert.deepEqual(plan.affectedJobs, ['frontend-check', 'e2e']);
   assert.ok(plan.remainingJobs.includes('backend-check'));
+  assert.ok(Array.isArray(plan.browserPlan.e2e));
+  assert.equal(plan.browserPlan.e2e.length, 17);
   assert.ok(plan.browserPlan.e2e.includes('e2e/src/specs/article-layout-preview.spec.ts'));
   assert.ok(!plan.browserPlan.e2e.includes('e2e/src/specs/admin-sessions.spec.ts'));
+  assert.ok(!plan.browserPlan.e2e.includes('e2e/src/specs/admin-distributions.spec.ts'));
   assert.equal(plan.jobReasons['backend-check'], 'frontend files do not change this job input');
   assert.ok(Object.values(plan.policy).every((hash) => /^[a-f0-9]{64}$/.test(hash)));
   assert.equal(f.git('status', '--porcelain'), before);
@@ -78,6 +92,16 @@ test('candidate manifests without ownership keep both workspace tracks', (t) => 
   const plan = f.plan(f.commit(), { base });
   assert.deepEqual(plan.affectedJobs, ['frontend-check', 'e2e', 'listening-check']);
   assert.ok(plan.remainingJobs.includes('iac-check'));
+});
+
+test('an unclassified candidate scenario retains the full browser suite', (t) => {
+  const f = fixture(t);
+  f.put('e2e/src/specs/new-public-observer.spec.ts', '// candidate inventory gap');
+  const base = f.commit();
+  f.put('frontend-public/src/page.ts', 'fix');
+  const plan = f.plan(f.commit(), { base });
+  assert.equal(plan.browserPlan.e2e, 'all');
+  assert.ok(plan.affectedJobs.includes('e2e'));
 });
 
 test('candidate ownership declarations are validated before returning a hotfix plan', (t) => {
