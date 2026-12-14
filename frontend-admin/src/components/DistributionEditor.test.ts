@@ -50,6 +50,52 @@ beforeEach(() => {
 });
 
 describe('頒布機会の編集', () => {
+  it.each([
+    { id: DETAIL.id, revision: 8, eventId: null, eventName: null, lines: [] },
+    { ...DETAIL, revision: 8, status: 'UNKNOWN' },
+    { ...DETAIL, revision: 8, lines: [null] },
+    {
+      ...DETAIL,
+      revision: 8,
+      lines: DETAIL.lines.map((line) => ({ ...line, price: { amount: 10 } })),
+    },
+    { ...DETAIL, revision: 8, lines: [...DETAIL.lines, ...DETAIL.lines] },
+  ])('解除応答が不完全なら元の詳細を保ち、明示照会まで再送を止める (%#)', async (value) => {
+    vi.mocked(requestJson)
+      .mockResolvedValueOnce({
+        kind: 'ok',
+        value: { ...DETAIL, eventId: 'event-1', eventName: '合同展' },
+      })
+      .mockResolvedValueOnce({ kind: 'ok', value });
+    render(DistributionEditor, { mode: 'edit' });
+    await userEvent.click(await screen.findByRole('button', { name: '関連付けを解除' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: '解除する' }),
+    );
+    await waitFor(() => {
+      expect(document.body.style.pointerEvents).not.toBe('none');
+    });
+    expect(screen.getByRole('region', { name: '保存結果の確認' }).textContent).toContain(
+      '保存結果を確認できません',
+    );
+    expect(screen.queryByText('保存しました。')).toBeNull();
+    expect(screen.getByLabelText('頒布機会名')).toHaveProperty('value', DETAIL.name);
+    expect(screen.getByRole('region', { name: '関連する開催回' }).textContent).toContain('合同展');
+    expect(screen.getByRole('region', { name: '作品明細' }).textContent).toContain('作品一');
+    expect(screen.getByRole('button', { name: '開催回を選ぶ' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: '関連付けを解除' })).toHaveProperty('disabled', true);
+    expect(requestJson).toHaveBeenCalledTimes(2);
+    await userEvent.click(screen.getByRole('button', { name: '最新を読み込む' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: '入力を破棄して読み込む' }),
+    );
+    await waitFor(() => {
+      expect(document.body.style.pointerEvents).not.toBe('none');
+    });
+    expect(screen.getByRole('button', { name: '開催回を選ぶ' })).toHaveProperty('disabled', false);
+    expect(screen.getByText('開催回の指定なし')).not.toBeNull();
+    expect(requestJson).toHaveBeenCalledTimes(3);
+  });
   it('候補IDのない応答では関連付けの変更や解除に進まない', async () => {
     render(DistributionEditor, { mode: 'edit' });
     const choose = await screen.findByRole('button', { name: '開催回を選ぶ' });
