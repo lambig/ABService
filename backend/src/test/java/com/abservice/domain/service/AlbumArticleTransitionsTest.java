@@ -14,6 +14,7 @@ import com.abservice.domain.model.vo.time.BusinessDateTime;
 import com.abservice.domain.service.AlbumDeletionService.AlbumDeletion;
 import com.abservice.domain.service.AlbumDeletionService.ArticleEffect;
 import com.abservice.domain.service.AlbumUnpublicationService.AlbumUnpublication;
+import com.abservice.domain.model.vo.markup.MarkupContent;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -108,12 +109,13 @@ class AlbumArticleTransitionsTest {
         final var c = Album.Id.generate();
         final var draft = AlbumArticle.from(article("three")).orElseThrow()
                 .appendAlbum(b, CREATED).appendAlbum(c, CREATED);
-        final var published = draft.changeArticleType(ArticleType.ALBUM, CREATED).publish(CREATED);
+        final var published = draft.changeBody(MarkupContent.plainText("A, B and C"), CREATED)
+                .changeArticleType(ArticleType.ALBUM, CREATED).publish(CREATED);
         final var sources = List.of(
                 published,
                 AlbumArticle.from(article("unrelated")).orElseThrow().setAlbumId(Album.Id.generate(), CREATED)
                         .publish(CREATED));
-        for (final var target : List.of(ALBUM_ID, b, c)) {
+        List.of(ALBUM_ID, b, c).forEach(target -> {
             final var withdrawn = new AlbumUnpublication(target, sources).apply(NOW);
             assertThat(withdrawn).singleElement().satisfies(item -> {
                 assertThat(item.isPublic()).isFalse();
@@ -124,6 +126,8 @@ class AlbumArticleTransitionsTest {
             final var changed = AlbumArticle.from(operation.apply(NOW).getFirst().article()).orElseThrow();
             assertThat(changed.isPublic()).isFalse();
             assertThat(changed.body()).isEqualTo(published.body());
+            assertThat(changed.loseAlbumReference(target, CREATED)).isSameAs(changed);
+            assertThat(new AlbumDeletion(target, List.of(changed)).apply(CREATED)).isEmpty();
             assertThat(changed.albumReferences()).containsExactlyElementsOf(
                     List.of(ALBUM_ID, b, c).stream()
                             .map(
@@ -131,7 +135,7 @@ class AlbumArticleTransitionsTest {
                                             ? new AlbumReference.Lost(id, NOW, AlbumReferenceLostReason.ALBUM_DELETED)
                                             : AlbumReference.of(id))
                             .toList());
-        }
+        });
         assertThatThrownBy(draft::albumReference).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> draft.detachAlbum(NOW)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> draft.setAlbumId(c, NOW)).isInstanceOf(IllegalArgumentException.class);
