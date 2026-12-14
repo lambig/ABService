@@ -85,6 +85,10 @@ test.describe('記事の一覧', () => {
     const card = page.getByRole('link').filter({ hasText: albumArticle.title });
     await expect(card).toBeVisible();
     await expect(card).toContainText(albumArticle.introShort);
+    const date = card.locator('time[datetime]');
+    await expect(date).toBeVisible();
+    const instant = await attributeOf(date, 'datetime');
+    const label = await date.innerText();
     await capture(page, '08-articles-list');
 
     await clickWithEvidence(page, card, '09-articles-list-open-detail');
@@ -94,7 +98,10 @@ test.describe('記事の一覧', () => {
     /* 種別は詳細に出さない（#346）。完全一致で見るのは、同じ語がフィクスチャのタイトルにも現れるため */
     await expect(page.getByText(ALBUM_TYPE_LABEL, { exact: true })).toHaveCount(0);
     /* 記事の見出しの中の日付を見る。参照先の作品も初出イベントの日付を持つため */
-    await expect(page.locator('[data-article-header] time[datetime]')).toBeVisible();
+    const published = page.locator('[data-article-header] time[datetime]');
+    await expect(published).toBeVisible();
+    await expect(published).toHaveAttribute('datetime', instant);
+    await expect(published).toHaveText(label);
     await expect(
       page.getByRole('heading', { level: 2, name: albumArticle.body.heading }),
     ).toBeVisible();
