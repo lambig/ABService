@@ -112,7 +112,7 @@ flowchart TD
 
 - **バージョニング**: URLパス（`/api/v1/...`）
 - **CQRS の分割**: 集約ごとに Command リソースと Query リソースを分ける。公開向けQueryは公開中のものだけを返し、下書きを含む照会は `/api/v1/admin/**` に分ける
-- **エラー応答**: 全て RFC 9457 Problem Details（`application/problem+json`）。値検証400 / 未存在404 / ビジネス違反409 の対応づけは [CODING_GUIDELINES.md](CODING_GUIDELINES.md) §6。専用マッパーを持たない例外も同形式で返し、想定外の500は内部情報を載せずログと突き合わせる識別子だけを返す
+- **エラー応答**: 全て RFC 9457 Problem Details（`application/problem+json`）。値検証・未存在・ビジネス違反のHTTP変換は [例外マッパー](../backend/src/main/java/com/abservice/presentation/rest/exception/) が正。専用マッパーを持たない例外も同形式で返し、想定外の500は内部情報を載せずログと突き合わせる識別子だけを返す
 - **一覧の並び順**: `sort` / `direction` のクエリパラメータで選ぶ。許可値は集約ごとの列挙で閉じ、要求元（公開向け／管理向け）で集合が異なる。未指定時は登録の新しい順で、同値時のタイブレークは常に `domainId`。許可外の値は既定へ落とさず 400。判断の理由は [DECISIONS.md](DECISIONS.md) 11
 - **削除に伴う参照の失効**: Album の削除は参照していた記事の参照を失効させ、公開中だった記事を非公開へ戻す。影響を受けた記事は応答（200）に含めてクライアントへ通知する。失効した参照を持つアルバム記事は公開できない。判断の理由は [DECISIONS.md](DECISIONS.md) 12
 - **参照されている対象の削除**: Tune の削除は、トラック内のチューン構成から参照されている間は 409 で拒否する（参照を外す操作を先に要求し、カスケードで参照を外さない）。判断の理由は [DECISIONS.md](DECISIONS.md) 17
