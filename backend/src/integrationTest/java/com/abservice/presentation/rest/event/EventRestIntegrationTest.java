@@ -31,12 +31,21 @@ class EventRestIntegrationTest {
     private static int revision(String id) {
         return authorized().get(ADMIN + "/" + id).then().statusCode(200).extract().path("revision");
     }
-    private static ValidatableResponse add(String id, int revision, String date, int status) {
+    private static ValidatableResponse add(
+            String id,
+            int revision,
+            String date,
+            int status) {
         return authorized().contentType(ContentType.JSON)
                 .body("{\"expectedRevision\":" + revision + ",\"date\":" + date + "}")
                 .post(COMMANDS + "/" + id + "/days").then().statusCode(status);
     }
-    private static ValidatableResponse correct(String id, String day, int revision, String fields, int status) {
+    private static ValidatableResponse correct(
+            String id,
+            String day,
+            int revision,
+            String fields,
+            int status) {
         return authorized().contentType(ContentType.JSON).body("{\"expectedRevision\":" + revision + "," + fields + "}")
                 .put(COMMANDS + "/" + id + "/days/" + day).then().statusCode(status);
     }
@@ -64,21 +73,43 @@ class EventRestIntegrationTest {
         authorized().get(ADMIN + "?page=2147483647&size=100").then().statusCode(400);
         final int before = revision(first);
         final int saved = authorized().contentType(ContentType.JSON)
-                .body(Map.of("expectedRevision", before, "name", "Renamed")).put(COMMANDS + "/" + first + "/name")
+                .body(
+                        Map.of(
+                                "expectedRevision",
+                                before,
+                                "name",
+                                "Renamed"))
+                .put(COMMANDS + "/" + first + "/name")
                 .then().statusCode(200).body("name", equalTo("Renamed")).extract().path("revision");
         assertThat(saved).isGreaterThan(before);
         assertThat(revision(first)).isEqualTo(saved);
-        final String day = add(first, saved, "null", 200).body("days[0].date", nullValue())
+        final String day = add(
+                first,
+                saved,
+                "null",
+                200).body("days[0].date", nullValue())
                 .body("days[0].status", equalTo("NONE")).extract().path("days[0].id");
-        add(first, revision(first), "null", 200).body("days.size()", equalTo(2)).body("days[0].id", equalTo(day));
+        add(
+                first,
+                revision(first),
+                "null",
+                200).body("days.size()", equalTo(2)).body("days[0].id", equalTo(day));
         authorized().get(ADMIN).then().statusCode(200)
                 .body("items.find { it.id == '" + first + "' }.dayCount", equalTo(2));
     }
     @Test
     void partialParticipationAndCorrectionsPreserveIdentityAndRevision() {
         final String id = create("Two days");
-        final String first = add(id, revision(id), "\"2026-07-01\"", 200).extract().path("days[0].id");
-        final String second = add(id, revision(id), "\"2026-07-02\"", 200).extract().path("days[1].id");
+        final String first = add(
+                id,
+                revision(id),
+                "\"2026-07-01\"",
+                200).extract().path("days[0].id");
+        final String second = add(
+                id,
+                revision(id),
+                "\"2026-07-02\"",
+                200).extract().path("days[1].id");
         correct(
                 id,
                 first,
@@ -99,7 +130,12 @@ class EventRestIntegrationTest {
                 .path("revision");
         assertThat(saved).isGreaterThan(before);
         assertThat(revision(id)).isEqualTo(saved);
-        correct(id, first, saved, "\"date\":null,\"status\":\"CONSIDERING\",\"listingRequested\":false", 200)
+        correct(
+                id,
+                first,
+                saved,
+                "\"date\":null,\"status\":\"CONSIDERING\",\"listingRequested\":false",
+                200)
                 .body("days[0].date", nullValue()).body("days[0].declineReason", nullValue())
                 .body("days[1].spaceNumber", equalTo("A-01"));
     }
@@ -107,12 +143,30 @@ class EventRestIntegrationTest {
     void staleRevisionPrecedesSemanticInputErrorsAndWritesNothing() {
         final String id = create("Revision");
         final int stale = revision(id);
-        final String day = add(id, stale, "null", 200).extract().path("days[0].id");
+        final String day = add(
+                id,
+                stale,
+                "null",
+                200).extract().path("days[0].id");
         final int saved = revision(id);
-        authorized().contentType(ContentType.JSON).body(Map.of("expectedRevision", stale, "name", ""))
+        authorized().contentType(ContentType.JSON).body(
+                Map.of(
+                        "expectedRevision",
+                        stale,
+                        "name",
+                        ""))
                 .put(COMMANDS + "/" + id + "/name").then().statusCode(409);
-        add(id, stale, "\"invalid-date\"", 409);
-        correct(id, day, stale, "\"status\":\"invalid\",\"listingRequested\":null", 409);
+        add(
+                id,
+                stale,
+                "\"invalid-date\"",
+                409);
+        correct(
+                id,
+                day,
+                stale,
+                "\"status\":\"invalid\",\"listingRequested\":null",
+                409);
         assertThat(revision(id)).isEqualTo(saved);
         authorized().get(ADMIN + "/" + id).then().body("name", equalTo("Revision")).body("days.size()", equalTo(1))
                 .body("days[0].status", equalTo("NONE"));
@@ -120,18 +174,39 @@ class EventRestIntegrationTest {
     @Test
     void duplicateDateIsConflictAndMissingTargetIsNotFound() {
         final String id = create("Dates");
-        final String day = add(id, revision(id), "\"2026-07-01\"", 200).extract().path("days[0].id");
-        final String other = add(id, revision(id), "null", 200).extract().path("days[1].id");
+        final String day = add(
+                id,
+                revision(id),
+                "\"2026-07-01\"",
+                200).extract().path("days[0].id");
+        final String other = add(
+                id,
+                revision(id),
+                "null",
+                200).extract().path("days[1].id");
         final int before = revision(id);
-        add(id, before, "\"2026-07-01\"", 409);
-        correct(id, other, before, "\"date\":\"2026-07-01\",\"status\":\"NONE\",\"listingRequested\":false", 409);
+        add(
+                id,
+                before,
+                "\"2026-07-01\"",
+                409);
+        correct(
+                id,
+                other,
+                before,
+                "\"date\":\"2026-07-01\",\"status\":\"NONE\",\"listingRequested\":false",
+                409);
         correct(
                 id,
                 UUID.randomUUID().toString(),
                 before,
                 "\"date\":null,\"status\":\"NONE\",\"listingRequested\":false",
                 404);
-        add(UUID.randomUUID().toString(), 0, "null", 404);
+        add(
+                UUID.randomUUID().toString(),
+                0,
+                "null",
+                404);
         authorized().get(ADMIN + "/" + UUID.randomUUID()).then().statusCode(404);
         assertThat(revision(id)).isEqualTo(before);
         authorized().get(ADMIN + "/" + id).then().body("days[0].id", equalTo(day)).body("days[1].date", nullValue());
@@ -158,24 +233,46 @@ class EventRestIntegrationTest {
             "\"status\":\"unknown\""})
     void invalidParticipationCannotWrite(String fields) {
         final String id = create("Invalid state");
-        final String day = add(id, revision(id), "null", 200).extract().path("days[0].id");
+        final String day = add(
+                id,
+                revision(id),
+                "null",
+                200).extract().path("days[0].id");
         final int before = revision(id);
-        correct(id, day, before, fields + ",\"date\":null,\"listingRequested\":false", 400);
+        correct(
+                id,
+                day,
+                before,
+                fields + ",\"date\":null,\"listingRequested\":false",
+                400);
         assertThat(revision(id)).isEqualTo(before);
     }
     @ParameterizedTest
     @ValueSource(strings = {"null", "\"true\"", "1"})
     void listingIntentMustBeExplicitBoolean(String value) {
         final String id = create("Listing");
-        final String day = add(id, revision(id), "null", 200).extract().path("days[0].id");
-        correct(id, day, revision(id), "\"date\":null,\"status\":\"NONE\",\"listingRequested\":" + value, 400);
+        final String day = add(
+                id,
+                revision(id),
+                "null",
+                200).extract().path("days[0].id");
+        correct(
+                id,
+                day,
+                revision(id),
+                "\"date\":null,\"status\":\"NONE\",\"listingRequested\":" + value,
+                400);
     }
     @ParameterizedTest
     @ValueSource(strings = {"\"2026-02-30\"", "\"\"", "\"2026-07-01T00:00:00Z\"", "\"+999999999-01-01\"",
             "\"0000-01-01\""})
     void invalidDatesCannotWrite(String date) {
         final String id = create("Date inputs");
-        add(id, revision(id), date, 400);
+        add(
+                id,
+                revision(id),
+                date,
+                400);
         authorized().get(ADMIN + "/" + id).then().body("days.size()", equalTo(0));
     }
 }
