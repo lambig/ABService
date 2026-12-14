@@ -66,6 +66,11 @@ export const SITE_CONTENT_PATH = `${BASE}/site-contents`;
 
 /** 頒布機会の一覧・登録・編集。 */
 export const DISTRIBUTION_LIST_PATH = `${BASE}/distributions`;
+/** 開催回の一覧・登録・編集。 */
+export const EVENT_LIST_PATH = `${BASE}/events`;
+export const NEW_EVENT_PATH = `${BASE}/events/new`;
+export const editEventPath = (id: string): string =>
+  `${BASE}/events/edit?eventId=${encodeURIComponent(id)}`;
 export const NEW_DISTRIBUTION_PATH = `${BASE}/distributions/new`;
 export const editDistributionPath = (id: string): string =>
   `${BASE}/distributions/edit?distributionId=${encodeURIComponent(id)}`;

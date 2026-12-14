@@ -2,7 +2,7 @@ import { get, writable } from 'svelte/store';
 
 /** 復旧対象は画面の種類とリソースIDで分ける。新規作成は専用の名前空間を使う。 */
 export type RecoveryIdentity = Readonly<{
-  editor: 'album' | 'article' | 'distribution';
+  editor: 'album' | 'article' | 'distribution' | 'event';
   target: string | null;
 }>;
 /** 認証情報・API応答・送信状態は含めず、入力値と編集開始世代だけを渡す。 */
