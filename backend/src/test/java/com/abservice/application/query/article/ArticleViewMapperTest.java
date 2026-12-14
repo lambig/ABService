@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.abservice.infrastructure.persistence.entity.ArticleAlbumReferenceTableRecord;
 import com.abservice.infrastructure.persistence.entity.ArticleTableRecord;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -20,10 +21,11 @@ class ArticleViewMapperTest {
         final var entity = new ArticleTableRecord();
         entity.setDomainId("0192f8a0-0000-7000-8000-000000000000");
         entity.setArticleType("ALBUM");
-        entity.setAlbumReference(
-                new ArticleAlbumReferenceTableRecord()
-                        .setArticle(entity)
-                        .setAlbumId("0192f8a0-0000-7000-8000-000000000001"));
+        entity.setAlbumReferences(
+                List.of(
+                        new ArticleAlbumReferenceTableRecord()
+                                .setArticle(entity)
+                                .setAlbumId("0192f8a0-0000-7000-8000-000000000001")));
         entity.setTitle("記事タイトル");
         entity.setBody("本文");
         entity.setBodyFormat("MARKDOWN");

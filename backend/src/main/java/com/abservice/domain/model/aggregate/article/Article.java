@@ -345,8 +345,8 @@ public sealed interface Article extends Aggregate<Article, Article.@NonNull Id>
      *            記事ID
      * @param articleType
      *            記事種別
-     * @param albumReference
-     *            アルバム参照（参照なし・有効な参照・失効した参照のいずれか）
+     * @param albumReferences
+     *            紹介順の有効・失効参照。参照なしは空リスト。
      * @param title
      *            タイトル
      * @param body
@@ -365,21 +365,24 @@ public sealed interface Article extends Aggregate<Article, Article.@NonNull Id>
      */
     @DomainFactory
     static @NonNull Article reconstruct(Article.@NonNull Id id, @NonNull ArticleType articleType,
-            @NonNull AlbumReference albumReference, @NonNull ArticleTitle title, @Nullable MarkupContent body,
+            @NonNull List<AlbumReference> albumReferences, @NonNull ArticleTitle title, @Nullable MarkupContent body,
             @Nullable IntroShort introShort, @Nullable BusinessDateTime publishedAt,
             @Nullable BusinessDateTime updatedAtBusiness, boolean publicFlag, @NonNull List<ArticleTag> tags) {
-        return Article.of(
-                articleType,
-                ArticleCore.reconstruct(
-                        id,
-                        title,
-                        body,
-                        introShort,
-                        publishedAt,
-                        updatedAtBusiness,
-                        publicFlag,
-                        tags),
-                albumReference);
+        final var core = ArticleCore.reconstruct(
+                id,
+                title,
+                body,
+                introShort,
+                publishedAt,
+                updatedAtBusiness,
+                publicFlag,
+                tags);
+        return articleType == ArticleType.ALBUM
+                ? AlbumArticle.factory(core, albumReferences)
+                : Article.of(
+                        articleType,
+                        core,
+                        AlbumReference.none());
     }
 
     /**

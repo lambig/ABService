@@ -273,9 +273,7 @@ class ArticleRestIntegrationTest {
     }
 
     /*
-     * REGRESSION: アルバム参照は article_album_reference の子行として持ち、子は @MapsId で親とIDを共有する。
-     * ALBUM から別種別へ変えると参照は落ちるため、子行が orphanRemoval で実際に削除されることを実DBで固定する
-     * （インスタンスの差し替えでは採番済みIDのまま insert が走る問題を踏んだ経路の裏返し）。
+     * REGRESSION: ALBUM から別種別へ変えると参照の子行が orphanRemoval で実際に削除されることを実DBで固定する。
      */
     @Test
     @DisplayName("ALBUM種別から他の種別へ変更するとアルバム参照が落ち、参照先からの検索対象から外れる")

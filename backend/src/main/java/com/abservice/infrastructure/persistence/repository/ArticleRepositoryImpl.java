@@ -22,6 +22,7 @@ import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -64,7 +65,7 @@ public class ArticleRepositoryImpl implements ArticleRepository {
         return Optional.ofNullable(aggregate)
                 .map(
                         a -> dataSource
-                                .findByDomainId(ArticleMapper.toEntity(a).getDomainId(), Visibility.ALL)
+                                .findByDomainId(a.id().value(), Visibility.ALL)
                                 .flatMap(existingEntity -> upsertArticle(existingEntity, a)))
                 .orElseGet(() -> Uni.createFrom().failure(new IllegalArgumentException("Article cannot be null")));
     }
@@ -111,27 +112,44 @@ public class ArticleRepositoryImpl implements ArticleRepository {
     }
 
     /*
-     * MAPS-ID: 子は @MapsId で親のIDを共有するため、既存行があるときにインスタンスを差し替えると 採番済みIDのまま insert
-     * が走る。既存行は値だけを写し、無いときにだけ新しい行を載せる。 参照が無くなった場合は切り離して orphanRemoval に削除させる。
+     * 参照の同一性は位置ではなく作品IDで判定する。失効後も旧IDで既存の行を引き継ぐ。 参照だけが変わった場合も親を更新し、記事の編集世代で競合を検出する。
      */
     private static void copyAlbumReference(ArticleTableRecord target, ArticleTableRecord source) {
-        Optional.ofNullable(source.getAlbumReference())
-                .ifPresentOrElse(
-                        newReference -> applyAlbumReference(target, newReference),
-                        () -> target.setAlbumReference(null));
+        Optional.of(target)
+                .filter(
+                        not(
+                                record -> ArticleMapper.toAlbumReferences(record)
+                                        .equals(ArticleMapper.toAlbumReferences(source))))
+                .ifPresent(record -> reconcileReferences(record, source));
     }
 
-    private static void applyAlbumReference(ArticleTableRecord target,
-            ArticleAlbumReferenceTableRecord newReference) {
-        Optional.ofNullable(target.getAlbumReference())
-                .ifPresentOrElse(
-                        existing -> copyAlbumReferenceFields(existing, newReference),
-                        () -> target.setAlbumReference(newReference.setArticle(target)));
+    private static void reconcileReferences(ArticleTableRecord target, ArticleTableRecord source) {
+        target.setUpdatedAt(source.getUpdatedAt());
+        final var desired = source.getAlbumReferences();
+        final var rows = target.getAlbumReferences();
+        final var existing = rows.stream()
+                .collect(Collectors.toMap(ArticleRepositoryImpl::albumKey, Function.identity()));
+        final var desiredKeys = desired.stream()
+                .map(ArticleRepositoryImpl::albumKey)
+                .collect(Collectors.toSet());
+        rows.removeIf(not(row -> desiredKeys.contains(albumKey(row))));
+        desired.forEach(
+                row -> Optional.ofNullable(existing.get(albumKey(row)))
+                        .ifPresentOrElse(
+                                saved -> copyAlbumReferenceFields(saved, row),
+                                () -> rows.add(row.setArticle(target))));
+        rows.sort(Comparator.comparingInt(ArticleAlbumReferenceTableRecord::getPosition));
+    }
+
+    private static String albumKey(ArticleAlbumReferenceTableRecord row) {
+        return Optional.ofNullable(row.getAlbumId())
+                .orElseGet(row::getFormerAlbumId);
     }
 
     private static void copyAlbumReferenceFields(ArticleAlbumReferenceTableRecord target,
             ArticleAlbumReferenceTableRecord source) {
-        target.setAlbumId(source.getAlbumId())
+        target.setPosition(source.getPosition())
+                .setAlbumId(source.getAlbumId())
                 .setFormerAlbumId(source.getFormerAlbumId())
                 .setAlbumReferenceLostAt(source.getAlbumReferenceLostAt())
                 .setAlbumReferenceLostReason(source.getAlbumReferenceLostReason());

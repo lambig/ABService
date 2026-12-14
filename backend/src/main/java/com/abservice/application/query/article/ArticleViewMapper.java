@@ -50,7 +50,11 @@ final class ArticleViewMapper {
     }
 
     private static ArticleView toView(ArticleTableRecord entity, List<ArticleTagView> tags) {
-        final var reference = Optional.ofNullable(entity.getAlbumReference());
+        // LEGACY-API: 旧APIの単数項目は1件のときだけ返す。複数件から代表作を選ばない。
+        final var references = entity.getAlbumReferences();
+        final var reference = references.size() == 1
+                ? Optional.of(references.getFirst())
+                : Optional.<ArticleAlbumReferenceTableRecord>empty();
         return new ArticleView(
                 entity.getDomainId(),
                 entity.getVersion(),

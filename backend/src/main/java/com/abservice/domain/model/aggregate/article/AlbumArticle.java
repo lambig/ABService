@@ -57,7 +57,7 @@ public final class AlbumArticle implements Article {
     }
 
     @DomainFactory
-    private static @NonNull AlbumArticle factory(@Nullable ArticleCore core,
+    static @NonNull AlbumArticle factory(@Nullable ArticleCore core,
             @Nullable List<AlbumReference> albumReferences) {
         return Policy.<Stub>of(
                 self -> self.core() != null,
@@ -128,7 +128,7 @@ public final class AlbumArticle implements Article {
     }
 
     /**
-     * 単一参照の保存形式で表せない記事は、先頭だけを保存せず拒否します。
+     * 単一参照の呼び出し元には、複数件の先頭だけを返すことを拒否します。
      *
      * @return 参照、または参照なし
      */
