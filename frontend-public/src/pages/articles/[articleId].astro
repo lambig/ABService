@@ -10,7 +10,7 @@ import {
   type PublicAlbumDetail,
   type PublicArticleDetail,
 } from '$lib/api/client';
-import { referencedAlbumId } from '$lib/presentation/article';
+import { referencedAlbumIds } from '$lib/presentation/article';
 import BaseLayout from '$layouts/BaseLayout.astro';
 
 /*
@@ -21,11 +21,10 @@ export const getStaticPaths = async () => {
   const details = await Promise.all(articles.map((article) => getArticle(article.articleId)));
   return Promise.all(
     details.map(async (article) => {
-      const albumId = referencedAlbumId(article);
-      const album = albumId === null ? null : await getAlbum(albumId);
+      const albums = await Promise.all(referencedAlbumIds(article).map((id) => getAlbum(id)));
       return {
         params: { articleId: article.articleId },
-        props: { article, album },
+        props: { article, albums },
       };
     }),
   );
@@ -34,13 +33,13 @@ export const getStaticPaths = async () => {
 interface Props {
   readonly article: PublicArticleDetail;
   /** 参照先アルバム。ALBUM 種別で参照を持つときだけ値がある */
-  readonly album: PublicAlbumDetail | null;
+  readonly albums: readonly PublicAlbumDetail[];
 }
 
-const { article, album } = Astro.props;
+const { article, albums } = Astro.props;
 
 const articleHtml = renderArticle(
-  { ...article, album },
+  { ...article, albums },
   PUBLIC_ASSET_BASE_PATH,
   (await defaultArtistName(Astro.request)) ?? null,
 );
@@ -51,7 +50,7 @@ const articleHtml = renderArticle(
  */
 ---
 
-<BaseLayout title={article.title} previewAlbum={album ?? undefined}>
+<BaseLayout title={article.title} previewAlbum={albums.length === 1 ? albums[0] : undefined}>
   <SiteNav slot="nav" />
 
   <Fragment set:html={articleHtml} />

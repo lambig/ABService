@@ -26,11 +26,11 @@
     session: AdminSession;
     draft: ArticleDraft;
     tags: readonly AdminArticleTag[];
-    albumId: string | null;
+    albumIds: readonly string[];
     publishedAt: string | null;
     onUnauthorized: () => void;
   }>;
-  const { session, draft, tags, albumId, publishedAt, onUnauthorized }: Props = $props();
+  const { session, draft, tags, albumIds, publishedAt, onUnauthorized }: Props = $props();
   type View =
     | { readonly kind: 'loading' }
     | { readonly kind: 'failed'; readonly message: string }
@@ -38,10 +38,12 @@
         readonly kind: 'ready';
         readonly name: string;
         readonly copyrightHolder: string | null;
-        readonly album: AdminAlbumDetail | null;
+        readonly albums: readonly AdminAlbumDetail[];
+        readonly missing: readonly string[];
         readonly defaultArtistName: string | null;
       };
   let view = $state<View>({ kind: 'loading' });
+  const missingIds = $derived(view.kind === 'ready' ? view.missing : []);
   let generation = $state(0);
   let frameDocument = $state.raw<Document | null>(null);
   onDestroy(() => {
@@ -50,32 +52,35 @@
 
   const load = async (
     currentSession: AdminSession,
-    currentAlbumId: string | null,
+    currentAlbumIds: readonly string[],
   ): Promise<void> => {
     generation += 1;
     const request = generation;
     frameDocument = null;
     view = { kind: 'loading' };
-    const [site, album] = await Promise.all([
+    const [site, albums] = await Promise.all([
       listSiteContents(currentSession),
-      currentAlbumId === null
-        ? Promise.resolve<ApiResult<AdminAlbumDetail | null>>({ kind: 'ok', value: null })
-        : getAlbum(currentSession, currentAlbumId),
+      Promise.all(currentAlbumIds.map((id) => getAlbum(currentSession, id))),
     ]);
-    const result: ApiResult<unknown> =
-      album.kind === 'unauthorized' ? album : site.kind !== 'ok' ? site : album;
+    const result: ApiResult<unknown> = albums.find((item) => item.kind === 'unauthorized') ?? site;
+    const loaded = albums.flatMap((item) => (item.kind === 'ok' ? [item.value] : []));
+    const missing = currentAlbumIds.filter((_id, index) => {
+      const item = albums[index];
+      return item?.kind === 'failed' && item.status === 404;
+    });
     return request !== generation
       ? undefined
       : applySessionResult(currentSession, result, () => {
           view =
-            site.kind === 'ok' && album.kind === 'ok'
+            site.kind === 'ok' && loaded.length + missing.length === currentAlbumIds.length
               ? {
                   kind: 'ready',
                   name: site.value.find((item) => item.key === 'site.name')?.content ?? 'Site',
                   copyrightHolder:
                     site.value.find((item) => item.key === 'footer.copyright.holder')?.content ??
                     null,
-                  album: album.value,
+                  albums: loaded,
+                  missing,
                   defaultArtistName:
                     site.value.find((item) => item.key === 'site.artist')?.content ?? null,
                 }
@@ -92,9 +97,9 @@
   };
   $effect(() => {
     const currentSession = session;
-    const currentAlbumId = albumId;
+    const currentAlbumIds = albumIds;
     untrack(() => {
-      void load(currentSession, currentAlbumId);
+      void load(currentSession, currentAlbumIds);
     });
   });
 
@@ -118,16 +123,13 @@
                 ...draft,
                 publishedAt,
                 tags: tags.map((tag) => tag.name),
-                album:
-                  context.album === null
-                    ? null
-                    : {
-                        ...context.album,
-                        tracks: context.album.tracks.map((track) => ({
-                          ...track,
-                          title: track.displayTitle,
-                        })),
-                      },
+                albums: context.albums.map((album) => ({
+                  ...album,
+                  tracks: album.tracks.map((track) => ({
+                    ...track,
+                    title: track.displayTitle,
+                  })),
+                })),
               },
               PUBLIC_ASSET_BASE_PATH,
               context.defaultArtistName,
@@ -148,7 +150,9 @@
       ],
       [
         '[data-article-body]',
-        albumId === null ? renderArticleBody(draft, PUBLIC_ASSET_BASE_PATH) : parts.lead,
+        view.kind === 'ready' && view.albums.length === 0
+          ? renderArticleBody(draft, PUBLIC_ASSET_BASE_PATH)
+          : parts.lead,
       ],
       ['[data-article-details]', parts.details],
     ] as const;
@@ -205,11 +209,18 @@
     <p role="status">プレビューを準備しています。</p>
   {:else if view.kind === 'failed'}
     <p role="alert">{view.message}</p>
-    <Button type="button" variant="outline" onclick={() => void load(session, albumId)}
+    <Button type="button" variant="outline" onclick={() => void load(session, albumIds)}
       >再試行</Button
     >
   {:else}
-    <Button type="button" variant="outline" onclick={() => void load(session, albumId)}
+    {#if missingIds.length > 0}
+      <p role="alert" class="text-destructive text-sm">
+        見つからない作品（{missingIds.join(
+          '、',
+        )}）を除いて表示しています。入力は保持しています。記事を読み直す前に、未保存の本文を控えてください。
+      </p>
+    {/if}
+    <Button type="button" variant="outline" onclick={() => void load(session, albumIds)}
       >関連情報を更新</Button
     >
     <iframe
