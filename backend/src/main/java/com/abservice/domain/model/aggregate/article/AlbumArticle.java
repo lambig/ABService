@@ -1,5 +1,7 @@
 package com.abservice.domain.model.aggregate.article;
 
+import static java.util.function.Predicate.not;
+
 import com.abservice.domain.model.AggregateFactory;
 import com.abservice.domain.model.CrossAggregateTransition;
 import com.abservice.domain.model.DomainConstructor;
@@ -11,7 +13,10 @@ import com.abservice.domain.model.vo.article.AlbumReferenceLostReason;
 import com.abservice.domain.model.vo.article.ArticleType;
 import com.abservice.domain.model.vo.time.BusinessDateTime;
 import com.abservice.lib.ErrorResult;
+import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import java.util.Optional;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -24,8 +29,7 @@ import org.jspecify.annotations.Nullable;
  * アルバム紹介記事
  *
  * <p>
- * Album 集約への参照を持てる唯一の記事種別です（片方向関連）。参照は「なし・有効・失効」の3状態を {@link AlbumReference}
- * が型で表します。
+ * Album 集約への参照を持てる唯一の記事種別です（片方向関連）。直接参照の順序を保持し、削除された作品だけを失効させます。
  * </p>
  */
 @Getter
@@ -36,9 +40,9 @@ public final class AlbumArticle implements Article {
     @EqualsAndHashCode.Include
     @NonNull
     private final ArticleCore core;
-    /** アルバムへの参照（参照なし・有効な参照・失効した参照のいずれか） */
+    /** 有効または失効した参照。参照なしは空リスト。 */
     @NonNull
-    private final AlbumReference albumReference;
+    private final List<AlbumReference> albumReferences;
 
     /** core必須違反時のエラー */
     private static final ErrorResult CORE_REQUIRED_ERROR = new ErrorResult(
@@ -47,34 +51,34 @@ public final class AlbumArticle implements Article {
             "ARTICLE_CORE_REQUIRED");
 
     @DomainConstructor
-    private AlbumArticle(@NonNull ArticleCore core, @NonNull AlbumReference albumReference) {
+    private AlbumArticle(@NonNull ArticleCore core, @NonNull List<AlbumReference> albumReferences) {
         this.core = core;
-        this.albumReference = albumReference;
+        this.albumReferences = List.copyOf(albumReferences);
     }
 
     @DomainFactory
     private static @NonNull AlbumArticle factory(@Nullable ArticleCore core,
-            @Nullable AlbumReference albumReference) {
+            @Nullable List<AlbumReference> albumReferences) {
         return Policy.<Stub>of(
                 self -> self.core() != null,
                 CORE_REQUIRED_ERROR)
                 .verify(
                         new Stub(
                                 core,
-                                albumReference),
+                                albumReferences),
                         Stub::asAlbumArticle)
                 .resolve(Policy::illegalArgument);
     }
 
     @NullUnmarked
-    private record Stub(ArticleCore core, AlbumReference albumReference) {
+    private record Stub(ArticleCore core, List<AlbumReference> albumReferences) {
 
         @AggregateFactory
         @NonNull
         AlbumArticle asAlbumArticle() {
             return new AlbumArticle(
                     Objects.requireNonNull(core),
-                    Objects.requireNonNullElseGet(albumReference(), AlbumReference::none));
+                    Objects.requireNonNull(albumReferences()));
         }
     }
 
@@ -106,12 +110,16 @@ public final class AlbumArticle implements Article {
      * @return アルバム紹介記事
      */
     static @NonNull AlbumArticle of(@NonNull ArticleCore core, @NonNull AlbumReference albumReference) {
-        return AlbumArticle.factory(core, albumReference);
+        return AlbumArticle.factory(
+                core,
+                albumReference.equivalentTo(AlbumReference.none())
+                        ? List.of()
+                        : List.of(albumReference));
     }
 
     @Override
     public @NonNull AlbumArticle withCore(@NonNull ArticleCore newCore) {
-        return AlbumArticle.factory(newCore, albumReference);
+        return AlbumArticle.factory(newCore, albumReferences);
     }
 
     @Override
@@ -120,71 +128,121 @@ public final class AlbumArticle implements Article {
     }
 
     /**
-     * アルバムIDを設定
+     * 単一参照の保存形式で表せない記事は、先頭だけを保存せず拒否します。
+     *
+     * @return 参照、または参照なし
+     */
+    public @NonNull AlbumReference albumReference() {
+        return requireSingleReference().albumReferences().stream().findFirst().orElseGet(AlbumReference::none);
+    }
+
+    private AlbumArticle requireSingleReference() {
+        return Policy.<AlbumArticle>of(
+                article -> article.albumReferences().size() <= 1,
+                () -> new ErrorResult("albumReference", "Expected at most one album", "ARTICLE_MULTIPLE_ALBUMS"))
+                .verify(this, Function.identity())
+                .resolve(Policy::illegalArgument);
+    }
+
+    /**
+     * 有効な直接参照の有無を判定します。
+     *
+     * @param target
+     *            対象作品
+     * @return 参照している場合は真
+     */
+    public boolean references(Album.@NonNull Id target) {
+        return albumReferences.stream().anyMatch(ref -> ref.activeAlbumId().filter(target::equals).isPresent());
+    }
+
+    /**
+     * 既存の単一参照を置き換えます。
      *
      * @param newAlbumId
-     *            新しいアルバムID
-     * @param currentDateTime
-     *            現在日時
-     * @return 更新されたアルバム紹介記事
+     *            参照先
+     * @param now
+     *            変更日時
+     * @return 更新後の記事
      */
     @CrossAggregateTransition
-    public @NonNull AlbumArticle setAlbumId(Album.@NonNull Id newAlbumId,
-            @NonNull BusinessDateTime currentDateTime) {
-        return withAlbumReference(AlbumReference.of(newAlbumId), currentDateTime);
+    public AlbumArticle setAlbumId(Album.@NonNull Id newAlbumId, @NonNull BusinessDateTime now) {
+        return factory(requireSingleReference().core().touch(now), List.of(new AlbumReference.Referenced(newAlbumId)));
     }
 
     /**
-     * 参照先アルバムの削除により、アルバム参照を失効させます。
+     * 紹介順の末尾に参照を追加します。同じ作品の再指定では順序も日時も保ちます。
      *
-     * <p>
-     * 有効な参照を持つ場合のみ失効状態へ遷移し、旧アルバムID・失効日時・理由を残します。参照を持たない場合や既に失効している場合は 現在の状態を保ちます。
-     * </p>
-     *
-     * @param reason
-     *            失効の理由
-     * @param currentDateTime
-     *            現在日時
-     * @return 更新されたアルバム紹介記事
+     * @param target
+     *            参照先
+     * @param now
+     *            変更日時
+     * @return 更新後の記事
      */
     @CrossAggregateTransition
-    public @NonNull AlbumArticle loseAlbumReference(@NonNull AlbumReferenceLostReason reason,
-            @NonNull BusinessDateTime currentDateTime) {
-        return albumReference.activeAlbumId()
-                .map(
-                        activeId -> withAlbumReference(
-                                new AlbumReference.Lost(
-                                        activeId,
-                                        currentDateTime,
-                                        reason),
-                                currentDateTime))
-                .orElse(this);
-    }
-
-    /**
-     * アルバム参照を解除します。
-     *
-     * <p>
-     * 人が明示的に外す操作のため、外した理由は残しません。参照先アルバムの削除に伴う失効
-     * （{@link #loseAlbumReference}）は「なぜ参照が無いのか」を残す必要がありますが、人が外した場合は
-     * 残す対象がないためです。有効な参照からも失効した参照からも参照なしへ戻り、失効の記録を人が片付ける経路も兼ねます。
-     * もともと参照を持たない場合は現在の状態を保ちます（外す対象がなく、記事から見た結果が変わらないため）。
-     * </p>
-     *
-     * @param currentDateTime
-     *            現在日時
-     * @return 更新されたアルバム紹介記事
-     */
-    public @NonNull AlbumArticle detachAlbum(@NonNull BusinessDateTime currentDateTime) {
-        return albumReference.equivalentTo(AlbumReference.none())
+    public AlbumArticle appendAlbum(Album.@NonNull Id target, @NonNull BusinessDateTime now) {
+        return albumReferences.stream().anyMatch(ref -> identifies(ref, target))
                 ? this
-                : withAlbumReference(AlbumReference.none(), currentDateTime);
+                : factory(
+                        core.touch(now),
+                        Stream.concat(albumReferences.stream(), Stream.of(new AlbumReference.Referenced(target)))
+                                .toList());
     }
 
-    private @NonNull AlbumArticle withAlbumReference(@NonNull AlbumReference newAlbumReference,
-            @NonNull BusinessDateTime currentDateTime) {
-        return AlbumArticle.factory(
-                core.touch(currentDateTime),
-                newAlbumReference);
+    /**
+     * 削除対象への有効な参照だけに初回の失効日時を記録します。
+     *
+     * @param target
+     *            削除された作品
+     * @param now
+     *            削除日時
+     * @return 更新後の記事
+     */
+    @CrossAggregateTransition
+    public AlbumArticle loseAlbumReference(Album.@NonNull Id target, @NonNull BusinessDateTime now) {
+        return references(target)
+                ? factory(
+                        core.touch(now),
+                        albumReferences.stream()
+                                .map(
+                                        ref -> ref.activeAlbumId().filter(target::equals).isPresent()
+                                                ? new AlbumReference.Lost(target, now,
+                                                        AlbumReferenceLostReason.ALBUM_DELETED)
+                                                : ref)
+                                .toList())
+                : this;
+    }
+
+    /**
+     * 単一参照の編集画面から関連を解除します。
+     *
+     * @param now
+     *            変更日時
+     * @return 更新後の記事
+     */
+    public AlbumArticle detachAlbum(@NonNull BusinessDateTime now) {
+        return albumReference().equivalentTo(AlbumReference.none())
+                ? this
+                : factory(core.touch(now), List.of());
+    }
+
+    /**
+     * 指定した作品の参照だけを解除します。失効した参照は旧IDで指定できます。
+     *
+     * @param target
+     *            解除する作品
+     * @param now
+     *            変更日時
+     * @return 更新後の記事
+     */
+    public AlbumArticle detachAlbum(Album.@NonNull Id target, @NonNull BusinessDateTime now) {
+        final var retained = albumReferences.stream().filter(not(ref -> identifies(ref, target))).toList();
+        return retained.size() == albumReferences.size()
+                ? this
+                : factory(core.touch(now), retained);
+    }
+
+    private static boolean identifies(AlbumReference ref, Album.@NonNull Id target) {
+        return ref.activeAlbumId().or(() -> ref.lost().map(AlbumReference.Lost::formerAlbumId))
+                .filter(target::equals).isPresent();
     }
 }

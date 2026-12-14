@@ -4,7 +4,6 @@ import com.abservice.domain.model.aggregate.album.Album;
 import com.abservice.domain.model.aggregate.article.AlbumArticle;
 import com.abservice.domain.model.aggregate.article.Article;
 import com.abservice.domain.model.CrossAggregateOperation;
-import com.abservice.domain.model.vo.article.AlbumReferenceLostReason;
 import com.abservice.domain.model.vo.time.BusinessDateTime;
 import com.abservice.domain.repository.article.ArticleRepository;
 import io.smallrye.mutiny.Uni;
@@ -91,13 +90,13 @@ public class AlbumDeletionService implements DomainService {
                     .toList();
         }
 
-        private static Article withoutAlbum(ArticleEffect effect, BusinessDateTime now) {
+        private Article withoutAlbum(ArticleEffect effect, BusinessDateTime now) {
             final var unpublished = Optional.of(effect)
                     .filter(ArticleEffect::becomesUnpublished)
                     .map(published -> published.article().unpublish(now))
                     .orElseGet(effect::article);
             return AlbumArticle.from(unpublished)
-                    .<Article>map(article -> article.loseAlbumReference(AlbumReferenceLostReason.ALBUM_DELETED, now))
+                    .<Article>map(article -> article.loseAlbumReference(albumId, now))
                     .orElse(unpublished);
         }
 
@@ -108,6 +107,9 @@ public class AlbumDeletionService implements DomainService {
          */
         public List<ArticleEffect> effects() {
             return referencingArticles.stream()
+                    .filter(
+                            article -> AlbumArticle.from(article).filter(album -> album.references(albumId))
+                                    .isPresent())
                     .map(AlbumDeletion::effectOf)
                     .toList();
         }
@@ -115,7 +117,7 @@ public class AlbumDeletionService implements DomainService {
         private static ArticleEffect effectOf(Article article) {
             return new ArticleEffect(
                     article,
-                    AlbumArticle.from(article).isPresent(),
+                    true,
                     article.isPublic());
         }
     }

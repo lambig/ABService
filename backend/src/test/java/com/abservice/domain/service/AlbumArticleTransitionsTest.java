@@ -1,6 +1,7 @@
 package com.abservice.domain.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.abservice.domain.model.aggregate.album.Album;
 import com.abservice.domain.model.aggregate.article.AlbumArticle;
@@ -82,9 +83,12 @@ class AlbumArticleTransitionsTest {
     @DisplayName("変更後の下書きへの再適用で参照失効日時を上書きしない")
     void repeatedDeletionKeepsLostReference() {
         final var changed = new AlbumDeletion(ALBUM_ID, List.of(article("draft"))).apply(CREATED).getFirst().article();
-        final var repeated = new AlbumDeletion(ALBUM_ID, List.of(changed)).apply(NOW).getFirst();
-        assertThat(repeated.article()).isSameAs(changed);
-        assertThat(repeated.effect().becomesUnpublished()).isFalse();
+        final var repeated = new AlbumDeletion(ALBUM_ID, List.of(changed));
+        assertThat(repeated.effects()).isEmpty();
+        assertThat(repeated.apply(NOW)).isEmpty();
+        final var lost = AlbumArticle.from(changed).orElseThrow();
+        assertThat(lost.loseAlbumReference(ALBUM_ID, NOW)).isSameAs(lost);
+        assertThat(lost.albumReference().lost().orElseThrow().lostAt()).isEqualTo(CREATED);
     }
 
     @Test
@@ -95,6 +99,42 @@ class AlbumArticleTransitionsTest {
         assertThat(changed.isPublic()).isFalse();
         assertThat(AlbumArticle.from(changed)).hasValueSatisfying(
                 albumArticle -> assertThat(albumArticle.albumReference().activeAlbumId()).contains(ALBUM_ID));
+    }
+
+    @Test
+    @DisplayName("先頭・中央・末尾のどの作品が撤回されても本文と残りの紹介順を保つ")
+    void withdrawalTargetsOnlyTheMatchingReference() {
+        final var b = Album.Id.generate();
+        final var c = Album.Id.generate();
+        final var draft = AlbumArticle.from(article("three")).orElseThrow()
+                .appendAlbum(b, CREATED).appendAlbum(c, CREATED);
+        final var published = draft.changeArticleType(ArticleType.ALBUM, CREATED).publish(CREATED);
+        final var sources = List.of(
+                published,
+                AlbumArticle.from(article("unrelated")).orElseThrow().setAlbumId(Album.Id.generate(), CREATED)
+                        .publish(CREATED));
+        for (final var target : List.of(ALBUM_ID, b, c)) {
+            final var withdrawn = new AlbumUnpublication(target, sources).apply(NOW);
+            assertThat(withdrawn).singleElement().satisfies(item -> {
+                assertThat(item.isPublic()).isFalse();
+                assertThat(AlbumArticle.from(item).orElseThrow().albumReferences()).isEqualTo(draft.albumReferences());
+            });
+            final var operation = new AlbumDeletion(target, sources);
+            assertThat(operation.effects()).containsExactly(new ArticleEffect(published, true, true));
+            final var changed = AlbumArticle.from(operation.apply(NOW).getFirst().article()).orElseThrow();
+            assertThat(changed.isPublic()).isFalse();
+            assertThat(changed.body()).isEqualTo(published.body());
+            assertThat(changed.albumReferences()).containsExactlyElementsOf(
+                    List.of(ALBUM_ID, b, c).stream()
+                            .map(
+                                    id -> id.equals(target)
+                                            ? new AlbumReference.Lost(id, NOW, AlbumReferenceLostReason.ALBUM_DELETED)
+                                            : AlbumReference.of(id))
+                            .toList());
+        }
+        assertThatThrownBy(draft::albumReference).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> draft.detachAlbum(NOW)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> draft.setAlbumId(c, NOW)).isInstanceOf(IllegalArgumentException.class);
     }
 
     private static Article article(String title) {

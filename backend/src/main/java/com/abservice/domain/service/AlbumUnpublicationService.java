@@ -1,6 +1,7 @@
 package com.abservice.domain.service;
 
 import com.abservice.domain.model.aggregate.album.Album;
+import com.abservice.domain.model.aggregate.article.AlbumArticle;
 import com.abservice.domain.model.aggregate.article.Article;
 import com.abservice.domain.model.CrossAggregateOperation;
 import com.abservice.domain.model.vo.time.BusinessDateTime;
@@ -72,6 +73,9 @@ public class AlbumUnpublicationService implements DomainService {
         public List<Article> articlesBecomingUnpublished() {
             return referencingArticles.stream()
                     .filter(Article::isPublic)
+                    .filter(
+                            article -> AlbumArticle.from(article).filter(album -> album.references(albumId))
+                                    .isPresent())
                     .toList();
         }
     }

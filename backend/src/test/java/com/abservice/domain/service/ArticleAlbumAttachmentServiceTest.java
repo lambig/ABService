@@ -17,6 +17,7 @@ import com.abservice.domain.model.vo.markup.MarkupContent;
 import com.abservice.domain.service.ArticleAlbumAttachmentService.AlbumAttachment;
 import com.abservice.domain.service.ArticlePublicationService.ArticlePublication;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -88,7 +89,7 @@ class ArticleAlbumAttachmentServiceTest {
     }
 
     private static AlbumArticle publishedArticle() {
-        return AlbumArticle.from(new ArticlePublication(article(), null).publish(NOW))
+        return AlbumArticle.from(new ArticlePublication(article(), List.of()).publish(NOW))
                 .orElseThrow();
     }
 }

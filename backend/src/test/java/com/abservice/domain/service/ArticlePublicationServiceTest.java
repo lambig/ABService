@@ -8,7 +8,7 @@ import com.abservice.domain.model.aggregate.album.Album;
 import com.abservice.domain.model.aggregate.article.AlbumArticle;
 import com.abservice.domain.model.aggregate.article.Article;
 import com.abservice.domain.model.vo.album.AlbumTitle;
-import com.abservice.domain.model.vo.article.AlbumReferenceLostReason;
+import com.abservice.domain.model.vo.article.AlbumReference;
 import com.abservice.domain.model.vo.article.ArticleTitle;
 import com.abservice.domain.model.vo.article.ArticleType;
 import com.abservice.domain.model.vo.credit.ArtistCredit;
@@ -17,7 +17,12 @@ import com.abservice.domain.model.vo.time.BusinessDateTime;
 import com.abservice.domain.model.vo.markup.MarkupContent;
 import com.abservice.domain.service.ArticleAlbumAttachmentService.AlbumAttachment;
 import com.abservice.domain.service.ArticlePublicationService.ArticlePublication;
+import io.smallrye.mutiny.Uni;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -29,7 +34,7 @@ class ArticlePublicationServiceTest {
     @Test
     @DisplayName("参照を持たない記事は公開できる")
     void articleWithoutReferenceIsPublishable() {
-        final var publication = new ArticlePublication(article(ArticleType.NOTE), null);
+        final var publication = new ArticlePublication(article(ArticleType.NOTE), List.of());
 
         assertThat(publication.asValidated().errors()).isEmpty();
         assertThat(publication.publish(NOW).isPublic()).isTrue();
@@ -40,7 +45,7 @@ class ArticlePublicationServiceTest {
     void articleReferencingPublishedAlbumIsPublishable() {
         final var album = publishedAlbum();
 
-        final var publication = new ArticlePublication(articleReferencing(album), album);
+        final var publication = new ArticlePublication(articleReferencing(album), List.of(album));
 
         assertThat(publication.asValidated().errors()).isEmpty();
         assertThat(publication.publish(NOW).isPublic()).isTrue();
@@ -51,7 +56,7 @@ class ArticlePublicationServiceTest {
     void articleReferencingUnpublishedAlbumIsNotPublishable() {
         final var album = album();
 
-        final var publication = new ArticlePublication(articleReferencing(album), album);
+        final var publication = new ArticlePublication(articleReferencing(album), List.of(album));
 
         assertThat(publication.asValidated().errors())
                 .singleElement()
@@ -63,7 +68,7 @@ class ArticlePublicationServiceTest {
     @Test
     @DisplayName("参照先を引けなかった記事は公開できない")
     void articleWithMissingReferencedAlbumIsNotPublishable() {
-        final var publication = new ArticlePublication(articleReferencing(publishedAlbum()), null);
+        final var publication = new ArticlePublication(articleReferencing(publishedAlbum()), List.of());
 
         assertThat(publication.asValidated().errors())
                 .singleElement()
@@ -73,10 +78,63 @@ class ArticlePublicationServiceTest {
     @Test
     @DisplayName("参照が失効した記事は公開できない")
     void articleWithLostReferenceIsNotPublishable() {
-        final var publication = new ArticlePublication(articleWithLostReference(), null);
+        final var publication = new ArticlePublication(articleWithLostReference(), List.of());
 
         assertThat(publication.asValidated().errors())
                 .anySatisfy(error -> assertThat(error.code()).isEqualTo("ARTICLE_ALBUM_REFERENCE_LOST"));
+    }
+
+    @Test
+    @DisplayName("中央の作品を削除した後は失効を解消し、残った全作品が公開されるまで再公開できない")
+    void republishRequiresResolutionAndAllRemainingAlbums() {
+        final var a = publishedAlbum();
+        final var b = publishedAlbum();
+        final var c = publishedAlbum();
+        final var pair = new AlbumAttachment(articleReferencing(a), b).append(NOW);
+        final var triple = new AlbumAttachment(pair, c).append(NOW);
+        assertThat(new AlbumAttachment(triple, b).append(NOW)).isSameAs(triple);
+        final var published = new ArticlePublication(triple, List.of(c, a, b)).publish(NOW);
+        final var deletion = new AlbumDeletionService.AlbumDeletion(b.id(), List.of(published));
+        final var changed = AlbumArticle.from(deletion.apply(NOW).getFirst().article()).orElseThrow();
+        assertThat(new ArticlePublication(changed, List.of(a, c)).asValidated().errors())
+                .singleElement().satisfies(error -> assertThat(error.code()).isEqualTo("ARTICLE_ALBUM_REFERENCE_LOST"));
+        final var resolved = changed.detachAlbum(b.id(), NOW);
+        assertThat(resolved.albumReferences()).containsExactly(AlbumReference.of(a.id()), AlbumReference.of(c.id()));
+        assertThatThrownBy(() -> new ArticlePublication(resolved, List.of(a, b)).publish(NOW))
+                .isInstanceOf(BusinessRuleViolationException.class);
+        assertThat(new ArticlePublication(resolved, List.of(c, a)).publish(NOW).isPublic()).isTrue();
+    }
+
+    @Test
+    @DisplayName("作品の紹介順が降順でも公開時は作品IDの昇順に各作品を一度だけ確保する")
+    void claimsInIdOrderWithoutChangingPresentationOrder() {
+        final var ordered = List.of(publishedAlbum(), publishedAlbum(), publishedAlbum()).stream()
+                .sorted(Comparator.comparing(album -> album.id().value())).toList();
+        final var claims = new ArrayList<Album.Id>();
+        final var access = new AlbumAccessService(null) {
+            @Override
+            public Uni<Album> findExistingAndClaimReference(Album.Id id) {
+                claims.add(id);
+                return Uni.createFrom()
+                        .item(ordered.stream().filter(album -> album.id().equals(id)).findFirst().orElseThrow());
+            }
+        };
+        final var pair = new AlbumAttachment(articleReferencing(ordered.getLast()), ordered.get(1)).append(NOW);
+        final var triple = new AlbumAttachment(pair, ordered.getFirst()).append(NOW);
+        final var result = new ArticlePublicationService(access).publish(triple, NOW).await()
+                .atMost(Duration.ofSeconds(2));
+        assertThat(claims).containsExactlyElementsOf(ordered.stream().map(Album::id).toList());
+        assertThat(AlbumArticle.from(result).orElseThrow().albumReferences()).isEqualTo(triple.albumReferences());
+    }
+
+    @Test
+    @DisplayName("公開されていない作品が末尾に残る間は公開を拒否する")
+    void lastAlbumMustAlsoBePublished() {
+        final var first = publishedAlbum();
+        final var last = album();
+        final var pair = new AlbumAttachment(articleReferencing(first), last).append(NOW);
+        assertThatThrownBy(() -> new ArticlePublication(pair, List.of(first, last)).publish(NOW))
+                .isInstanceOf(BusinessRuleViolationException.class);
     }
 
     private static Album album() {
@@ -120,9 +178,10 @@ class ArticlePublicationServiceTest {
     }
 
     private static Article articleWithLostReference() {
-        return articleReferencing(album())
+        final var target = album();
+        return articleReferencing(target)
                 .loseAlbumReference(
-                        AlbumReferenceLostReason.ALBUM_DELETED,
+                        target.id(),
                         NOW);
     }
 }

@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.abservice.domain.model.CrossAggregateOperation;
 import com.abservice.domain.model.aggregate.article.AlbumArticle;
-import com.abservice.domain.model.vo.article.AlbumReferenceLostReason;
+import com.abservice.domain.model.aggregate.album.Album;
 import com.abservice.domain.model.vo.time.BusinessDateTime;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import java.util.function.BiFunction;
@@ -43,22 +43,22 @@ class CrossAggregateTransitionRuleTest {
     @CrossAggregateOperation
     static class AllowedOperation {
         AlbumArticle direct(AlbumArticle article, BusinessDateTime now) {
-            return article.loseAlbumReference(AlbumReferenceLostReason.ALBUM_DELETED, now);
+            return article.loseAlbumReference(Album.Id.generate(), now);
         }
 
-        BiFunction<AlbumReferenceLostReason, BusinessDateTime, AlbumArticle> reference(AlbumArticle article) {
+        BiFunction<Album.Id, BusinessDateTime, AlbumArticle> reference(AlbumArticle article) {
             return article::loseAlbumReference;
         }
     }
 
     static class DirectCaller {
         AlbumArticle direct(AlbumArticle article, BusinessDateTime now) {
-            return article.loseAlbumReference(AlbumReferenceLostReason.ALBUM_DELETED, now);
+            return article.loseAlbumReference(Album.Id.generate(), now);
         }
     }
 
     static class MethodReferenceCaller {
-        BiFunction<AlbumReferenceLostReason, BusinessDateTime, AlbumArticle> reference(AlbumArticle article) {
+        BiFunction<Album.Id, BusinessDateTime, AlbumArticle> reference(AlbumArticle article) {
             return article::loseAlbumReference;
         }
     }
