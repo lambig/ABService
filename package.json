@@ -114,7 +114,7 @@
     "eslint-plugin-functional": {
       "deepmerge-ts": "^8.0.0"
     },
-    "minimatch@>=10 <11": "11.0.8",
+    "minimatch@>=10 <11": "11.0.10",
     "css-what@^7.0.0": "8.1.0"
   },
   "engines": {
