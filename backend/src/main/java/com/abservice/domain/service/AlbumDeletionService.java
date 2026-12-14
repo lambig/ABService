@@ -108,7 +108,8 @@ public class AlbumDeletionService implements DomainService {
         public List<ArticleEffect> effects() {
             return referencingArticles.stream()
                     .filter(
-                            article -> AlbumArticle.from(article).filter(album -> album.references(albumId))
+                            article -> AlbumArticle.from(article)
+                                    .filter(album -> album.references(albumId))
                                     .isPresent())
                     .map(AlbumDeletion::effectOf)
                     .toList();

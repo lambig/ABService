@@ -74,7 +74,8 @@ public class AlbumUnpublicationService implements DomainService {
             return referencingArticles.stream()
                     .filter(Article::isPublic)
                     .filter(
-                            article -> AlbumArticle.from(article).filter(album -> album.references(albumId))
+                            article -> AlbumArticle.from(article)
+                                    .filter(album -> album.references(albumId))
                                     .isPresent())
                     .toList();
         }

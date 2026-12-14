@@ -139,7 +139,10 @@ public final class AlbumArticle implements Article {
     private AlbumArticle requireSingleReference() {
         return Policy.<AlbumArticle>of(
                 article -> article.albumReferences().size() <= 1,
-                () -> new ErrorResult("albumReference", "Expected at most one album", "ARTICLE_MULTIPLE_ALBUMS"))
+                () -> new ErrorResult(
+                        "albumReference",
+                        "Expected at most one album",
+                        "ARTICLE_MULTIPLE_ALBUMS"))
                 .verify(this, Function.identity())
                 .resolve(Policy::illegalArgument);
     }

@@ -18,11 +18,12 @@ import com.abservice.domain.model.vo.markup.MarkupContent;
 import com.abservice.domain.service.ArticleAlbumAttachmentService.AlbumAttachment;
 import com.abservice.domain.service.ArticlePublicationService.ArticlePublication;
 import io.smallrye.mutiny.Uni;
-import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -93,7 +94,10 @@ class ArticlePublicationServiceTest {
         final var pair = new AlbumAttachment(articleReferencing(a), b).append(NOW);
         final var triple = new AlbumAttachment(pair, c).append(NOW);
         assertThat(new AlbumAttachment(triple, b).append(NOW)).isSameAs(triple);
-        final var published = new ArticlePublication(triple, List.of(c, a, b)).publish(NOW);
+        final var published = new ArticlePublication(triple, List.of(
+                c,
+                a,
+                b)).publish(NOW);
         final var deletion = new AlbumDeletionService.AlbumDeletion(b.id(), List.of(published));
         final var changed = AlbumArticle.from(deletion.apply(NOW).getFirst().article()).orElseThrow();
         assertThat(new ArticlePublication(changed, List.of(a, c)).asValidated().errors())
@@ -108,22 +112,31 @@ class ArticlePublicationServiceTest {
     @Test
     @DisplayName("作品の紹介順が降順でも公開時は作品IDの昇順に各作品を一度だけ確保する")
     void claimsInIdOrderWithoutChangingPresentationOrder() {
-        final var ordered = List.of(publishedAlbum(), publishedAlbum(), publishedAlbum()).stream()
+        final var ordered = List.of(
+                publishedAlbum(),
+                publishedAlbum(),
+                publishedAlbum()).stream()
                 .sorted(Comparator.comparing(album -> album.id().value())).toList();
-        final var claims = new ArrayList<Album.Id>();
+        final var next = new AtomicInteger();
+        final var first = new CompletableFuture<Album>();
         final var access = new AlbumAccessService(null) {
             @Override
             public Uni<Album> findExistingAndClaimReference(Album.Id id) {
-                claims.add(id);
-                return Uni.createFrom()
-                        .item(ordered.stream().filter(album -> album.id().equals(id)).findFirst().orElseThrow());
+                final var index = next.getAndIncrement();
+                final var expected = ordered.get(index);
+                assertThat(id).isEqualTo(expected.id());
+                return index == 0
+                        ? Uni.createFrom().completionStage(first)
+                        : Uni.createFrom().item(expected);
             }
         };
         final var pair = new AlbumAttachment(articleReferencing(ordered.getLast()), ordered.get(1)).append(NOW);
         final var triple = new AlbumAttachment(pair, ordered.getFirst()).append(NOW);
-        final var result = new ArticlePublicationService(access).publish(triple, NOW).await()
-                .atMost(Duration.ofSeconds(2));
-        assertThat(claims).containsExactlyElementsOf(ordered.stream().map(Album::id).toList());
+        final var pending = new ArticlePublicationService(access).publish(triple, NOW).subscribeAsCompletionStage();
+        assertThat(next.get()).isEqualTo(1);
+        first.complete(ordered.getFirst());
+        final var result = pending.toCompletableFuture().orTimeout(2, TimeUnit.SECONDS).join();
+        assertThat(next.get()).isEqualTo(3);
         assertThat(AlbumArticle.from(result).orElseThrow().albumReferences()).isEqualTo(triple.albumReferences());
     }
 

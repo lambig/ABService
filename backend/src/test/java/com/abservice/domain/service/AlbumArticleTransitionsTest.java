@@ -115,26 +115,37 @@ class AlbumArticleTransitionsTest {
                 published,
                 AlbumArticle.from(article("unrelated")).orElseThrow().setAlbumId(Album.Id.generate(), CREATED)
                         .publish(CREATED));
-        List.of(ALBUM_ID, b, c).forEach(target -> {
+        final var ids = List.of(
+                ALBUM_ID,
+                b,
+                c);
+        ids.forEach(target -> {
             final var withdrawn = new AlbumUnpublication(target, sources).apply(NOW);
             assertThat(withdrawn).singleElement().satisfies(item -> {
                 assertThat(item.isPublic()).isFalse();
                 assertThat(AlbumArticle.from(item).orElseThrow().albumReferences()).isEqualTo(draft.albumReferences());
             });
             final var operation = new AlbumDeletion(target, sources);
-            assertThat(operation.effects()).containsExactly(new ArticleEffect(published, true, true));
+            assertThat(operation.effects()).containsExactly(
+                    new ArticleEffect(
+                            published,
+                            true,
+                            true));
             final var changed = AlbumArticle.from(operation.apply(NOW).getFirst().article()).orElseThrow();
             assertThat(changed.isPublic()).isFalse();
             assertThat(changed.body()).isEqualTo(published.body());
             assertThat(changed.loseAlbumReference(target, CREATED)).isSameAs(changed);
             assertThat(new AlbumDeletion(target, List.of(changed)).apply(CREATED)).isEmpty();
-            assertThat(changed.albumReferences()).containsExactlyElementsOf(
-                    List.of(ALBUM_ID, b, c).stream()
-                            .map(
-                                    id -> id.equals(target)
-                                            ? new AlbumReference.Lost(id, NOW, AlbumReferenceLostReason.ALBUM_DELETED)
-                                            : AlbumReference.of(id))
-                            .toList());
+            final var expected = ids.stream()
+                    .map(
+                            id -> id.equals(target)
+                                    ? new AlbumReference.Lost(
+                                            id,
+                                            NOW,
+                                            AlbumReferenceLostReason.ALBUM_DELETED)
+                                    : AlbumReference.of(id))
+                    .toList();
+            assertThat(changed.albumReferences()).containsExactlyElementsOf(expected);
         });
         assertThatThrownBy(draft::albumReference).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> draft.detachAlbum(NOW)).isInstanceOf(IllegalArgumentException.class);

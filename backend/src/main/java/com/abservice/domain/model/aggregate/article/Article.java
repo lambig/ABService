@@ -262,9 +262,13 @@ public sealed interface Article extends Aggregate<Article, Article.@NonNull Id>
             @NonNull BusinessDateTime currentDateTime) {
         final var changed = core().touch(currentDateTime);
         return newArticleType == ArticleType.ALBUM
-                ? AlbumArticle.from(this).map(albumArticle -> albumArticle.withCore(changed))
+                ? AlbumArticle.from(this)
+                        .map(albumArticle -> albumArticle.withCore(changed))
                         .orElseGet(() -> AlbumArticle.of(changed, AlbumReference.none()))
-                : Article.of(newArticleType, changed, AlbumReference.none());
+                : Article.of(
+                        newArticleType,
+                        changed,
+                        AlbumReference.none());
     }
 
     /**
