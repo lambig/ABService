@@ -477,6 +477,32 @@ class EventOccurrenceRepositoryIntegrationTest {
                                 .revision()));
     }
 
+    @Test
+    @RunOnVertxContext
+    void recoveredInvalidUpdateInOuterTransactionKeepsRevision(UniAsserter asserter) {
+        final var original = twoDays();
+        final var saved = new AtomicReference<Revisioned>();
+        final var missingDays = EventOccurrence.reconstruct(
+                original.id(),
+                new EventName("Must remain unchanged"),
+                List.of());
+        asserter.execute(() -> repository.insert(original).invoke(saved::set));
+        asserter.assertEquals(
+                () -> Panache.withTransaction(
+                        () -> repository.update(missingDays, saved.get().revision())
+                                .replaceWith(false)
+                                .onFailure(IllegalArgumentException.class).recoverWithItem(true)),
+                true);
+        asserter.assertThat(() -> repository.findByIdWithRevision(original.id()), found -> {
+            assertThat(snapshot(found.occurrence())).isEqualTo(snapshot(original));
+            assertThat(found.revision()).isEqualTo(saved.get().revision());
+        });
+        asserter.execute(
+                () -> repository.update(
+                        original.rename(new EventName("Valid correction after recovered failure")),
+                        saved.get().revision()));
+    }
+
     private static Uni<Void> syntheticFailure() {
         return Uni.createFrom()
                 .failure(new IllegalStateException("Synthetic rollback"));

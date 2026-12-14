@@ -9,7 +9,10 @@ public interface EventOccurrenceRepository {
     Uni<Revisioned> insert(EventOccurrence occurrence);
     /** 保存された開催回と全日程を取得する。未存在ならnull。 */
     Uni<Revisioned> findByIdWithRevision(EventOccurrence.Id id);
-    /** 日程だけの訂正でも開催回の世代を進める。未存在・世代不一致は競合とする。既存日程の省略を拒否し、部分更新を残さない。 */
+    /**
+     * 日程だけの訂正でも開催回の世代を進める。未存在・世代不一致は競合とする。既存日程の省略を拒否し、部分更新を残さない。
+     * 更新失敗は共有中のトランザクションも巻戻し対象にするため、再試行には新しいトランザクションを用いる。
+     */
     Uni<Revisioned> update(EventOccurrence occurrence, Revision expectedRevision);
     /**
      * @param value

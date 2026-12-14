@@ -40,4 +40,11 @@ public class EventOccurrenceDataSource implements PanacheRepositoryBase<EventOcc
                 session -> session.refresh(record)
                         .replaceWith(record));
     }
+    /** 呼出元が失敗を結果へ変換しても、先行した更新権取得を確定させない。 */
+    public Uni<Void> markForRollback() {
+        return sessionFactory.withSession(session -> {
+            session.currentTransaction().markForRollback();
+            return Uni.createFrom().voidItem();
+        });
+    }
 }

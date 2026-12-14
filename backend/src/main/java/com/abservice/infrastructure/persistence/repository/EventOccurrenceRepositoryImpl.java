@@ -57,7 +57,9 @@ public class EventOccurrenceRepositoryImpl implements EventOccurrenceRepository 
                         .value(),
                 expectedRevision.value())
                 .flatMap(updated -> afterClaim(occurrence, updated))
-                .map(EventOccurrenceRepositoryImpl::toRevisioned);
+                .map(EventOccurrenceRepositoryImpl::toRevisioned)
+                .onFailure()
+                .call(dataSource::markForRollback);
     }
     private Uni<EventOccurrenceTableRecord> afterClaim(EventOccurrence occurrence, int updated) {
         return updated == 1
