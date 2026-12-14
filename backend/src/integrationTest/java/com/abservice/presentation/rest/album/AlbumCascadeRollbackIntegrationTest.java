@@ -3,6 +3,11 @@ package com.abservice.presentation.rest.album;
 import static com.abservice.presentation.rest.AdminAuth.authorized;
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 
 import com.abservice.test.CleanDatabase;
 import io.quarkus.test.junit.QuarkusTest;
@@ -30,6 +35,7 @@ import io.restassured.http.ContentType;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.eclipse.microprofile.config.ConfigProvider;
@@ -253,6 +259,12 @@ class AlbumCascadeRollbackIntegrationTest {
         final var article = articleState(articleId);
         final var album = albumState(b);
         assertThat(article.get("albumId")).isNull();
+        assertPublicReferences(
+                articleId,
+                List.of(
+                        a,
+                        b,
+                        c));
         final var references = referenceState(articleId);
         final var previous = generation();
         try (var connection = connection(); var statement = connection.createStatement()) {
@@ -280,6 +292,17 @@ class AlbumCascadeRollbackIntegrationTest {
                         """.formatted(article.get("revision")))
                 .put("/api/v1/articles/" + articleId).then().statusCode(409);
         assertThat(referenceState(articleId)).isEqualTo(a + ",lost:" + b + "," + c);
+        given().get("/api/v1/articles/" + articleId).then().statusCode(404);
+        authorized().get("/api/v1/admin/articles/" + articleId).then().statusCode(200)
+                .body("albumId", nullValue())
+                .body("formerAlbumId", nullValue())
+                .body("albumReferences.size()", equalTo(3))
+                .body("albumReferences[0].albumId", equalTo(a))
+                .body("albumReferences[1].albumId", nullValue())
+                .body("albumReferences[1].formerAlbumId", equalTo(b))
+                .body("albumReferences[1].albumReferenceLostAt", notNullValue())
+                .body("albumReferences[1].albumReferenceLostReason", equalTo("ALBUM_DELETED"))
+                .body("albumReferences[2].albumId", equalTo(c));
         authorized().post("/api/v1/articles/" + articleId + "/publish").then().statusCode(409);
     }
 
@@ -302,6 +325,18 @@ class AlbumCascadeRollbackIntegrationTest {
         assertThat(articleState(second).get("publicFlag")).isEqualTo(true);
         assertThat(referenceState(first)).isEqualTo(a + "," + b);
         assertThat(referenceState(second)).isEqualTo(b + "," + a);
+    }
+
+    private static void assertPublicReferences(String articleId, List<String> expected) {
+        given().get("/api/v1/articles/" + articleId).then().statusCode(200)
+                .body("albumIds", equalTo(expected))
+                .body("albumId", nullValue())
+                .body("$", not(hasKey("albumReferences")));
+        final var item = "items.find { it.articleId == '" + articleId + "' }";
+        given().get("/api/v1/articles").then().statusCode(200)
+                .body(item + ".albumIds", equalTo(expected))
+                .body(item + ".albumId", nullValue())
+                .body(item, not(hasKey("albumReferences")));
     }
 
     private static void unpublishArticle(String id) {

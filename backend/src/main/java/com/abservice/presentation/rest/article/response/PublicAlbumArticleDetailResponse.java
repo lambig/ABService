@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
  * 公開向けアルバム紹介記事の詳細レスポンス（REST の公開出力契約）
  *
  * <p>
- * 参照先アルバムへの導線を出すための {@code albumId} を持つ唯一の種別。参照の失効は公開中の記事には起こり得ないため
+ * 参照先アルバムへの導線を出すための {@code albumIds} を持つ唯一の種別。参照の失効は公開中の記事には起こり得ないため
  * （非公開化されてから失効する）、失効に関わる項目名は持たない。
  * </p>
  *
@@ -27,7 +27,9 @@ import org.jspecify.annotations.Nullable;
  * @param publishedAt
  *            公開日時（UTC。公開向けは公開中のものだけを返すため常に値を持つ）
  * @param albumId
- *            参照先アルバムのID（nullable。参照を持たない場合）
+ *            従来の単数欄（参照が1件のときだけIDを返す）
+ * @param albumIds
+ *            紹介順の参照先ID（参照なしなら空）
  * @param tags
  *            記事に付いたタグ名の一覧（名前の昇順）
  */
@@ -40,5 +42,6 @@ public record PublicAlbumArticleDetailResponse(
         String bodyFormat,
         Instant publishedAt,
         @Nullable String albumId,
+        List<String> albumIds,
         List<String> tags) implements PublicArticleDetailResponse {
 }

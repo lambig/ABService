@@ -40,7 +40,8 @@ class ArticleViewMapperTest {
         // Assert
         assertThat(view.articleId()).isEqualTo("0192f8a0-0000-7000-8000-000000000000");
         assertThat(view.articleType()).isEqualTo("ALBUM");
-        assertThat(view.albumId()).isEqualTo("0192f8a0-0000-7000-8000-000000000001");
+        assertThat(view.albumReferences()).hasSize(1);
+        assertThat(view.albumReferences().getFirst().albumId()).isEqualTo("0192f8a0-0000-7000-8000-000000000001");
         assertThat(view.title()).isEqualTo("記事タイトル");
         assertThat(view.body()).isEqualTo("本文");
         assertThat(view.bodyFormat()).isEqualTo("MARKDOWN");
@@ -64,7 +65,7 @@ class ArticleViewMapperTest {
         final var view = ArticleViewMapper.toView(entity);
 
         // Assert
-        assertThat(view.albumId()).isNull();
+        assertThat(view.albumReferences()).isEmpty();
         // 本文とショート紹介文はnullを持たない。列がNULLの既存行は空として写像される
         assertThat(view.body()).isEmpty();
         assertThat(view.introShort()).isEmpty();
