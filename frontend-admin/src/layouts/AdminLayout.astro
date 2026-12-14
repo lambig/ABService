@@ -1,5 +1,6 @@
 ---
 import {
+  EVENT_LIST_PATH,
   DISTRIBUTION_LIST_PATH,
   ALBUM_LIST_PATH,
   ARTICLE_LIST_PATH,
@@ -20,6 +21,7 @@ const { title } = Astro.props;
 const ENTRIES = [
   { label: '作品', href: ALBUM_LIST_PATH },
   { label: '頒布', href: DISTRIBUTION_LIST_PATH },
+  { label: '開催回', href: EVENT_LIST_PATH },
   { label: '記事', href: ARTICLE_LIST_PATH },
   { label: 'サイトの文言', href: SITE_CONTENT_PATH },
   { label: '試聴機を準備する', href: LISTENING_PATH },

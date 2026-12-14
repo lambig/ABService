@@ -5,6 +5,7 @@ import io.quarkus.hibernate.reactive.panache.PanacheRepositoryBase;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.time.Instant;
+import java.util.List;
 import org.hibernate.reactive.mutiny.Mutiny;
 
 /** 開催回全体の読取りと世代付き更新権の取得。 */
@@ -13,6 +14,15 @@ public class EventOccurrenceDataSource implements PanacheRepositoryBase<EventOcc
     private final Mutiny.SessionFactory sessionFactory;
     public EventOccurrenceDataSource(Mutiny.SessionFactory sessionFactory) {
         this.sessionFactory = sessionFactory;
+    }
+    public Uni<List<EventSummaryProjection>> summaries(int page, int size) {
+        return sessionFactory.withSession(
+                session -> session.createQuery(
+                        "SELECT new com.abservice.infrastructure.persistence.datasource.EventSummaryProjection("
+                                + "o.domainId, o.version, o.name, size(o.days)) "
+                                + "FROM EventOccurrenceTableRecord o ORDER BY o.domainId DESC",
+                        EventSummaryProjection.class)
+                        .setFirstResult(Math.multiplyExact(page, size)).setMaxResults(size).getResultList());
     }
     public Uni<EventOccurrenceTableRecord> findByDomainId(String id) {
         return sessionFactory.withSession(
