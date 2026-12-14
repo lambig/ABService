@@ -74,6 +74,19 @@ public class ArticleAlbumAttachmentService implements DomainService {
                     .resolve(BusinessRuleViolationException::fromErrors);
         }
 
+        /**
+         * 既存の参照を残し、末尾へ追加します。
+         *
+         * @param now
+         *            変更日時
+         * @return 追加後の記事
+         */
+        public AlbumArticle append(BusinessDateTime now) {
+            return asValidated()
+                    .map(validated -> validated.article().appendAlbum(validated.album().id(), now))
+                    .resolve(BusinessRuleViolationException::fromErrors);
+        }
+
         private static Policy<AlbumAttachment> policy() {
             return Policy.of(
                     attachment -> unpublishedAlbum(attachment).isEmpty(),

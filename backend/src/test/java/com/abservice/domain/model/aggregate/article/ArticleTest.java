@@ -13,7 +13,6 @@ import org.junit.jupiter.api.Test;
 import com.abservice.domain.exception.BusinessRuleViolationException;
 import com.abservice.domain.model.aggregate.album.Album;
 import com.abservice.domain.model.entity.article.ArticleTag;
-import com.abservice.domain.model.vo.article.AlbumReferenceLostReason;
 import com.abservice.domain.model.vo.article.ArticleTitle;
 import com.abservice.domain.model.vo.article.ArticleType;
 import com.abservice.domain.model.vo.article.IntroShort;
@@ -320,12 +319,13 @@ class ArticleTest {
         @DisplayName("失効した参照も解除できること（失効の記録が残らないこと）")
         void detachAlbumWithLostReferenceShouldClearReference() {
             // Arrange
+            final var target = Album.Id.generate();
             final var lost = albumArticle()
                     .setAlbumId(
-                            Album.Id.generate(),
+                            target,
                             BusinessDateTime.of(Instant.now()))
                     .loseAlbumReference(
-                            AlbumReferenceLostReason.ALBUM_DELETED,
+                            target,
                             BusinessDateTime.of(Instant.now()));
 
             // Act

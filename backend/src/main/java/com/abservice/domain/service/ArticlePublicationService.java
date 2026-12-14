@@ -10,7 +10,10 @@ import com.abservice.domain.model.vo.article.AlbumReference;
 import com.abservice.domain.model.vo.time.BusinessDateTime;
 import com.abservice.lib.ErrorResult;
 import com.abservice.lib.Result;
+import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
+import java.util.Comparator;
+import java.util.List;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.Optional;
 import java.util.function.Function;
@@ -41,11 +44,15 @@ public class ArticlePublicationService implements DomainService {
      *
      * @param article
      *            公開対象の記事
-     * @param referencedAlbum
-     *            記事が参照しているアルバム（参照を持たない場合や参照先が引けなかった場合は null）
+     * @param referencedAlbums
+     *            公開判定のために確保した参照先
      */
     @CrossAggregateOperation
-    public record ArticlePublication(Article article, @Nullable Album referencedAlbum) {
+    public record ArticlePublication(Article article, List<Album> referencedAlbums) {
+
+        public ArticlePublication {
+            referencedAlbums = List.copyOf(referencedAlbums);
+        }
 
         /** 参照が失効している記事は公開できない */
         private static final ErrorResult REFERENCE_LOST_ERROR = new ErrorResult(
@@ -95,8 +102,10 @@ public class ArticlePublicationService implements DomainService {
             return Optional.ofNullable(publication)
                     .map(ArticlePublication::article)
                     .flatMap(AlbumArticle::from)
-                    .map(AlbumArticle::albumReference)
-                    .flatMap(AlbumReference::lost);
+                    .stream()
+                    .flatMap(article -> article.albumReferences().stream())
+                    .flatMap(reference -> reference.lost().stream())
+                    .findFirst();
         }
 
         private static Optional<Album.Id> unpublishedReference(@Nullable ArticlePublication publication) {
@@ -105,16 +114,12 @@ public class ArticlePublicationService implements DomainService {
         }
 
         private Optional<Album.Id> referenceWithoutPublishedAlbum() {
-            return AlbumArticle.from(article)
-                    .map(AlbumArticle::albumReference)
-                    .flatMap(AlbumReference::activeAlbumId)
-                    .filter(referencedId -> publishedAlbum(referencedId).isEmpty());
-        }
-
-        private Optional<Album> publishedAlbum(Album.Id referencedId) {
-            return Optional.ofNullable(referencedAlbum)
-                    .filter(candidate -> candidate.id().equals(referencedId))
-                    .filter(Album::isPublished);
+            return activeAlbumIds(article).stream()
+                    .filter(
+                            referencedId -> referencedAlbums.stream()
+                                    .filter(Album::isPublished)
+                                    .noneMatch(candidate -> candidate.id().equals(referencedId)))
+                    .findFirst();
         }
     }
 
@@ -129,21 +134,19 @@ public class ArticlePublicationService implements DomainService {
      *         {@link BusinessRuleViolationException} で失敗する
      */
     public Uni<Article> publish(Article article, BusinessDateTime currentDateTime) {
-        return referencedAlbum(article)
-                .map(album -> new ArticlePublication(article, album.orElse(null)))
+        return Multi.createFrom().iterable(activeAlbumIds(article))
+                .onItem().transformToUniAndConcatenate(albumAccessService::findExistingAndClaimReference)
+                .collect().asList()
+                .map(albums -> new ArticlePublication(article, albums))
                 .map(publication -> publication.publish(currentDateTime));
     }
 
-    private Uni<Optional<Album>> referencedAlbum(Article article) {
-        return AlbumArticle.from(article)
-                .map(AlbumArticle::albumReference)
-                .flatMap(AlbumReference::activeAlbumId)
-                .map(this::findExistingAsOptional)
-                .orElseGet(() -> Uni.createFrom().item(Optional.empty()));
-    }
-
-    private Uni<Optional<Album>> findExistingAsOptional(Album.Id albumId) {
-        return albumAccessService.findExistingAndClaimReference(albumId)
-                .map(Optional::of);
+    private static List<Album.Id> activeAlbumIds(Article article) {
+        return AlbumArticle.from(article).stream()
+                .flatMap(albumArticle -> albumArticle.albumReferences().stream())
+                .flatMap(reference -> reference.activeAlbumId().stream())
+                .distinct()
+                .sorted(Comparator.comparing(Album.Id::value))
+                .toList();
     }
 }

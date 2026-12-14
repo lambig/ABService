@@ -260,12 +260,15 @@ public sealed interface Article extends Aggregate<Article, Article.@NonNull Id>
      */
     default @NonNull Article changeArticleType(@NonNull ArticleType newArticleType,
             @NonNull BusinessDateTime currentDateTime) {
-        return Article.of(
-                newArticleType,
-                core().touch(currentDateTime),
-                AlbumArticle.from(this)
-                        .map(AlbumArticle::albumReference)
-                        .orElseGet(AlbumReference::none));
+        final var changed = core().touch(currentDateTime);
+        return newArticleType == ArticleType.ALBUM
+                ? AlbumArticle.from(this)
+                        .map(albumArticle -> albumArticle.withCore(changed))
+                        .orElseGet(() -> AlbumArticle.of(changed, AlbumReference.none()))
+                : Article.of(
+                        newArticleType,
+                        changed,
+                        AlbumReference.none());
     }
 
     /**
