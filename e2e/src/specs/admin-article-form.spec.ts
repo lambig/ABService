@@ -581,7 +581,7 @@ test.describe('管理画面の記事の作品参照', () => {
     await openAlbumArticle(page, article.articleId);
     const link = async (title: string): Promise<void> => {
       await page.getByLabel(ALBUM_SEARCH_KEYWORD_LABEL).fill(title);
-      await page.getByRole('button', { name: ALBUM_SEARCH_LABEL }).click();
+      await page.getByRole('button', { name: ALBUM_SEARCH_LABEL, exact: true }).click();
       await albumCandidatesOf(page).getByRole('button', { name: ALBUM_LINK_LABEL }).click();
       await expect(linkedAlbumOf(page).filter({ hasText: title })).toBeVisible();
     };
@@ -643,7 +643,7 @@ test.describe('管理画面の記事の作品参照', () => {
 
     /* 探すのはタイトルの部分一致。判定はバックエンドが持ち、画面は返った候補を並べるだけ */
     await page.getByLabel(ALBUM_SEARCH_KEYWORD_LABEL).fill(showcase.title);
-    await page.getByRole('button', { name: ALBUM_SEARCH_LABEL }).click();
+    await page.getByRole('button', { name: ALBUM_SEARCH_LABEL, exact: true }).click();
 
     await clickWithEvidence(
       page,
@@ -694,7 +694,7 @@ test.describe('管理画面の記事の作品参照', () => {
 
     /* 古い世代のまま（タブB相当）、作品参照を試みる */
     await page.getByLabel(ALBUM_SEARCH_KEYWORD_LABEL).fill(showcase.title);
-    await page.getByRole('button', { name: ALBUM_SEARCH_LABEL }).click();
+    await page.getByRole('button', { name: ALBUM_SEARCH_LABEL, exact: true }).click();
     await albumCandidatesOf(page).getByRole('button', { name: ALBUM_LINK_LABEL }).first().click();
 
     /*
@@ -720,7 +720,7 @@ test.describe('管理画面の記事の作品参照', () => {
 
     await page.getByLabel(ALBUM_SEARCH_BY_LABEL).selectOption('catalogNumber');
     await page.getByLabel(ALBUM_SEARCH_KEYWORD_LABEL).fill(showcase.catalogNumber);
-    await page.getByRole('button', { name: ALBUM_SEARCH_LABEL }).click();
+    await page.getByRole('button', { name: ALBUM_SEARCH_LABEL, exact: true }).click();
 
     await expect(albumCandidatesOf(page)).toContainText(showcase.title);
   });
@@ -730,7 +730,7 @@ test.describe('管理画面の記事の作品参照', () => {
 
     await openAlbumArticle(page, article.articleId);
     await page.getByLabel(ALBUM_SEARCH_KEYWORD_LABEL).fill(showcase.title);
-    await page.getByRole('button', { name: ALBUM_SEARCH_LABEL }).click();
+    await page.getByRole('button', { name: ALBUM_SEARCH_LABEL, exact: true }).click();
     await albumCandidatesOf(page).getByRole('button', { name: ALBUM_LINK_LABEL }).first().click();
     await expect(linkedAlbumOf(page)).toContainText(showcase.title);
 

@@ -63,8 +63,8 @@ public class ArticleTableRecord extends AuditableTableRecord<ArticleTableRecord>
     @BatchSize(size = 50)
     private List<ArticleAlbumReferenceTableRecord> albumReferences = new ArrayList<>();
 
-    /** 頒布機会の条件や明細は複製しない。作品やタグとは別にまとめて取得する。 */
-    @ElementCollection(fetch = FetchType.EAGER)
+    /** 頒布機会の条件や明細は複製しない。IDは複合主キーの一部で、変更は行の追加と削除だけ。 */
+    @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "article_distribution_reference", joinColumns = @JoinColumn(name = "article_id"))
     @Column(name = "distribution_id", nullable = false)
     @Fetch(FetchMode.SELECT)
@@ -94,4 +94,17 @@ public class ArticleTableRecord extends AuditableTableRecord<ArticleTableRecord>
 
     @OneToMany(mappedBy = "article", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<ArticleTagLinkTableRecord> articleTagLinks = new ArrayList<>();
+
+    /**
+     * 管理中の集合を置換せず、参照の差分だけ反映する。
+     *
+     * @param ids
+     *            保存する頒布機会のID
+     * @return この記事のレコード
+     */
+    public ArticleTableRecord setDistributionIds(Set<String> ids) {
+        distributionIds.retainAll(ids);
+        distributionIds.addAll(ids);
+        return this;
+    }
 }

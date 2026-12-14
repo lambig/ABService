@@ -4,18 +4,25 @@ import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** 管理APIとの継ぎ目だけを差し替え、保存中と失敗後の入力状態を確かめる。 */
-const { getArticle, updateArticle, createArticle, listArticleTags, listSiteContents } = vi.hoisted(
-  () => ({
-    getArticle: vi.fn(),
-    updateArticle: vi.fn(),
-    createArticle: vi.fn(),
-    listArticleTags: vi.fn<typeof import('$lib/api/client').listArticleTags>(),
-    listSiteContents: vi.fn<typeof import('$lib/api/client').listSiteContents>(),
-  }),
-);
+const {
+  getArticle,
+  changeArticleDistribution,
+  updateArticle,
+  createArticle,
+  listArticleTags,
+  listSiteContents,
+} = vi.hoisted(() => ({
+  getArticle: vi.fn(),
+  changeArticleDistribution: vi.fn(),
+  updateArticle: vi.fn(),
+  createArticle: vi.fn(),
+  listArticleTags: vi.fn<typeof import('$lib/api/client').listArticleTags>(),
+  listSiteContents: vi.fn<typeof import('$lib/api/client').listSiteContents>(),
+}));
 
 vi.mock('$lib/api/client', () => ({
   getArticle,
+  changeArticleDistribution,
   updateArticle,
   createArticle,
   listArticleTags,
@@ -26,6 +33,14 @@ vi.mock('$lib/api/client', () => ({
   searchAlbums: vi.fn(),
   setArticleAlbum: vi.fn(),
   removeArticleAlbum: vi.fn(),
+}));
+
+vi.mock('$lib/api/distributions', () => ({
+  DISTRIBUTION_STATUS: { DRAFT: '草案' },
+  getDistribution: vi
+    .fn()
+    .mockResolvedValue({ kind: 'ok', value: { name: '通販', status: 'DRAFT' } }),
+  distributionFailureText: () => '通信結果を取得できません。',
 }));
 
 const { default: ArticleForm } = await import('./ArticleForm.svelte');
@@ -63,6 +78,45 @@ beforeEach(() => {
 });
 
 describe('記事の保存と入力状態', () => {
+  it.each(['network', 'timeout', 'invalid-response'])(
+    '機会の解除結果が不明なら再取得まで保存を止める（%s）',
+    async (reason) => {
+      getArticle.mockResolvedValueOnce({
+        kind: 'ok',
+        value: { ...detail, distributionIds: ['test-id'] },
+      });
+      changeArticleDistribution.mockResolvedValueOnce({
+        kind: 'failed',
+        reason,
+        message: '通信エラー',
+      });
+      render(ArticleForm, { mode: 'edit' });
+      const title = await screen.findByLabelText('タイトル');
+      await userEvent.type(title, '改');
+      const remove = await screen.findByRole('button', { name: '参照を外す' });
+      await userEvent.click(remove);
+      await screen.findByText('頒布機会の変更結果を確認できません');
+      expect(title).toHaveProperty('value', '記事改');
+      expect(remove).toHaveProperty('disabled', true);
+      expect(screen.getByRole('button', { name: '頒布機会を探す' })).toHaveProperty(
+        'disabled',
+        true,
+      );
+      const save = screen.getByRole('button', { name: '保存する' });
+      expect(save).toHaveProperty('disabled', true);
+      await userEvent.click(save);
+      expect(updateArticle).not.toHaveBeenCalled();
+      getArticle.mockResolvedValueOnce({
+        kind: 'ok',
+        value: { ...detail, title: '取得し直した記事', revision: 4 },
+      });
+      await userEvent.click(screen.getByRole('button', { name: '最新を読み込む' }));
+      await screen.findByDisplayValue('取得し直した記事');
+      expect(screen.queryByRole('button', { name: '参照を外す' })).toBeNull();
+      expect(screen.getByRole('button', { name: '保存する' })).toHaveProperty('disabled', false);
+    },
+  );
+
   it('保存中は入力と二重送信を防ぎ、通信失敗後は入力を保って編集を再開できる', async () => {
     const pending = Promise.withResolvers<ApiResult<unknown>>();
     updateArticle.mockReturnValueOnce(pending.promise);

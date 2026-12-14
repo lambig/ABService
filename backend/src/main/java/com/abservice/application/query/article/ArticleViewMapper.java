@@ -35,7 +35,10 @@ final class ArticleViewMapper {
      * @return 記事の Read Model
      */
     static ArticleView toView(ArticleTableRecord entity) {
-        return toView(entity, List.of());
+        return toView(
+                entity,
+                List.of(),
+                List.of());
     }
 
     /**
@@ -46,10 +49,23 @@ final class ArticleViewMapper {
      * @return 記事の Read Model
      */
     static ArticleView toDetailView(ArticleTableRecord entity) {
-        return toView(entity, toTagViews(entity));
+        return toView(
+                entity,
+                toTagViews(entity),
+                List.of());
     }
 
-    private static ArticleView toView(ArticleTableRecord entity, List<ArticleTagView> tags) {
+    static ArticleView toAdminDetailView(ArticleTableRecord entity) {
+        return toView(
+                entity,
+                toTagViews(entity),
+                entity.getDistributionIds().stream().sorted().toList());
+    }
+
+    private static ArticleView toView(
+            ArticleTableRecord entity,
+            List<ArticleTagView> tags,
+            List<String> distributionIds) {
         return new ArticleView(
                 entity.getDomainId(),
                 entity.getVersion(),
@@ -74,7 +90,7 @@ final class ArticleViewMapper {
                 entity.getUpdatedAtBusiness(),
                 Optional.ofNullable(entity.getIsPublic())
                         .orElse(false),
-                entity.getDistributionIds().stream().sorted().toList(),
+                distributionIds,
                 tags);
     }
 

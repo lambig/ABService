@@ -8,6 +8,8 @@ import io.quarkus.hibernate.reactive.panache.common.WithSession;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.Optional;
+import java.util.function.Function;
+import com.abservice.application.query.article.model.ArticleView;
 import lombok.AllArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
@@ -31,12 +33,20 @@ public class GetArticleService implements QueryService<GetArticleQuery, GetArtic
     @Override
     public Uni<GetArticleResult> query(GetArticleQuery query) {
         return dataSource.findByDomainId(query.articleId(), AudienceVisibility.of(query.audience()))
-                .map(GetArticleService::toResult);
+                .map(entity -> switch (query.audience()) {
+                    case PUBLIC -> toResult(entity);
+                    case ADMIN -> result(entity, ArticleViewMapper::toAdminDetailView);
+                });
     }
 
     static GetArticleResult toResult(@Nullable ArticleTableRecord entity) {
+        return result(entity, ArticleViewMapper::toDetailView);
+    }
+
+    private static GetArticleResult result(
+            @Nullable ArticleTableRecord entity, Function<ArticleTableRecord, ArticleView> mapper) {
         return Optional.ofNullable(entity)
-                .map(ArticleViewMapper::toDetailView)
+                .map(mapper)
                 .<GetArticleResult>map(GetArticleResult.Found::new)
                 .orElseGet(GetArticleResult.NotFound::new);
     }

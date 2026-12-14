@@ -23,6 +23,7 @@
     onUnauthorized: (message: string) => void;
     onChanged: (ids: readonly string[], revision: number) => void;
     onConflict: () => void;
+    onUnknown: () => void;
   };
   const {
     session,
@@ -34,6 +35,7 @@
     onUnauthorized,
     onChanged,
     onConflict,
+    onUnknown,
   }: Props = $props();
   let page = $state<DistributionPage | null>(null);
   let loading = $state(false);
@@ -102,6 +104,9 @@
         Array.isArray(result.value.distributionIds) &&
         result.value.distributionIds.length === expected.length &&
         expected.every((item) => result.value.distributionIds.includes(item));
+      const uncertain =
+        result.kind === 'failed' &&
+        [result.reason !== 'http', (result.status ?? 500) >= 500].some(Boolean);
       message =
         result.kind !== 'ok'
           ? distributionFailureText(result)
@@ -114,14 +119,16 @@
             ? () => {
                 onChanged(result.value.distributionIds, result.value.revision);
               }
-            : onConflict
+            : onUnknown
           : result.kind === 'unauthorized'
             ? () => {
                 onUnauthorized(distributionFailureText(result));
               }
-            : isStaleRevisionConflict(result)
-              ? onConflict
-              : () => undefined;
+            : uncertain
+              ? onUnknown
+              : isStaleRevisionConflict(result)
+                ? onConflict
+                : () => undefined;
       notify();
     });
   };

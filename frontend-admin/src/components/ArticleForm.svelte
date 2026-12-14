@@ -136,6 +136,7 @@
     | { readonly kind: 'saved' }
     | { readonly kind: 'confirming' }
     | { readonly kind: 'invalid'; readonly errors: FormErrors }
+    | { readonly kind: 'uncertain' }
     | { readonly kind: 'conflicted' }
     | { readonly kind: 'refused'; readonly message: string }
     | { readonly kind: 'detached'; readonly articleId: string; readonly message: string };
@@ -644,7 +645,7 @@
   };
 
   /**
-   * 参照の変更を画面全体へ取り込む。種別を変えるときの確認も、この値で決まる。
+   * 頒布機会の参照と編集世代だけを画面全体へ取り込む。
    *
    * <p>
    * **参照の設定・解除は記事そのものを更新するため、世代が進む。**付け外しの応答は保存後の世代を返すため、
@@ -660,6 +661,7 @@
         : current;
   };
 
+  /** 紹介する作品と編集世代だけを更新する。種別変更時の確認もこの参照で決まる。 */
   const withAlbum = (next: readonly ArticleAlbumReference[], revision: number): void => {
     const current = view;
     view =
@@ -902,6 +904,7 @@
   const refusedMessage = $derived(submission.kind === 'refused' ? submission.message : null);
   const detachedMessage = $derived(submission.kind === 'detached' ? submission.message : null);
   const saving = $derived(submission.kind === 'saving');
+  const uncertain = $derived(submission.kind === 'uncertain');
   const conflicted = $derived(submission.kind === 'conflicted');
   const savedNotice = $derived(submission.kind === 'saved' ? '保存しました。' : null);
 
@@ -1051,6 +1054,17 @@
           </section>
         {/if}
 
+        {#if uncertain}
+          <section class="space-y-2" role="alert">
+            <h2 class="text-destructive text-base font-medium">
+              頒布機会の変更結果を確認できません
+            </h2>
+            <p class="text-muted-foreground text-sm">
+              すでに保存された可能性があります。未保存の入力を控えてから最新の状態を読み込んでください。入力は保存済みの内容に置き換わります。
+            </p>
+            <Button type="button" variant="outline" onclick={reload}>最新を読み込む</Button>
+          </section>
+        {/if}
         {#if conflicted}
           <section class="space-y-2" role="alert">
             <h2 class="text-destructive text-base font-medium">
@@ -1084,7 +1098,7 @@
         {/if}
 
         <div class="flex items-center gap-4">
-          <Button type="submit" disabled={blocked}>
+          <Button type="submit" disabled={[blocked, uncertain].some(Boolean)}>
             {saving ? '保存しています…' : saveLabel}
           </Button>
           <a class="text-sm underline underline-offset-4" href={ARTICLE_LIST_PATH}>一覧へ戻る</a>
@@ -1111,12 +1125,15 @@
               {distributionIds}
               articleId={target.articleId}
               expectedRevision={target.revision}
-              disabled={[blocked, conflicted].some(Boolean)}
+              disabled={[blocked, conflicted, uncertain].some(Boolean)}
               onBusy={(busy: boolean) => {
                 editingReferences = busy;
               }}
               onUnauthorized={lockWithInput}
               onChanged={withDistributions}
+              onUnknown={() => {
+                withSubmission({ kind: 'uncertain' });
+              }}
               onConflict={referenceOperationConflicted}
             />
           {/if}
@@ -1124,7 +1141,7 @@
             <ArticleAlbumEditor
               {session}
               {albumReferences}
-              disabled={[blocked, conflicted].some(Boolean)}
+              disabled={[blocked, conflicted, uncertain].some(Boolean)}
               onBusy={(busy: boolean) => {
                 editingReferences = busy;
               }}
