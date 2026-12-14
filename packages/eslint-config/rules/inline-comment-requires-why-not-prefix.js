@@ -2,7 +2,7 @@
  * 行コメント（`//`）を「why not」に限る独自ルール。
  *
  * <p>
- * バックエンドの Checkstyle `InlineCommentRequiresWhyNotPrefix` に対応する（`CODING_GUIDELINES` §8）。
+ * バックエンドの Checkstyle `InlineCommentRequiresWhyNotPrefix` に対応する（`CODING_GUIDELINES` §5）。
  * 大文字とハイフンからなる語＋コロンのプレフィックスを要求し、それが付かない行コメントを塞ぐ。
  * </p>
  *
@@ -41,7 +41,7 @@ export const inlineCommentRequiresWhyNotPrefix = {
     schema: [],
     messages: {
       missingPrefix:
-        '行コメント（// ...）は大文字+ハイフンのプレフィックス＋コロンを伴う「why not」（この箇所固有の例外的な実装判断の理由）のみ許可されます（例: // HACK: 理由）。一般的な理由（why）はコメントではなく命名か JSDoc、あるいは規約が定義されている場所に書いてください（CODING_GUIDELINES §8）。',
+        '行コメント（// ...）は大文字+ハイフンのプレフィックス＋コロンを伴う「why not」（この箇所固有の例外的な実装判断の理由）のみ許可されます（例: // HACK: 理由）。一般的な理由（why）はコメントではなく命名か JSDoc、あるいは規約が定義されている場所に書いてください（CODING_GUIDELINES §5）。',
     },
   },
 
