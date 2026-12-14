@@ -153,7 +153,10 @@ test('お品書きは掲載対象を調整し、元情報の変更を再確認�
     acquisitionMethod: '会場',
     coverImageUrl: '/assets/menu-test.svg',
     coverSha256: 'sample',
-    intros: [intro],
+    intros: [
+      intro,
+      { ...intro, articleId: 'no-heading', title: '\u00a0', introShort: '試験用の短文' },
+    ],
   }));
   const data = {
     id: 'example',
@@ -193,7 +196,11 @@ test('お品書きは掲載対象を調整し、元情報の変更を再確認�
   await page.getByLabel('掲載', { exact: true }).nth(4).uncheck();
   await page.getByLabel('掲載', { exact: true }).nth(3).uncheck();
   await page.getByLabel('新作', { exact: true }).nth(1).check();
-  await page.getByRole('combobox', { name: '紹介文' }).first().selectOption('shared');
+  const source = page.getByRole('combobox', { name: '紹介文' }).first();
+  await source.selectOption({ label: '見出しなし 試験用の短文' });
+  await expect(paper).toContainText('試験用の短文');
+  await expect(paper).not.toContainText('見出しなし');
+  await source.selectOption('shared');
   await page.getByRole('button', { name: '上へ', exact: true }).nth(1).click();
   await expect(paper.getByRole('heading').nth(1)).toContainText('新作作品1');
   await expect(paper.getByText(intro.introShort)).toHaveCount(1);

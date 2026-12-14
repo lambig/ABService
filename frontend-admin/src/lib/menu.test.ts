@@ -77,6 +77,24 @@ describe('お品書きの紙面', () => {
     expect(validMenu(data, 'menu')).toBe(true);
     expect(choicesFor(data, null).map((row) => row.line.intros)).toEqual([[intro], []]);
   });
+  it('任意の見出しが空白でも選択でき、作品名とスペースは印刷対象だけで確認する', () => {
+    const unnamed = { ...intro, articleId: 'another', title: '\u00a0' };
+    const data = {
+      ...menu,
+      name: '\u00a0',
+      lines: [
+        { ...line, intros: [unnamed, intro] },
+        { ...second, title: '\u00a0' },
+      ],
+      days: [...menu.days, { occursOn: null, id: 'empty', spaceNumber: '\u00a0' }],
+    };
+    expect(validMenu(data, 'menu')).toBe(true);
+    const rows = choicesFor(data, null);
+    expect(rows[0]?.line.intros).toEqual([unnamed, intro]);
+    expect(reason(data, 'day', rows)).toContain('不足項目');
+    expect(reason(data, 'day', rows.slice(0, 1))).toBe('');
+    expect(reason(data, 'empty', rows.slice(0, 1))).toContain('スペース');
+  });
   it('無料と未定を分け、最小通貨単位の額を変換する', () => {
     expect(price({ ...line, amount: 0 })).toBe('¥0');
     expect(price({ ...line, amount: null })).toBe('頒価未定');

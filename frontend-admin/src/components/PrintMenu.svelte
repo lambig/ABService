@@ -199,7 +199,7 @@
 {#if menu !== null && session !== null}
   <div class="workspace">
     <section class="menu-controls space-y-4">
-      <h2 class="font-semibold">{menu.name}</h2>
+      <h2 class="font-semibold">{menu.name.trim() ? menu.name : '頒布機会'}</h2>
       <div class="flex flex-wrap gap-3 text-sm underline">
         <a href={editDistributionPath(menu.id)}>頒布条件を編集</a>
         {#if menu.eventId}<a href={editEventPath(menu.eventId)}>開催回を編集</a>{/if}
@@ -210,7 +210,10 @@
           <select class="mt-1 block w-full rounded-md border p-2" bind:value={day}>
             <option value="">参加確定日を選択</option>
             {#each menu.days as item (item.id)}
-              <option value={item.id}>{item.occursOn ?? '日付未定'} {item.spaceNumber}</option>
+              <option value={item.id}
+                >{item.occursOn ?? '日付未定'}
+                {item.spaceNumber.trim() ? item.spaceNumber : 'スペース未登録'}</option
+              >
             {/each}
           </select>
         </label>
@@ -218,7 +221,9 @@
         {#each rows as row, index (row.line.id)}
           {@const line = row.line}
           <fieldset class="min-w-0 space-y-2 rounded-md border p-3 text-sm">
-            <legend class="max-w-full px-1 font-medium wrap-anywhere">{line.title}</legend>
+            <legend class="max-w-full px-1 font-medium wrap-anywhere"
+              >{line.title.trim() ? line.title : '作品名未登録'}</legend
+            >
             <div class="flex flex-wrap items-center gap-3">
               <label
                 ><input
@@ -278,7 +283,7 @@
                 >
                   <option value="">載せない</option>
                   {#each line.intros as intro (intro.articleId)}<option value={intro.articleId}
-                      >{intro.title} {intro.introShort}</option
+                      >{intro.title.trim() ? intro.title : '見出しなし'} {intro.introShort}</option
                     >{/each}
                 </select>
               </label>

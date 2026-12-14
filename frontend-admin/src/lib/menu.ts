@@ -68,7 +68,8 @@ export const price = ({ amount, currencyCode, fractionDigits }: Line): string =>
 /** 価格0は未設定と区別する。 */
 export const missing = (line: Line): string[] =>
   [
-    line.coverImageUrl ? '' : 'ジャケット',
+    present(line.title) ? '' : '作品名',
+    present(line.coverImageUrl) ? '' : 'ジャケット',
     price(line) === '頒価未定' ? '頒価' : '',
     line.acquisitionMethod?.trim() ? '' : '入手方法',
   ].filter(Boolean);
@@ -76,7 +77,8 @@ export const missing = (line: Line): string[] =>
 export const reason = (menu: Menu, day: string, rows: readonly Choice[]): string =>
   menu.status !== 'CONFIRMED'
     ? '確定した頒布機会を選んでください。'
-    : menu.eventName?.trim() && menu.days.some((item) => item.id === day)
+    : menu.eventName?.trim() &&
+        menu.days.some((item) => item.id === day && present(item.spaceNumber))
       ? menu.distributor.trim()
         ? rows.length === 0
           ? '掲載する作品を選んでください。'
@@ -94,7 +96,7 @@ const validLine = (item: Line | null): boolean =>
   item !== null &&
   present(item.id) &&
   present(item.albumId) &&
-  present(item.title) &&
+  typeof item.title === 'string' &&
   revision(item.albumRevision) &&
   nullable(item.coverImageUrl) &&
   nullable(item.coverSha256) &&
@@ -113,7 +115,7 @@ const validLine = (item: Line | null): boolean =>
       intro !== null &&
       present(intro.articleId) &&
       revision(intro.revision) &&
-      present(intro.title) &&
+      typeof intro.title === 'string' &&
       typeof intro.introShort === 'string',
   ) &&
   new Set(item.intros.map((intro) => intro.articleId)).size === item.intros.length;
@@ -123,7 +125,7 @@ export const validMenu = (data: Menu | null, id: string): boolean =>
   data !== null &&
   data.id === id &&
   revision(data.revision) &&
-  present(data.name) &&
+  typeof data.name === 'string' &&
   typeof data.distributor === 'string' &&
   ['CONFIRMED', 'DRAFT', 'CANCELLED'].includes(data.status) &&
   nullable(data.eventName) &&
@@ -131,7 +133,10 @@ export const validMenu = (data: Menu | null, id: string): boolean =>
   Array.isArray(data.days) &&
   data.days.every(
     (day: Menu['days'][number] | null) =>
-      day !== null && present(day.id) && nullable(day.occursOn) && present(day.spaceNumber),
+      day !== null &&
+      present(day.id) &&
+      nullable(day.occursOn) &&
+      typeof day.spaceNumber === 'string',
   ) &&
   new Set(data.days.map((day) => day.id)).size === data.days.length &&
   Array.isArray(data.lines) &&
