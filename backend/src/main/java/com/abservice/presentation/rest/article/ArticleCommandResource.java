@@ -44,7 +44,9 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import java.util.Optional;
 import jakarta.ws.rs.core.MediaType;
+import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.jboss.resteasy.reactive.RestResponse;
 
 /**
@@ -52,8 +54,9 @@ import org.jboss.resteasy.reactive.RestResponse;
  *
  * <p>
  * 記事の作成（POST）・更新（PUT、全項目置換）・削除（DELETE、べき等）・公開（POST .../publish）・非公開化（POST
- * .../unpublish）・アルバム紐付け（PUT .../album）・紐付け解除（DELETE .../album、べき等）を
- * 受け付ける。検証・永続化は アプリケーション層に委譲し、 検証失敗・対象不在は {@code DomainException} 経由で
+ * .../unpublish）・アルバム紐付け（PUT .../album）・紐付け解除（DELETE
+ * .../album、べき等）・作品ごとの追加と解除（PUT・DELETE .../albums/{albumId}）を 受け付ける。検証・永続化は
+ * アプリケーション層に委譲し、 検証失敗・対象不在は {@code DomainException} 経由で
  * {@code DomainExceptionMapper} が RFC 9457 Problem Details
  * に変換する（アルバム記事の公開時、参照先アルバムが非公開の場合や、ALBUM種別以外の記事への アルバム紐付けは
  * {@code BusinessRuleViolationException} 経由で 409）。全操作は管理者ロール
@@ -252,7 +255,7 @@ public class ArticleCommandResource {
     }
 
     /**
-     * 記事にアルバムを紐付けます（ALBUM種別の記事のみ。参照先アルバムの公開状態は問いません）。
+     * 記事にアルバムを紐付けます（ALBUM種別の記事のみ。公開中の記事には公開済み作品のみ）。
      *
      * <p>
      * 紐付けは記事の世代を進めるため、更新（PUT /articles/{id}）と同じ楽観ロック契約を適用します。
@@ -301,6 +304,61 @@ public class ArticleCommandResource {
             @PathParam("id") String id,
             @QueryParam("expectedRevision") Integer expectedRevision) {
         return removeArticleAlbumService.execute(new RemoveArticleAlbumInput(id, expectedRevision))
+                .map(ArticleCommandResource::toResponse);
+    }
+
+    /**
+     * 紹介する作品を末尾に追加します。登録済みなら順序を保ちます。
+     *
+     * @param id
+     *            記事ID
+     * @param albumId
+     *            対象の作品ID
+     * @param expectedRevision
+     *            編集を始めた時点の記事の世代（必須）
+     * @return 追加後の世代を含む結果
+     */
+    @PUT
+    @Path("/{id}/albums/{albumId}")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Executes(SetArticleAlbumService.class)
+    public Uni<SetArticleAlbumResponse> appendAlbum(
+            @PathParam("id") String id,
+            @PathParam("albumId") String albumId,
+            @Parameter(required = true) @QueryParam("expectedRevision") Integer expectedRevision) {
+        return setArticleAlbumService.execute(
+                new SetArticleAlbumInput(
+                        id,
+                        albumId,
+                        SetArticleAlbumInput.Operation.APPEND,
+                        expectedRevision))
+                .map(ArticleCommandResource::toResponse);
+    }
+
+    /**
+     * 指定した作品だけを外します。失効した参照には削除前の作品IDを指定します。
+     *
+     * @param id
+     *            記事ID
+     * @param albumId
+     *            対象の作品ID
+     * @param expectedRevision
+     *            編集を始めた時点の記事の世代（必須）
+     * @return 解除後の世代を含む結果
+     */
+    @DELETE
+    @Path("/{id}/albums/{albumId}")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Executes(RemoveArticleAlbumService.class)
+    public Uni<RemoveArticleAlbumResponse> detachAlbum(
+            @PathParam("id") String id,
+            @PathParam("albumId") String albumId,
+            @Parameter(required = true) @QueryParam("expectedRevision") Integer expectedRevision) {
+        return removeArticleAlbumService.execute(
+                new RemoveArticleAlbumInput(
+                        id,
+                        Optional.of(albumId),
+                        expectedRevision))
                 .map(ArticleCommandResource::toResponse);
     }
 
