@@ -96,7 +96,7 @@ Java（Amazon Corretto）・Quarkus・Gradle は固定バージョンで運用�
 | --- | --- |
 | Java・Quarkus・Gradle | 上の互換性を保つ組とWrapperのchecksumを更新する。公開Library/Harnessの互換性・復帰は所有元の更新ガイドを参照する |
 | Node・npm・frontend | Nodeと `engines.npm` の指定版、Astroとintegration/Svelte、lintのpeer依存を揃える。manifestとlockを同時に更新し、空キャッシュの `npm ci`、影響するlint・型・単体試験・buildを使う。ブラウザ検査は既存の選択規則に従う |
-| Terraform | `versions.tf` の制約とlockを組にする。`terraform -chdir=infra init -backend=false -upgrade` と必要platformの `providers lock` で候補を生成し、CIはreadonly lockでfmt・validate・既存試験を確認する。実環境plan・本番リリースの判断は別工程 |
+| Terraform | 影響するルートごとに `required_providers` の制約と同じディレクトリの `.terraform.lock.hcl` を対で更新・復帰する。`infra` は `versions.tf`、`infra/cohost-backup`・`infra/cohost-host`・`infra/cohost-edge` は各 `main.tf` を確認する。対象を `<root>` に指定し、`terraform -chdir=<root> init -backend=false -upgrade` と `terraform -chdir=<root> providers lock`（必要な環境ごとに `-platform` を指定）で候補を生成する。復帰時は検証済みの制約とlockを一緒に戻す。CIはreadonlyで初期化し、fmt・validate・既存試験を確認する。実環境plan・本番リリースの判断は別工程 |
 | コンテナ | 外部base imageはdigestで固定し、同じ名前のローカルbuildと区別する。base・OSパッケージ・同梱ツールを揃えて再buildし、対象architectureの起動・既存契約・脆弱性を確認する |
 | GitHub Actions | 所有元のtag/releaseを完全commit SHAへ解決し、annotated tagはcommitまで辿る。SHAと版コメントを同時に更新し、変更したworkflowを検証する。GitHub管理のrunner imageは可変なので、実行ログのimage版を証拠に残す |
 
