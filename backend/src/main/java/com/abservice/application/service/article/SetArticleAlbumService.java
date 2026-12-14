@@ -53,6 +53,9 @@ public class SetArticleAlbumService implements CommandService<SetArticleAlbumInp
                         ids -> findExisting(ids.articleId())
                                 .map(claimed -> claimedAsOf(claimed, input))
                                 .flatMap(SetArticleAlbumService::requireAlbumType)
+                                .map(
+                                        article -> article.forSingleAlbumEdit()
+                                                .resolve(BusinessRuleViolationException::fromErrors))
                                 .flatMap(article -> attachAlbum(article, ids.albumId()))
                                 .flatMap(articleRepository::saveWithRevision)
                                 .map(saved -> toOutput(saved, ids.albumId())));

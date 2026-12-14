@@ -327,6 +327,90 @@ class AlbumCascadeRollbackIntegrationTest {
         assertThat(referenceState(second)).isEqualTo(b + "," + a);
     }
 
+    @Test
+    @DisplayName("複数参照を扱えない種別変更を拒否し、本文と紹介順を残す")
+    void rejectsLegacyTypeChange() throws SQLException {
+        final var id = createPublishedArticle(createPublishedAlbum());
+        appendReference(id, createPublishedAlbum());
+        final var before = articleState(id);
+        assertThat(
+                editArticle(
+                        id,
+                        before.get("revision"),
+                        "NOTE",
+                        "changed"))
+                .isEqualTo(409);
+        assertThat(articleState(id)).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("単数用の置換と解除は複数参照を上書きしない")
+    void rejectsLegacyAlbumChanges() throws SQLException {
+        final var id = createPublishedArticle(createPublishedAlbum());
+        appendReference(id, createPublishedAlbum());
+        final var before = articleState(id);
+        final var path = "/api/v1/articles/" + id + "/album";
+        final var replacement = authorized().contentType(ContentType.JSON)
+                .body(
+                        Map.of(
+                                "albumId",
+                                createPublishedAlbum(),
+                                "expectedRevision",
+                                before.get("revision")))
+                .put(path).statusCode();
+        final var removal = authorized().queryParam("expectedRevision", before.get("revision"))
+                .delete(path).statusCode();
+        assertThat(List.of(replacement, removal)).containsExactly(409, 409);
+        assertThat(articleState(id)).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("複数作品を紹介する同じ記事の同一世代からの二重更新は片方だけを保存する")
+    void editsSameArticleConcurrently() throws Exception {
+        final var id = createPublishedArticle(createPublishedAlbum());
+        appendReference(id, createPublishedAlbum());
+        final var before = articleState(id);
+        final var revision = before.get("revision");
+        final var left = CompletableFuture.supplyAsync(
+                () -> editArticle(
+                        id,
+                        revision,
+                        "ALBUM",
+                        "left"));
+        final var right = CompletableFuture.supplyAsync(
+                () -> editArticle(
+                        id,
+                        revision,
+                        "ALBUM",
+                        "right"));
+        final var first = left.get(20, TimeUnit.SECONDS);
+        assertThat(List.of(first, right.get(20, TimeUnit.SECONDS))).containsExactlyInAnyOrder(200, 409);
+        final var after = articleState(id);
+        assertThat(after.get("title")).isEqualTo(
+                first == 200
+                        ? "left"
+                        : "right");
+        assertThat(after.get("revision")).isNotEqualTo(revision);
+        assertThat(after.get("albumReferences")).isEqualTo(before.get("albumReferences"));
+    }
+
+    private static int editArticle(
+            String id,
+            Object revision,
+            String type,
+            String title) {
+        return authorized().contentType(ContentType.JSON)
+                .body(
+                        """
+                                {"expectedRevision":%s,"articleType":"%s","title":"%s",
+                                "body":"fixture","bodyFormat":"MARKDOWN"}
+                                """.formatted(
+                                revision,
+                                type,
+                                title))
+                .put("/api/v1/articles/" + id).statusCode();
+    }
+
     private static void assertPublicReferences(String articleId, List<String> expected) {
         given().get("/api/v1/articles/" + articleId).then().statusCode(200)
                 .body("albumIds", equalTo(expected))

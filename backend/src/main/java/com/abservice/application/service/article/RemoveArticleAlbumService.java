@@ -54,6 +54,9 @@ public class RemoveArticleAlbumService implements CommandService<RemoveArticleAl
                         valid -> findExisting(valid.articleId())
                                 .map(claimed -> claimedAsOf(claimed, input))
                                 .flatMap(RemoveArticleAlbumService::requireAlbumType)
+                                .map(
+                                        article -> article.forSingleAlbumEdit()
+                                                .resolve(BusinessRuleViolationException::fromErrors))
                                 .flatMap(this::detached)
                                 .flatMap(articleRepository::saveWithRevision)
                                 .map(RemoveArticleAlbumService::toOutput));
