@@ -12,6 +12,7 @@ import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.Currency;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import lombok.AllArgsConstructor;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
@@ -20,6 +21,8 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 @AllArgsConstructor
 @FailureContract({Failure.VALIDATION, Failure.NOT_FOUND})
 public class GetMenuService implements QueryService<GetDistributionQuery, MenuView> {
+    /** JavaScriptのtrimと同じ空白集合。区切り文字、タブから復帰まで、BOMを除く文字を探す。 */
+    private static final Pattern VISIBLE = Pattern.compile("[^\\p{Z}\\x09-\\x0D\\x{FEFF}]");
     private final MenuDataSource menus;
     @ConfigProperty(name = "abservice.assets.public-base-path")
     private final String assetBasePath;
@@ -75,7 +78,8 @@ public class GetMenuService implements QueryService<GetDistributionQuery, MenuVi
                         .map(Currency::getDefaultFractionDigits)
                         .orElse(null),
                 line.acquisitionMethod(),
-                line.intros().stream().map(GetMenuService::intro).toList());
+                line.intros().stream().filter(item -> VISIBLE.matcher(item.introShort()).find())
+                        .map(GetMenuService::intro).toList());
     }
 
     private static MenuView.Intro intro(MenuDataSource.Intro intro) {

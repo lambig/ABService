@@ -35,6 +35,7 @@
   let size = $state(0);
   let height = $state(0);
   let room = $state(0);
+  let cancelWait = $state<(() => void) | null>(null);
   let broken = $state(false);
   let printing = $state(false);
   const included = $derived(rows.filter((row) => row.include));
@@ -46,6 +47,8 @@
     rows = rows.map((row, i) => (i === index ? { ...row, ...values } : row));
   };
   const clear = (): void => {
+    cancelWait?.();
+    cancelWait = null;
     session = null;
     menu = null;
     rows = [];
@@ -73,39 +76,56 @@
   /** 検査時も印刷時も同じ紙面を使う。未読込の画像や欠けた行は印刷しない。 */
   const inspect = async (sheet: HTMLElement, current: AdminSession): Promise<void> => {
     await tick();
-    await document.fonts.ready;
     const images = Array.from(sheet.querySelectorAll('img'));
-    const loaded = await Promise.all(
-      images.map(async (image) =>
-        image.decode().then(
-          () => true,
-          () => false,
-        ),
-      ),
+    const ready = Promise.all([
+      document.fonts.ready,
+      ...images.map((image) => image.decode()),
+    ]).then(
+      () => 'ready' as const,
+      () => 'failed' as const,
     );
-    broken = [images.length !== included.length, loaded.includes(false)].some(Boolean);
-    const fits =
-      sheet.scrollHeight <= sheet.clientHeight &&
-      sheet.scrollWidth <= sheet.clientWidth &&
-      height <= room;
-    message = fits ? null : '紙面の幅または高さを超えています。掲載対象を減らしてください。';
-    printing =
-      session === current &&
-      sheet === paper &&
-      warning === '' &&
-      loaded.every(Boolean) &&
-      images.length === included.length &&
-      fits;
-    await tick();
-    const print =
-      printing && session === current
-        ? () => {
-            window.print();
-          }
-        : () => undefined;
-    print();
-    printing = false;
-    busy = false;
+    const cancelled = new Promise<'cancelled'>((resolve) => {
+      cancelWait = () => {
+        resolve('cancelled');
+      };
+    });
+    const result = await Promise.race([ready, cancelled]);
+    const inactive = session !== current ? true : sheet !== paper;
+    const finish = async (): Promise<void> => {
+      cancelWait = null;
+      broken = [images.length !== included.length, result === 'failed'].some(Boolean);
+      const fits =
+        sheet.scrollHeight <= sheet.clientHeight &&
+        sheet.scrollWidth <= sheet.clientWidth &&
+        height <= room;
+      message =
+        result === 'cancelled'
+          ? '印刷を中止しました。掲載対象を確認して再試行できます。'
+          : fits
+            ? null
+            : '紙面の幅または高さを超えています。掲載対象を減らしてください。';
+      printing =
+        session === current &&
+        sheet === paper &&
+        warning === '' &&
+        result === 'ready' &&
+        images.length === included.length &&
+        fits;
+      await tick();
+      const print =
+        printing && session === current
+          ? () => {
+              window.print();
+            }
+          : () => undefined;
+      try {
+        print();
+      } finally {
+        printing = false;
+        busy = false;
+      }
+    };
+    await (inactive ? undefined : finish());
   };
   const load = async (current: AdminSession, print = false): Promise<void> => {
     session = current;
@@ -273,9 +293,17 @@
         {#if overflow}<p class="text-destructive font-medium">
             A4縦1枚に収まりません。掲載対象を減らしてください。
           </p>{/if}
-        {#if broken}<p>ジャケットを読み込めません。画像を確認してください。</p>{/if}
+        {#if broken}<p>
+            ジャケットまたはフォントを読み込めません。掲載対象を確認して再試行してください。
+          </p>{/if}
       </div>
       <div class="flex flex-wrap gap-2">
+        {#if cancelWait !== null}<Button
+            variant="outline"
+            onclick={() => {
+              cancelWait?.();
+            }}>印刷を中止</Button
+          >{/if}
         <Button
           disabled={busy}
           variant="outline"

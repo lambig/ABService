@@ -65,6 +65,18 @@ describe('お品書きの紙面', () => {
     expect(choicesFor({ ...menu, lines: [second] }, rows)).toHaveLength(1);
   });
 
+  it('空白だけの短文を候補から除き、他の紹介文と作品を残す', () => {
+    const blank = { ...intro, articleId: 'blank', introShort: '\u00a0\ufeff\u3000' };
+    const data = {
+      ...menu,
+      lines: [
+        { ...line, intros: [blank, intro] },
+        { ...second, intros: [blank] },
+      ],
+    };
+    expect(validMenu(data, 'menu')).toBe(true);
+    expect(choicesFor(data, null).map((row) => row.line.intros)).toEqual([[intro], []]);
+  });
   it('無料と未定を分け、最小通貨単位の額を変換する', () => {
     expect(price({ ...line, amount: 0 })).toBe('¥0');
     expect(price({ ...line, amount: null })).toBe('頒価未定');

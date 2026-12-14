@@ -24,12 +24,13 @@ export const choicesFor = (menu: Menu, before: readonly Choice[] | null): Choice
     .sort((a, b) => order(a) - order(b))
     .map((line) => {
       const old = previous.at(order(line));
+      const intros = line.intros.filter((item) => present(item.introShort));
       return {
-        line,
+        line: { ...line, intros },
         include: old?.include ?? before === null,
         isNew: old?.isNew ?? false,
         intro:
-          line.intros.find(
+          intros.find(
             (item) =>
               item.articleId === old?.intro?.articleId &&
               item.revision === old.intro.revision &&
@@ -113,7 +114,7 @@ const validLine = (item: Line | null): boolean =>
       present(intro.articleId) &&
       revision(intro.revision) &&
       present(intro.title) &&
-      present(intro.introShort),
+      typeof intro.introShort === 'string',
   ) &&
   new Set(item.intros.map((intro) => intro.articleId)).size === item.intros.length;
 

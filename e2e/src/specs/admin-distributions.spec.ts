@@ -214,6 +214,33 @@ test('お品書きは掲載対象を調整し、元情報の変更を再確認�
   await expect(paper.getByText('¥800')).toHaveCount(3);
   await print.click();
   await expect(body).toHaveAttribute('data-printed', (await paper.textContent()) ?? 'missing');
+  const stalled = '**/assets/menu-stalled.svg';
+  await page.route(stalled, () => undefined);
+  const changed = lines.map((line, index) =>
+    index === 2 ? { ...line, coverImageUrl: '/assets/menu-stalled.svg' } : line,
+  );
+  await page.route(api, (route) =>
+    route.fulfill({ json: { ...data, revision: 3, lines: changed } }),
+  );
+  const refresh = page.getByRole('button', { name: '再取得', exact: true });
+  const waiting = page.waitForRequest(stalled);
+  await refresh.click();
+  await waiting;
+  await body.evaluate((element) => {
+    delete element.dataset['printed'];
+  });
+  await print.click();
+  await page.getByRole('button', { name: '印刷を中止' }).click();
+  await expect(page.getByRole('alert')).toContainText('印刷を中止しました');
+  await expect(refresh).toBeEnabled();
+  await expect(page.getByLabel('新作', { exact: true }).first()).toBeChecked();
+  expect(await body.getAttribute('data-printed')).toBeNull();
+  await page.getByLabel('掲載', { exact: true }).nth(2).uncheck();
+  await expect(paper.getByRole('heading').nth(1)).toContainText('新作作品1');
+  await print.click();
+  await expect(body).toHaveAttribute('data-printed', (await paper.textContent()) ?? 'missing');
+  await page.unroute(stalled);
+  await page.route(api, (route) => route.fulfill({ json: data }));
   await page.reload();
   await expect(page.getByText(/A4縦1枚に収まりません/u)).toBeVisible();
   await expect(paper).not.toContainText('新作');

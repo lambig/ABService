@@ -614,6 +614,25 @@ class DistributionRestIntegrationTest {
                     complete(500),
                     200);
         }
+        final String blank = authorized().contentType(ContentType.JSON)
+                .body(
+                        Map.of(
+                                "title",
+                                "No visible description",
+                                "articleType",
+                                "ALBUM",
+                                "body",
+                                "Example",
+                                "bodyFormat",
+                                "PLAIN_TEXT",
+                                "introShort",
+                                "\u00a0"))
+                .post("/api/v1/articles").then().statusCode(201).extract().path("articleId");
+        final int revision = authorized().get("/api/v1/admin/articles/" + blank).then().statusCode(200).extract()
+                .path("revision");
+        authorized().queryParam("expectedRevision", revision).put("/api/v1/articles/" + blank + "/albums/" + first)
+                .then().statusCode(200);
+        authorized().post("/api/v1/articles/" + blank + "/publish").then().statusCode(200);
         final String article = authorized().contentType(ContentType.JSON)
                 .body(
                         Map.of(
@@ -637,6 +656,7 @@ class DistributionRestIntegrationTest {
         authorized().get(path).then().statusCode(200).body("lines[0].intros.size()", equalTo(0));
         authorized().post("/api/v1/articles/" + article + "/publish").then().statusCode(200);
         authorized().get(path).then().statusCode(200)
+                .body("lines[0].intros.size()", equalTo(1))
                 .body("lines[0].intros[0].articleId", equalTo(article))
                 .body("lines[1].intros[0].introShort", equalTo("Short"))
                 .body("lines[2].intros.size()", equalTo(0));
