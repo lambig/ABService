@@ -83,7 +83,8 @@ class EventRestIntegrationTest {
                 id,
                 first,
                 revision(id),
-                "\"date\":\"2026-07-01\",\"status\":\"DECLINED\",\"declineReason\":\"NOT_SELECTED\",\"listingRequested\":true",
+                "\"date\":\"2026-07-01\",\"status\":\"DECLINED\","
+                        + "\"declineReason\":\"NOT_SELECTED\",\"listingRequested\":true",
                 200)
                 .body("days[0].status", equalTo("DECLINED")).body("days[0].listingRequested", equalTo(true));
         final int before = revision(id);
