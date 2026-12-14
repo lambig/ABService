@@ -54,10 +54,7 @@ public class RemoveArticleAlbumService implements CommandService<RemoveArticleAl
                         valid -> findExisting(valid.articleId())
                                 .map(claimed -> claimedAsOf(claimed, input))
                                 .flatMap(RemoveArticleAlbumService::requireAlbumType)
-                                .map(
-                                        article -> article.forSingleAlbumEdit()
-                                                .resolve(BusinessRuleViolationException::fromErrors))
-                                .flatMap(this::detached)
+                                .flatMap(article -> detached(article, valid))
                                 .flatMap(articleRepository::saveWithRevision)
                                 .map(RemoveArticleAlbumService::toOutput));
     }
@@ -86,9 +83,15 @@ public class RemoveArticleAlbumService implements CommandService<RemoveArticleAl
                 "記事 %s は編集を始めた後に更新されています".formatted(claimed.article().id().value()));
     }
 
-    private Uni<AlbumArticle> detached(AlbumArticle article) {
+    private Uni<AlbumArticle> detached(AlbumArticle article, RemoveArticleAlbumInput.Values valid) {
         return businessDateTimeProvider.now()
-                .map(article::detachAlbum);
+                .map(
+                        now -> valid.target()
+                                .map(target -> article.detachAlbum(target, now))
+                                .orElseGet(
+                                        () -> article.forSingleAlbumEdit()
+                                                .resolve(BusinessRuleViolationException::fromErrors)
+                                                .detachAlbum(now)));
     }
 
     /*

@@ -121,4 +121,24 @@ public class ArticleAlbumAttachmentService implements DomainService {
                 .map(album -> new AlbumAttachment(article, album))
                 .map(attachment -> attachment.attach(currentDateTime));
     }
+
+    /**
+     * 参照先を確保して公開条件を検査し、既存の作品を残して末尾に追加します。
+     *
+     * @param article
+     *            対象の記事
+     * @param albumId
+     *            追加する作品のID
+     * @param now
+     *            変更日時
+     * @return 追加後の記事
+     */
+    public Uni<AlbumArticle> appendAlbum(
+            AlbumArticle article,
+            Album.Id albumId,
+            BusinessDateTime now) {
+        return albumAccessService.findExistingAndClaimReference(albumId)
+                .map(album -> new AlbumAttachment(article, album))
+                .map(attachment -> attachment.append(now));
+    }
 }

@@ -23,8 +23,7 @@ import lombok.AllArgsConstructor;
  * 記事へのAlbum参照設定（紐付け）コマンドサービス
  *
  * <p>
- * {@link Article#setAlbumId(Album.Id, com.abservice.domain.model.vo.time.BusinessDateTime)}
- * を呼び出すユースケースです。紐付けという操作そのものは{@link ArticleAlbumAttachmentService}が担います（参照先アルバムの
+ * 既存の単数参照を置換するか、ほかの作品を保持して末尾に追加します。紐付けという操作そのものは{@link ArticleAlbumAttachmentService}が担います（参照先アルバムの
  * 状態に依存するため記事単体では可否を判定できない）。対象記事の種別が{@link ArticleType#ALBUM}でない場合は記事単体で
  * 決まる制約のため本サービスで{@link BusinessRuleViolationException}（409）とします。
  * </p>
@@ -53,21 +52,31 @@ public class SetArticleAlbumService implements CommandService<SetArticleAlbumInp
                         ids -> findExisting(ids.articleId())
                                 .map(claimed -> claimedAsOf(claimed, input))
                                 .flatMap(SetArticleAlbumService::requireAlbumType)
-                                .map(
-                                        article -> article.forSingleAlbumEdit()
-                                                .resolve(BusinessRuleViolationException::fromErrors))
-                                .flatMap(article -> attachAlbum(article, ids.albumId()))
+                                .flatMap(
+                                        article -> attachAlbum(
+                                                article,
+                                                ids.albumId(),
+                                                input.operation()))
                                 .flatMap(articleRepository::saveWithRevision)
                                 .map(saved -> toOutput(saved, ids.albumId())));
     }
 
-    private Uni<AlbumArticle> attachAlbum(AlbumArticle article, Album.Id albumId) {
+    private Uni<AlbumArticle> attachAlbum(
+            AlbumArticle article,
+            Album.Id albumId,
+            SetArticleAlbumInput.Operation operation) {
         return businessDateTimeProvider.now()
                 .flatMap(
-                        now -> articleAlbumAttachmentService.attachAlbum(
-                                article,
-                                albumId,
-                                now));
+                        now -> switch (operation) {
+                            case APPEND -> articleAlbumAttachmentService.appendAlbum(
+                                    article,
+                                    albumId,
+                                    now);
+                            case REPLACE -> articleAlbumAttachmentService.attachAlbum(
+                                    article.forSingleAlbumEdit().resolve(BusinessRuleViolationException::fromErrors),
+                                    albumId,
+                                    now);
+                        });
     }
 
     private Uni<ArticleRepository.Revisioned> findExisting(Article.Id id) {
