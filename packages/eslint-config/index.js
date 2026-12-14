@@ -7,10 +7,10 @@ import tseslint from 'typescript-eslint';
 import { inlineCommentRequiresWhyNotPrefix } from './rules/inline-comment-requires-why-not-prefix.js';
 
 /**
- * `docs/CODING_GUIDELINES.md` §1 の規約を TypeScript 側へ写したルール。
+ * Java側の検査と設計意図を共有するTypeScript規則。検査の索引は `docs/CODING_GUIDELINES.md` §1。
  *
  * このパッケージが持つのは **TypeScript で書かれたコードの規約だけ**である。バックエンド（Java）の
- * 規約の正は `backend/config/checkstyle` と `backend/config/pmd` で、両者は同じ §1 を別々の機構で
+ * 規約の正は `backend/config/checkstyle` と `backend/config/pmd` で、両者は同じ設計意図を別々の機構で
  * 表している。片方を変えたらもう片方も見る。
  *
  * 参照するのは `packages/markup`・`frontend-public`・`frontend-admin`・`e2e` の4つ。パーサの結線
@@ -107,7 +107,7 @@ export const forbiddenAssertionPaths = [
 export const restrictedSyntax = [
   {
     selector: 'IfStatement',
-    message: '値の生成は式（三項）で行ってください。if 文は使いません（CODING_GUIDELINES §2）。',
+    message: '値の生成は式（三項）で行ってください。if 文は使いません（CODING_GUIDELINES §1）。',
   },
   {
     selector: 'LogicalExpression[operator="||"]',
@@ -159,7 +159,7 @@ export const conventionRules = {
   [`${commentsPluginName}/require-description`]: ['error', { ignore: [] }],
 
   /*
-   * 行コメントは「why not」に限る（CODING_GUIDELINES §8。バックエンドの Checkstyle
+   * 行コメントは「why not」に限る（CODING_GUIDELINES §5。バックエンドの Checkstyle
    * InlineCommentRequiresWhyNotPrefix に対応）。
    */
   [`${localPluginName}/inline-comment-requires-why-not-prefix`]: 'error',

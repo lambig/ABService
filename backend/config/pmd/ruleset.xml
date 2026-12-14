@@ -204,11 +204,12 @@
 
     <rule name="ForbiddenIfValueReturn"
           language="java"
-          message="if 文で値を返しています。値分岐は三項演算子か switch 式で表現してください（if は副作用・例外分岐のみ）。"
+          message="if 文で値を返しています。値分岐は三項演算子か switch 式で表現してください。if 文全体の禁止は ForbiddenIfStatement を参照してください。"
           class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
         <description>
             if 文の分岐内で値を伴う return（return &lt;式&gt;;）を禁止する。
-            throw・値なし return は許容。値の生成は三項/switch 式へ。
+            このルールは値を伴う return を検出する。throw・値なし return を含む if 文も
+            ForbiddenIfStatement の対象であり、許容する例外ではない。値の生成は三項/switch 式へ。
         </description>
         <priority>3</priority>
         <properties>

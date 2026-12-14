@@ -50,7 +50,7 @@ const unassignedTextOf = (error: FieldError): string =>
 
 const assignable = (paths: readonly string[]) => (error: FieldError) => paths.includes(error.field);
 
-/** {@link assignable} の補集合。否定（`!`）を使わないため、条件を肯定形で書く（CODING_GUIDELINES §9） */
+/** {@link assignable} の補集合。否定（`!`）を使わないため、条件を肯定形で書く（CODING_GUIDELINES §1） */
 const unassignable = (paths: readonly string[]) => (error: FieldError) =>
   paths.every((path) => path !== error.field);
 
@@ -98,7 +98,7 @@ export const withoutPathsUnder = (errors: FormErrors, prefix: string): FormError
   unassigned: errors.unassigned.filter(outside(prefix)),
 });
 
-/** 接頭辞の外にある位置。否定（`!`）を使わないため、綴りの比較で表す（CODING_GUIDELINES §9） */
+/** 接頭辞の外にある位置。否定（`!`）を使わないため、綴りの比較で表す（CODING_GUIDELINES §1） */
 const outside =
   (prefix: string) =>
   (path: string): boolean =>

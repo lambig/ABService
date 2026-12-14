@@ -42,7 +42,7 @@ import java.util.function.Function;
  *            出力の型
  * @see QueryService 照会側のサービス
  * @see <a href=
- *      "https://github.com/lambig/ABService/blob/main/docs/CODING_GUIDELINES.md#commandservice">実装詳細</a>
+ *      "https://github.com/lambig/ABService/blob/main/docs/CODING_GUIDELINES.md#4-照会更新と失敗の意味">設計判断</a>
  */
 public interface CommandService<I extends CommandService.Input<I>, O extends CommandService.Output> {
     /**
