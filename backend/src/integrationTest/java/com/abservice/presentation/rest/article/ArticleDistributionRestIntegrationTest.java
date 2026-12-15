@@ -296,15 +296,24 @@ class ArticleDistributionRestIntegrationTest {
                 endpoint,
                 revisionOf(article),
                 first).statusCode(200);
+        cancelAndCheckGeneration(id);
+        given().get(ARTICLES + article).then().statusCode(200).body("events.size()", equalTo(0));
+        authorized().queryParam("expectedRevision", revisionOf(article)).delete(path(article, id)).then()
+                .statusCode(200);
+        authorized().get(DETAILS + article).then().statusCode(200).body("events.size()", equalTo(0));
+    }
+    private static void cancelAndCheckGeneration(String id) {
+        final String publishedGeneration = given().get("/api/v1/public-data-generation").then().extract()
+                .path("generation");
         transition(
                 id,
                 "cancel",
                 revision(id),
                 200);
-        given().get(ARTICLES + article).then().statusCode(200).body("events.size()", equalTo(0));
-        authorized().queryParam("expectedRevision", revisionOf(article)).delete(path(article, id)).then()
-                .statusCode(200);
-        authorized().get(DETAILS + article).then().statusCode(200).body("events.size()", equalTo(0));
+        final String cancelledGeneration = given().get("/api/v1/public-data-generation").then().extract()
+                .path("generation");
+        assertThat(cancelledGeneration).isNotEqualTo(publishedGeneration);
+
     }
     private static ValidatableResponse choose(
             String endpoint,

@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.abservice.infrastructure.persistence.entity.ArticleAlbumReferenceTableRecord;
 import com.abservice.infrastructure.persistence.entity.ArticleTableRecord;
 import java.time.Instant;
+import java.time.LocalDate;
+import com.abservice.infrastructure.persistence.datasource.ArticleEventProjection;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -89,5 +91,58 @@ class ArticleViewMapperTest {
 
         // Assert
         assertThat(view.publicFlag()).isFalse();
+    }
+
+    @Test
+    @DisplayName("記事取得後に下書きで選んだ日程や別の版の日程を公開の詳細・一覧に混ぜない")
+    void excludeSelectionsFromOtherVersions() {
+        final var entity = new ArticleTableRecord();
+        entity.setArticleType("EVENT");
+        entity.setTitle("春");
+        entity.setBodyFormat("PLAIN_TEXT");
+        entity.setDomainId("article");
+        entity.setIsPublic(true);
+        entity.setVersion(3);
+        final var rows = List.of(
+                projection(4, false),
+                projection(5, true),
+                projection(3, false));
+        assertThat(
+                ArticleViewMapper.withDays(
+                        entity,
+                        rows,
+                        true,
+                        false).eventDays())
+                .isEmpty();
+        assertThat(
+                ArticleViewMapper.withDays(
+                        entity,
+                        rows,
+                        false,
+                        false).eventDays())
+                .isEmpty();
+        assertThat(
+                ArticleViewMapper.withDays(
+                        entity,
+                        List.of(projection(3, true)),
+                        false,
+                        false).eventDays())
+                .hasSize(1);
+    }
+    private static ArticleEventProjection projection(int version, boolean published) {
+        return new ArticleEventProjection(
+                "article",
+                version,
+                published,
+                "occasion",
+                "day",
+                "event",
+                "春",
+                null,
+                null,
+                null,
+                LocalDate.parse("2027-03-14"),
+                null,
+                true);
     }
 }

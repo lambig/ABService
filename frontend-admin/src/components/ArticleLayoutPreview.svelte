@@ -9,9 +9,11 @@
     renderPageFrame,
     renderSiteNav,
   } from 'abservice-public-presentation';
+  import { validSupplement } from '$lib/api/article-events';
   import { Button } from '$components/ui/button/index.js';
   import {
     getAlbum,
+    getArticle,
     listSiteContents,
     type AdminAlbumDetail,
     type AdminArticleTag,
@@ -26,6 +28,8 @@
   type Props = Readonly<{
     session: AdminSession;
     draft: ArticleDraft;
+    articleId: string | null;
+    onRefresh: (article: AdminArticleDetail) => void;
     events?: AdminArticleDetail['eventDetails'];
     tags: readonly AdminArticleTag[];
     albumIds: readonly string[];
@@ -35,6 +39,8 @@
   const {
     session,
     draft,
+    articleId,
+    onRefresh,
     events = [],
     tags,
     albumIds,
@@ -63,16 +69,21 @@
   const load = async (
     currentSession: AdminSession,
     currentAlbumIds: readonly string[],
+    refreshId: string | null = null,
   ): Promise<void> => {
     generation += 1;
     const request = generation;
     frameDocument = null;
     view = { kind: 'loading' };
-    const [site, albums] = await Promise.all([
+    const [site, albums, article] = await Promise.all([
       listSiteContents(currentSession),
       Promise.all(currentAlbumIds.map((id) => getAlbum(currentSession, id))),
+      refreshId === null ? null : getArticle(currentSession, refreshId),
     ]);
-    const result: ApiResult<unknown> = albums.find((item) => item.kind === 'unauthorized') ?? site;
+    const result: ApiResult<unknown> =
+      article?.kind === 'unauthorized'
+        ? article
+        : (albums.find((item) => item.kind === 'unauthorized') ?? site);
     const loaded = albums.flatMap((item) => (item.kind === 'ok' ? [item.value] : []));
     const missing = currentAlbumIds.filter((_id, index) => {
       const item = albums[index];
@@ -81,8 +92,23 @@
     return request !== generation
       ? undefined
       : applySessionResult(currentSession, result, () => {
+          const refreshed =
+            article?.kind === 'ok' &&
+            refreshId !== null &&
+            validSupplement(article.value, refreshId)
+              ? article.value
+              : null;
+          const update =
+            refreshed === null
+              ? () => undefined
+              : () => {
+                  onRefresh(refreshed);
+                };
+          update();
           view =
-            site.kind === 'ok' && loaded.length + missing.length === currentAlbumIds.length
+            [article === null, refreshed !== null].some(Boolean) &&
+            site.kind === 'ok' &&
+            loaded.length + missing.length === currentAlbumIds.length
               ? {
                   kind: 'ready',
                   name: site.value.find((item) => item.key === 'site.name')?.content ?? 'Site',
@@ -220,7 +246,7 @@
     <p role="status">プレビューを準備しています。</p>
   {:else if view.kind === 'failed'}
     <p role="alert">{view.message}</p>
-    <Button type="button" variant="outline" onclick={() => void load(session, albumIds)}
+    <Button type="button" variant="outline" onclick={() => void load(session, albumIds, articleId)}
       >再試行</Button
     >
   {:else}
@@ -231,7 +257,7 @@
         )}）を除いて表示しています。入力は保持しています。記事を読み直す前に、未保存の本文を控えてください。
       </p>
     {/if}
-    <Button type="button" variant="outline" onclick={() => void load(session, albumIds)}
+    <Button type="button" variant="outline" onclick={() => void load(session, albumIds, articleId)}
       >関連情報を更新</Button
     >
     <iframe

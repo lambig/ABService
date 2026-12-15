@@ -57,8 +57,8 @@ class PublicDataGenerationIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"album", "track", "track_tune", "tune", "album_external_audio", "article",
             "article_album_reference", "article_tag", "article_tag_link", "site_content",
-            "event_occurrence", "event_day", "distribution_occasion"})
-    @DisplayName("公開Queryの全参照表の更新・削除・TRUNCATEは世代を変更する")
+            "event_occurrence", "event_day"})
+    @DisplayName("公開Queryが文単位で追跡する表の更新・削除・TRUNCATEは世代を変更する")
     void allDependenciesAdvance(String table) throws SQLException {
         try (var connection = connection(); var statement = connection.createStatement()) {
             final String initial = generation();

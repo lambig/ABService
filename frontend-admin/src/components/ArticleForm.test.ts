@@ -110,22 +110,77 @@ beforeEach(() => {
 });
 
 describe('記事の保存と入力状態', () => {
+  const occasion = {
+    id: 'sale',
+    revision: 1,
+    name: '春',
+    status: 'CONFIRMED' as const,
+    channel: '催事',
+    distributor: '楽団',
+    region: '',
+    startsOn: null,
+    endsOn: null,
+    eventId: 'spring',
+    eventName: '春の音市',
+    lines: [],
+  };
+
+  it('頒布機会の取得失敗時には選択済みの日程を解除できない', async () => {
+    const { getDistribution } = await import('$lib/api/distributions');
+    vi.mocked(getDistribution).mockResolvedValueOnce({
+      kind: 'failed',
+      reason: 'timeout',
+      message: 'timeout',
+    });
+    getArticle.mockResolvedValueOnce({
+      kind: 'ok',
+      value: {
+        ...detail,
+        distributionIds: ['sale'],
+        events: [{ distributionId: 'sale', dayId: '15', visible: true }],
+      },
+    });
+    render(ArticleForm, { mode: 'edit' });
+    await screen.findByText('頒布機会を再取得');
+    expect(screen.queryByText('掲載日程（1日選択）')).toBeNull();
+    expect(screen.queryByText('掲載日程を保存')).toBeNull();
+    expect(selectArticleDays).not.toHaveBeenCalled();
+  });
+  it('初回の選択状態が欠けていれば編集を開始しない', async () => {
+    getArticle.mockResolvedValueOnce({ kind: 'ok', value: { ...detail, events: undefined } });
+    render(ArticleForm, { mode: 'edit' });
+    await screen.findByText(/記事の掲載日程を確認できません/);
+    expect(screen.queryByText('保存する')).toBeNull();
+  });
+  it.each([{ events: [null] }, { eventDetails: [{ name: '春', days: [null] }] }])(
+    '掲載日の読み戻しに欠損があれば再取得まで保存を止める',
+    async (broken) => {
+      const { getDistribution } = await import('$lib/api/distributions');
+      vi.mocked(getDistribution).mockResolvedValueOnce({ kind: 'ok', value: occasion });
+      const linked = { ...detail, distributionIds: ['sale'] };
+      getArticle.mockResolvedValueOnce({ kind: 'ok', value: linked }).mockResolvedValueOnce({
+        kind: 'ok',
+        value: {
+          ...linked,
+          revision: 4,
+          events: [{ distributionId: 'sale', dayId: '15', visible: true }],
+          ...broken,
+        },
+      });
+      selectArticleDays.mockResolvedValueOnce({
+        kind: 'ok',
+        value: { articleId: ARTICLE_ID, distributionIds: ['sale'], revision: 4 },
+      });
+      render(ArticleForm, { mode: 'edit' });
+      await userEvent.click(await screen.findByText('掲載日程（0日選択）'));
+      await userEvent.click(await screen.findByLabelText(/A-15/));
+      await userEvent.click(screen.getByText('掲載日程を保存'));
+      await screen.findByText('参照の変更結果を確認できません');
+      expect(screen.getByRole('button', { name: '保存する' })).toHaveProperty('disabled', true);
+    },
+  );
   it('掲載希望のある全日を選び、一部を外して保存し、読み直した編集世代を照合する', async () => {
     const { getDistribution } = await import('$lib/api/distributions');
-    const occasion = {
-      id: 'sale',
-      revision: 1,
-      name: '春',
-      status: 'CONFIRMED' as const,
-      channel: '催事',
-      distributor: '楽団',
-      region: '',
-      startsOn: null,
-      endsOn: null,
-      eventId: 'spring',
-      eventName: '春の音市',
-      lines: [],
-    };
     vi.mocked(getDistribution).mockResolvedValueOnce({ kind: 'ok', value: occasion });
     const linked = { ...detail, distributionIds: ['sale'] };
     getArticle.mockResolvedValueOnce({ kind: 'ok', value: linked }).mockResolvedValueOnce({

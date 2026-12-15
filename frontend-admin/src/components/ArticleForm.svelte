@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { validSupplement } from '$lib/api/article-events';
   import ArticleLayoutPreview from '$components/ArticleLayoutPreview.svelte';
   import EditorRecovery from '$components/EditorRecovery.svelte';
   import { articleRecoveryValues } from '$lib/editor/recovery-values';
@@ -312,18 +313,25 @@
     result: ApiResult<AdminArticleDetail>,
   ): View =>
     result.kind === 'ok'
-      ? editing(
-          session,
-          { articleId, revision: result.value.revision, publishedAt: result.value.publishedAt },
-          draftOf(result.value),
-          result.value.tags,
-          albumReferencesOf(result.value),
-          result.value.distributionIds,
-          {
-            events: Array.isArray(result.value.events) ? result.value.events : [],
-            eventDetails: Array.isArray(result.value.eventDetails) ? result.value.eventDetails : [],
-          },
-        )
+      ? validSupplement(result.value, articleId)
+        ? editing(
+            session,
+            { articleId, revision: result.value.revision, publishedAt: result.value.publishedAt },
+            draftOf(result.value),
+            result.value.tags,
+            albumReferencesOf(result.value),
+            result.value.distributionIds,
+            {
+              events: result.value.events,
+              eventDetails: result.value.eventDetails,
+            },
+          )
+        : {
+            kind: 'unavailable',
+            session,
+            articleId,
+            message: '記事の掲載日程を確認できません。再取得してください。',
+          }
       : result.kind === 'unauthorized'
         ? {
             kind: 'locked',
@@ -1196,6 +1204,19 @@
         {draft}
         {tags}
         albumIds={previewIds}
+        articleId={taggedArticleId}
+        onRefresh={(article: AdminArticleDetail) => {
+          const current = view;
+          view =
+            current.kind === 'editing' &&
+            current.target?.articleId === article.articleId &&
+            current.target.revision === article.revision
+              ? {
+                  ...current,
+                  supplement: { events: article.events, eventDetails: article.eventDetails },
+                }
+              : current;
+        }}
         events={view.kind === 'editing' ? view.supplement.eventDetails : []}
         publishedAt={target?.publishedAt ?? null}
         onUnauthorized={() => {

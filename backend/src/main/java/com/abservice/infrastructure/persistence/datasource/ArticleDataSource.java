@@ -358,7 +358,7 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
     public Uni<List<ArticleEventProjection>> eventDays(List<ArticleTableRecord> rows) {
         final String query = """
                 SELECT new com.abservice.infrastructure.persistence.datasource.ArticleEventProjection(
-                 a.domainId,k.distributionId,k.dayId,o.domainId,o.name,
+                 a.domainId,a.version,a.isPublic,k.distributionId,k.dayId,o.domainId,o.name,
                 o.country,o.region,o.locality,d.occursOn,d.spaceNumber,
                  CASE WHEN m.status = 'CONFIRMED' AND m.eventDomainId = o.domainId
                  AND d.occursOn IS NOT NULL AND d.listingRequested = true

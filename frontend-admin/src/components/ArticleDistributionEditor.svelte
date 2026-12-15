@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { validSupplement } from '$lib/api/article-events';
   import { Button } from '$components/ui/button/index.js';
   import {
     changeArticleDistribution,
@@ -75,10 +76,11 @@
     });
     return result.kind === 'ok'
       ? {
+          unavailable: false,
           label: label(result.value),
           eventId: result.value.status === 'CONFIRMED' ? result.value.eventId : null,
         }
-      : { label: distributionFailureText(result), eventId: null };
+      : { unavailable: true, label: distributionFailureText(result), eventId: null };
   };
 
   const load = async (index: number): Promise<void> => {
@@ -152,6 +154,7 @@
     dayIds: string[];
     missing: boolean;
   };
+  let reloadKey = $state(0);
   let selection = $state<Selection | null>(null);
   const same = (left: readonly string[], right: readonly string[]): boolean =>
     left.length === right.length && right.every((id) => left.includes(id));
@@ -185,11 +188,9 @@
         (check === null
           ? true
           : check.kind === 'ok' &&
-            isObject(check.value) &&
+            validSupplement(check.value, articleId) &&
             check.value.revision === result.value.revision &&
-            check.value.articleId === articleId &&
-            Array.isArray(check.value.events) &&
-            Array.isArray(check.value.eventDetails) &&
+            same(check.value.distributionIds, expected) &&
             same(
               check.value.events.filter((row) => row.distributionId === id).map((row) => row.dayId),
               days,
@@ -236,7 +237,14 @@
                 ? onUnknown
                 : isStaleRevisionConflict(result)
                   ? onConflict
-                  : () => undefined;
+                  : method === 'DAYS' && result.status === 409
+                    ? () => {
+                        selection = null;
+                        reloadKey += 1;
+                        message =
+                          '掲載条件が変わりました。頒布機会を確認し、掲載日程を選び直してください。';
+                      }
+                    : () => undefined;
       notify();
     });
   };
@@ -252,72 +260,83 @@
   {/if}
   <ul class="space-y-2" aria-label="参照中の頒布機会">
     {#each distributionIds as id (id)}
-      {@const description = describe(session, id)}
-      <li class="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <div>
-          {#await description}読み込んでいます…{:then info}{info.label}
-            {#if [info.eventId !== null, chosen(id).length > 0].some(Boolean)}
-              <Button
-                type="button"
-                variant="outline"
-                disabled={[disabled, loading, selection !== null].some(Boolean)}
-                onclick={() => void openDays(id, info.eventId)}
-                >掲載日程（{chosen(id).length}日選択）</Button
-              >
-            {/if}{/await}
-          <small class="text-muted-foreground block break-all">{id}</small>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={[disabled, loading, selection !== null].some(Boolean)}
-          onclick={() => void change(id, 'DELETE')}>参照を外す</Button
-        >
-        {#if selection?.id === id}
-          {@const current = selection}
-          <fieldset {disabled} class="w-full space-y-3 rounded-md border p-3">
-            <legend class="font-medium">{current.name}</legend>
-            <p>掲載したい参加日を選んでください。開催後も記事に残ります。</p>
-            {#if current.missing}<p>
-                掲載条件を満たさなくなった日があります。保存すると選択から外れます。
-              </p>{/if}
-            {#each current.available as day (day.id)}
-              <label class="flex items-center gap-2"
-                ><input type="checkbox" value={day.id} bind:group={current.dayIds} />{day.date}
-                {day.spaceNumber ?? EVENT_STATUS[day.status]}</label
-              >
-            {:else}<p>掲載できる日程がありません。</p>{/each}
-            <div class="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onclick={() => {
-                  selection = { ...current, dayIds: current.available.map((day) => day.id) };
-                }}>全日を選択</Button
-              >
-              <Button
-                type="button"
-                variant="outline"
-                onclick={() => {
-                  selection = { ...current, dayIds: [] };
-                }}>全解除</Button
-              >
-              <Button
-                type="button"
-                disabled={same(current.dayIds, chosen(id))}
-                onclick={() => void change(id, 'DAYS', current.dayIds)}>掲載日程を保存</Button
-              >
-              <Button
-                type="button"
-                variant="ghost"
-                onclick={() => {
-                  selection = null;
-                }}>閉じる</Button
-              >
-            </div>
-          </fieldset>
-        {/if}
-      </li>
+      {#key reloadKey}
+        {@const description = describe(session, id)}
+        <li class="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <div>
+            {#await description}読み込んでいます…{:then info}{info.label}
+              {#if info.unavailable}
+                <Button
+                  type="button"
+                  variant="outline"
+                  {disabled}
+                  onclick={() => {
+                    reloadKey += 1;
+                  }}>頒布機会を再取得</Button
+                >
+              {:else if [info.eventId !== null, chosen(id).length > 0].some(Boolean)}
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={[disabled, loading, selection !== null].some(Boolean)}
+                  onclick={() => void openDays(id, info.eventId)}
+                  >掲載日程（{chosen(id).length}日選択）</Button
+                >
+              {/if}{/await}
+            <small class="text-muted-foreground block break-all">{id}</small>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={[disabled, loading, selection !== null].some(Boolean)}
+            onclick={() => void change(id, 'DELETE')}>参照を外す</Button
+          >
+          {#if selection?.id === id}
+            {@const current = selection}
+            <fieldset {disabled} class="w-full space-y-3 rounded-md border p-3">
+              <legend class="font-medium">{current.name}</legend>
+              <p>掲載したい参加日を選んでください。開催後も記事に残ります。</p>
+              {#if current.missing}<p>
+                  掲載条件を満たさなくなった日があります。保存すると選択から外れます。
+                </p>{/if}
+              {#each current.available as day (day.id)}
+                <label class="flex items-center gap-2"
+                  ><input type="checkbox" value={day.id} bind:group={current.dayIds} />{day.date}
+                  {day.spaceNumber ?? EVENT_STATUS[day.status]}</label
+                >
+              {:else}<p>掲載できる日程がありません。</p>{/each}
+              <div class="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onclick={() => {
+                    selection = { ...current, dayIds: current.available.map((day) => day.id) };
+                  }}>全日を選択</Button
+                >
+                <Button
+                  type="button"
+                  variant="outline"
+                  onclick={() => {
+                    selection = { ...current, dayIds: [] };
+                  }}>全解除</Button
+                >
+                <Button
+                  type="button"
+                  disabled={same(current.dayIds, chosen(id))}
+                  onclick={() => void change(id, 'DAYS', current.dayIds)}>掲載日程を保存</Button
+                >
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onclick={() => {
+                    selection = null;
+                  }}>閉じる</Button
+                >
+              </div>
+            </fieldset>
+          {/if}
+        </li>
+      {/key}
     {/each}
   </ul>
   <Button

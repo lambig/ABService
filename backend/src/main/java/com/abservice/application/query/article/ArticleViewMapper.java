@@ -133,11 +133,17 @@ final class ArticleViewMapper {
                         ? entity.getDistributionIds().stream().sorted().toList()
                         : List.of(),
                 rows.stream().filter(row -> row.articleId().equals(entity.getDomainId()))
+                        .filter(row -> row.revision().equals(entity.getVersion()))
                         .filter(
                                 row -> admin
                                         ? true
-                                        : row.visible())
+                                        : publishedDay(row))
                         .map(ArticleViewMapper::eventView).toList());
+    }
+    private static boolean publishedDay(ArticleEventProjection row) {
+        return row.published()
+                ? row.visible()
+                : false;
     }
     private static ArticleEventView eventView(ArticleEventProjection row) {
         return new ArticleEventView(

@@ -126,5 +126,6 @@ public interface ArticleRepository extends Repository<Article, Article.Id> {
     Uni<Revisioned> replaceEventDays(
             Article.Id id,
             DistributionOccasion.Id distributionId,
-            Set<EventDay.Id> days);
+            Set<EventDay.Id> days,
+            BusinessDateTime now);
 }
