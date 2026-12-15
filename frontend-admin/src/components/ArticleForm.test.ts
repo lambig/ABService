@@ -152,6 +152,70 @@ describe('記事の保存と入力状態', () => {
     await screen.findByText(/記事の掲載日程を確認できません/);
     expect(screen.queryByText('保存する')).toBeNull();
   });
+  it('別の版のプレビューは表示せず編集中の見出しを保つ', async () => {
+    getArticle
+      .mockResolvedValueOnce({ kind: 'ok', value: detail })
+      .mockResolvedValueOnce({ kind: 'ok', value: { ...detail, revision: 4 } });
+    render(ArticleForm, { mode: 'edit' });
+    const title = await screen.findByLabelText('タイトル');
+    await userEvent.type(title, '入力中');
+    await userEvent.click(await screen.findByText('関連情報を更新'));
+    await screen.findByText(/記事の版が変わった/);
+    expect(screen.queryByTitle('公開記事のプレビュー')).toBeNull();
+    expect(title).toHaveProperty('value', '記事入力中');
+  });
+  it('日程保存時に他の頒布機会の選択が消えたら保存を止める', async () => {
+    const { getDistribution } = await import('$lib/api/distributions');
+    vi.mocked(getDistribution)
+      .mockResolvedValueOnce({ kind: 'ok', value: occasion })
+      .mockResolvedValueOnce({ kind: 'ok', value: { ...occasion, id: 'other' } });
+    const linked = { ...detail, distributionIds: ['sale', 'other'] };
+    getArticle
+      .mockResolvedValueOnce({
+        kind: 'ok',
+        value: { ...linked, events: [{ distributionId: 'other', dayId: '14', visible: false }] },
+      })
+      .mockResolvedValueOnce({
+        kind: 'ok',
+        value: {
+          ...linked,
+          revision: 4,
+          events: [{ distributionId: 'sale', dayId: '15', visible: true }],
+        },
+      });
+    selectArticleDays.mockResolvedValueOnce({
+      kind: 'ok',
+      value: { articleId: ARTICLE_ID, distributionIds: linked.distributionIds, revision: 4 },
+    });
+    render(ArticleForm, { mode: 'edit' });
+    await userEvent.click(await screen.findByText('掲載日程（0日選択）'));
+    await userEvent.click(await screen.findByLabelText(/A-15/));
+    await userEvent.click(screen.getByText('掲載日程を保存'));
+    await screen.findByText('参照の変更結果を確認できません');
+    expect(screen.getByRole('button', { name: '保存する' })).toHaveProperty('disabled', true);
+  });
+  it.each(['2027-13-14', '2027-02-29', '2027-04-31'])(
+    '存在しない日付 %s を描画しない',
+    async (date) => {
+      getArticle.mockResolvedValueOnce({
+        kind: 'ok',
+        value: {
+          ...detail,
+          eventDetails: [
+            {
+              name: '春',
+              country: null,
+              region: null,
+              locality: null,
+              days: [{ date, spaceNumber: null }],
+            },
+          ],
+        },
+      });
+      render(ArticleForm, { mode: 'edit' });
+      await screen.findByText(/記事の掲載日程を確認できません/);
+    },
+  );
   it.each([{ events: [null] }, { eventDetails: [{ name: '春', days: [null] }] }])(
     '掲載日の読み戻しに欠損があれば再取得まで保存を止める',
     async (broken) => {

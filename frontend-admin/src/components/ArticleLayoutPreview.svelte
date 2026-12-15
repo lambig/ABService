@@ -29,7 +29,7 @@
     session: AdminSession;
     draft: ArticleDraft;
     articleId: string | null;
-    onRefresh: (article: AdminArticleDetail) => void;
+    onRefresh: (article: AdminArticleDetail) => 'applied' | 'stale';
     events?: AdminArticleDetail['eventDetails'];
     tags: readonly AdminArticleTag[];
     albumIds: readonly string[];
@@ -98,17 +98,16 @@
             validSupplement(article.value, refreshId)
               ? article.value
               : null;
-          const update =
-            refreshed === null
-              ? () => undefined
-              : () => {
-                  onRefresh(refreshed);
-                };
-          update();
-          view =
-            [article === null, refreshed !== null].some(Boolean) &&
-            site.kind === 'ok' &&
-            loaded.length + missing.length === currentAlbumIds.length
+          const stale = refreshed !== null && onRefresh(refreshed) === 'stale';
+          view = stale
+            ? {
+                kind: 'failed',
+                message:
+                  '記事の版が変わったため、古い日程のプレビューを閉じました。未保存の入力を控え、記事を読み直してください。',
+              }
+            : [article === null, refreshed !== null].some(Boolean) &&
+                site.kind === 'ok' &&
+                loaded.length + missing.length === currentAlbumIds.length
               ? {
                   kind: 'ready',
                   name: site.value.find((item) => item.key === 'site.name')?.content ?? 'Site',

@@ -6,10 +6,19 @@ const nonBlank = (value: unknown): value is string =>
   typeof value === 'string' && value.trim().length > 0;
 const nullableText = (value: unknown): boolean =>
   value === null ? true : typeof value === 'string';
+const calendarDate = (value: string): boolean => {
+  const parsed = new Date(value + 'T00:00:00Z');
+  return (
+    Number.isFinite(parsed.valueOf()) &&
+    parsed.toISOString().slice(0, 10) === value &&
+    parsed.getUTCFullYear() > 0
+  );
+};
 const validDay = (day: Detail['days'][number] | null): boolean =>
   day !== null &&
   nonBlank(day.date) &&
   /^\d{4}-\d{2}-\d{2}$/.test(day.date) &&
+  calendarDate(day.date) &&
   nullableText(day.spaceNumber);
 const validDetail = (item: Detail | null): boolean =>
   item !== null &&

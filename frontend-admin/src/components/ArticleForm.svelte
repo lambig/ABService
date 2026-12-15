@@ -1207,15 +1207,17 @@
         articleId={taggedArticleId}
         onRefresh={(article: AdminArticleDetail) => {
           const current = view;
-          view =
+          const applicable =
             current.kind === 'editing' &&
             current.target?.articleId === article.articleId &&
-            current.target.revision === article.revision
-              ? {
-                  ...current,
-                  supplement: { events: article.events, eventDetails: article.eventDetails },
-                }
-              : current;
+            current.target.revision === article.revision;
+          view = applicable
+            ? {
+                ...current,
+                supplement: { events: article.events, eventDetails: article.eventDetails },
+              }
+            : current;
+          return applicable ? 'applied' : 'stale';
         }}
         events={view.kind === 'editing' ? view.supplement.eventDetails : []}
         publishedAt={target?.publishedAt ?? null}

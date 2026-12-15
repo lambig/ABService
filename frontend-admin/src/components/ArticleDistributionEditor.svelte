@@ -164,6 +164,11 @@
     method: 'PUT' | 'DELETE' | 'DAYS',
     days: string[] = [],
   ): Promise<void> => {
+    const others = (rows: AdminArticleDetail['events']): string[] =>
+      rows
+        .filter((row) => row.distributionId !== id)
+        .map((row) => JSON.stringify([row.distributionId, row.dayId]));
+    const unchanged = others(selected);
     const current = session;
     const revision = expectedRevision;
     const expected =
@@ -191,6 +196,7 @@
             validSupplement(check.value, articleId) &&
             check.value.revision === result.value.revision &&
             same(check.value.distributionIds, expected) &&
+            same(others(check.value.events), unchanged) &&
             same(
               check.value.events.filter((row) => row.distributionId === id).map((row) => row.dayId),
               days,
