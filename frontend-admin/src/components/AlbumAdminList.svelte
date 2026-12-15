@@ -36,6 +36,7 @@
     editAlbumPath,
     editArticlePath,
     albumAudioPath,
+    albumProfilePath,
   } from '$lib/navigation/paths';
 
   /**
@@ -773,6 +774,10 @@
                     >
                       編集する
                     </a>
+                    <a
+                      class="text-sm underline underline-offset-4"
+                      href={albumProfilePath(album.albumId)}>分類とひとこと</a
+                    >
                     <a
                       class="text-sm underline underline-offset-4"
                       href={albumAudioPath(album.albumId)}>試聴用FLAC</a

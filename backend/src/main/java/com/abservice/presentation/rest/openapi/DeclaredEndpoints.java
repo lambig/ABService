@@ -12,6 +12,8 @@ import com.abservice.application.query.QueryService;
 import com.abservice.presentation.rest.album.AlbumAdminQueryResource;
 import com.abservice.presentation.rest.album.AlbumCommandResource;
 import com.abservice.presentation.rest.album.AlbumQueryResource;
+import com.abservice.presentation.rest.album.AlbumProfileAdminQueryResource;
+import com.abservice.presentation.rest.album.AlbumProfileCommandResource;
 import com.abservice.presentation.rest.article.ArticleAdminQueryResource;
 import com.abservice.presentation.rest.article.ArticleCommandResource;
 import com.abservice.presentation.rest.article.ArticleQueryResource;
@@ -77,6 +79,8 @@ public final class DeclaredEndpoints {
             AlbumAdminQueryResource.class,
             AlbumCommandResource.class,
             AlbumQueryResource.class,
+            AlbumProfileAdminQueryResource.class,
+            AlbumProfileCommandResource.class,
             ArticleAdminQueryResource.class,
             ArticleCommandResource.class,
             ArticleQueryResource.class,

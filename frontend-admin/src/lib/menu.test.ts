@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { choicesFor, move, price, reason, validMenu, type Menu } from './menu';
+import {
+  captionFor,
+  sortByClassification,
+  choicesFor,
+  move,
+  price,
+  reason,
+  validMenu,
+  type Menu,
+} from './menu';
 
 const intro = { articleId: 'first', revision: 2, title: '作品紹介', introShort: '二作品の短文' };
 const line = {
   id: 'one',
   albumId: 'A',
   albumRevision: 1,
+  caption: 'アルバムのひとこと',
+  classifications: [{ kind: 'ORIGINAL', source: null }],
   title: '作品A',
   coverImageUrl: '/assets/test.png',
   coverSha256: 'sample',
@@ -30,11 +41,38 @@ const menu: Menu = {
 };
 
 describe('お品書きの紙面', () => {
+  it('アルバムが初期値で、記事が消えたときも省略を維持する', () => {
+    const rows = choicesFor(menu, null);
+    expect(rows.map(captionFor)).toEqual([line.caption, line.caption]);
+    const changed = rows.map((row) => ({
+      ...row,
+      useAlbum: false,
+      intro: row.line.id === 'one' ? intro : null,
+    }));
+    expect(changed.map(captionFor)).toEqual([intro.introShort, '']);
+    expect(
+      choicesFor({ ...menu, lines: [{ ...line, intros: [] }, second] }, changed).map(captionFor),
+    ).toEqual(['', '']);
+  });
+  it('先頭の分類と原作名で並べ、同順位の順序を保ち、未分類を最後にする', () => {
+    const trad = { kind: 'TRAD', source: null };
+    const arrangement = (source: string) => ({ kind: 'ARRANGEMENT', source });
+    const lines = [
+      [],
+      [arrangement('B'), trad],
+      [trad],
+      line.classifications,
+      [arrangement('A')],
+      [trad, arrangement('A')],
+    ].map((classifications, index) => ({ ...line, id: String(index), classifications }));
+    const sorted = sortByClassification(choicesFor({ ...menu, lines }, null));
+    expect(sorted.map((row) => row.line.id)).toEqual(['2', '5', '3', '4', '1', '0']);
+  });
   it('同じ候補でも作品ごとに省略でき、掲載順を変えても選択を保つ', () => {
     const rows = choicesFor(menu, null);
     expect(rows.map((row) => row.intro)).toEqual([null, null]);
     const selected = rows.map((row) =>
-      row.line.id === 'one' ? { ...row, intro, isNew: true } : row,
+      row.line.id === 'one' ? { ...row, useAlbum: false, intro, isNew: true } : row,
     );
     const reordered = move(selected, 1, -1);
     const fresh = choicesFor({ ...menu, lines: [{ ...line, amount: 500 }, second] }, reordered);
@@ -45,7 +83,7 @@ describe('お品書きの紙面', () => {
   });
 
   it('短文の変更・非公開・解除後は選択を外し、新しい明細は追加で選べる', () => {
-    const rows = choicesFor(menu, null).map((row) => ({ ...row, intro }));
+    const rows = choicesFor(menu, null).map((row) => ({ ...row, useAlbum: false, intro }));
     const fresh = choicesFor(
       {
         ...menu,

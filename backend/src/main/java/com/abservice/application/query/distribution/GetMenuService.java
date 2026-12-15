@@ -66,7 +66,8 @@ public class GetMenuService implements QueryService<GetDistributionQuery, MenuVi
                 line.id(),
                 line.albumId(),
                 line.title(),
-                line.albumRevision(),
+                line.albumRevision(), line.caption(),
+                line.classifications().stream().map(c -> new MenuView.Entry(c.kind(), c.source())).toList(),
                 Optional.ofNullable(line.coverImageKey())
                         .map(key -> assetBasePath + "/" + key)
                         .orElse(null),

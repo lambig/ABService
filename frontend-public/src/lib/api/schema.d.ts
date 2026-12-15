@@ -396,6 +396,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/albums/{id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AlbumProfileResponse"];
+                    };
+                };
+                /** @description 入力の検証に失敗した */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 認証されていない */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 権限が足りない */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 対象が存在しない */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 想定外の失敗 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/article-tags": {
         parameters: {
             query?: never;
@@ -2404,6 +2487,102 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/albums/{id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetAlbumProfileRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SetAlbumProfileResponse"];
+                    };
+                };
+                /** @description 入力の検証に失敗した */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 認証されていない */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 権限が足りない */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 対象が存在しない */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 業務ルールに反する、または他の操作と競合した */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 想定外の失敗 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6343,6 +6522,10 @@ export interface components {
             tunes: components["schemas"]["TrackTuneResponse"][];
             displayTitle: string;
         };
+        AlbumClassificationResponse: {
+            kind: string;
+            source: string | null;
+        };
         AlbumCrossfadeResponse: {
             albumId: string;
             kind: string;
@@ -6357,6 +6540,14 @@ export interface components {
             operation: string;
             deletion: components["schemas"]["AlbumDeletionPreconditionsResponse"] | null;
             unpublication: components["schemas"]["AlbumUnpublicationPreconditionsResponse"] | null;
+        };
+        AlbumProfileResponse: {
+            /** Format: int32 */
+            revision: number;
+            title: string;
+            caption: string;
+            classifications: components["schemas"]["AlbumClassificationResponse"][];
+            sources: string[];
         };
         AlbumUnpublicationPreconditionsResponse: {
             articlesBecomingUnpublished: components["schemas"]["CascadeUnpublishedArticle"][];
@@ -6426,6 +6617,10 @@ export interface components {
             region?: string;
             startsOn?: string | null;
             endsOn?: string | null;
+        };
+        ClassificationRequest: {
+            kind?: string;
+            source?: string;
         };
         ConfirmAssetUploadResponse: {
             assetKey: string;
@@ -6774,6 +6969,10 @@ export interface components {
          * @example 2022-03-10
          */
         LocalDate: string;
+        MenuClassificationResponse: {
+            kind: string;
+            source: string | null;
+        };
         MenuDayResponse: {
             id: string;
             occursOn: string | null;
@@ -6792,6 +6991,8 @@ export interface components {
             title: string;
             /** Format: int32 */
             albumRevision: number;
+            caption: string;
+            classifications: components["schemas"]["MenuClassificationResponse"][];
             coverImageUrl: string | null;
             coverSha256: string | null;
             /** Format: int32 */
@@ -7027,6 +7228,16 @@ export interface components {
             audioId?: string;
             /** Format: int32 */
             expectedRevision?: number;
+        };
+        SetAlbumProfileRequest: {
+            /** Format: int32 */
+            expectedRevision?: number;
+            caption?: string;
+            classifications?: components["schemas"]["ClassificationRequest"][];
+        };
+        SetAlbumProfileResponse: {
+            /** Format: int32 */
+            revision: number;
         };
         SetArticleAlbumRequest: {
             albumId?: string;

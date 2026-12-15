@@ -146,6 +146,11 @@ test('お品書きは掲載対象を調整し、元情報の変更を再確認�
     id: String(i),
     albumId: String(i),
     albumRevision: 1,
+    caption: '風に踊る旋律',
+    classifications: [
+      { kind: 'TRAD', source: null },
+      { kind: 'ARRANGEMENT', source: '連作A' },
+    ],
     title: `作品${String(i)}`,
     amount: 500,
     currencyCode: 'JPY',
@@ -192,6 +197,8 @@ test('お品書きは掲載対象を調整し、元情報の変更を再確認�
   await expect(page.getByText(/A4縦1枚に収まりません/u)).toBeVisible();
   await expect(print).toBeDisabled();
   await expect(paper).not.toContainText(intro.introShort);
+  await expect(paper.getByText('風に踊る旋律')).toHaveCount(21);
+  await expect(paper.getByText('連作A 編曲')).toHaveCount(21);
   const include = page.getByLabel('掲載', { exact: true });
   await include.nth(20).uncheck();
   await expect(print).toBeEnabled();
@@ -209,9 +216,11 @@ test('お品書きは掲載対象を調整し、元情報の変更を再確認�
   await expect(featured).toContainText(intro.introShort);
   const coverBox = await featured.locator('img').boundingBox();
   const badgeBox = await featured.getByText('新作', { exact: true }).boundingBox();
-  expect(coverBox && badgeBox && coverBox.y + coverBox.height <= badgeBox.y).toBe(true);
+  expect(coverBox && badgeBox && coverBox.x + coverBox.width <= badgeBox.x).toBe(true);
   await expect(print).toBeEnabled();
   await sameWork.selectOption('');
+  await expect(featured).not.toContainText('風に踊る旋律');
+  await expect(featured).not.toContainText(intro.introShort);
   for (const i of [19, 18, 17, 16, 15]) await include.nth(i).uncheck();
   await expect(print).toBeEnabled();
   await expect(paper.locator('img')).toHaveCount(15);
@@ -222,7 +231,8 @@ test('お品書きは掲載対象を調整し、元情報の変更を再確認�
   await expect(paper).not.toContainText('見出しなし');
   await source.selectOption('shared');
   await page.getByRole('button', { name: '上へ', exact: true }).nth(1).click();
-  await expect(paper.getByRole('heading').nth(1)).toContainText('新作作品1');
+  await expect(paper.getByRole('heading').nth(1)).toHaveText('作品1');
+  await expect(paper.locator('.work').first().getByText('新作', { exact: true })).toBeVisible();
   await expect(paper.getByText(intro.introShort)).toHaveCount(1);
   await page.route(api, (route) =>
     route.fulfill({
@@ -263,7 +273,8 @@ test('お品書きは掲載対象を調整し、元情報の変更を再確認�
   await expect(page.getByLabel('新作', { exact: true }).first()).toBeChecked();
   expect(await body.getAttribute('data-printed')).toBeNull();
   await page.getByLabel('掲載', { exact: true }).nth(2).uncheck();
-  await expect(paper.getByRole('heading').nth(1)).toContainText('新作作品1');
+  await expect(paper.getByRole('heading').nth(1)).toHaveText('作品1');
+  await expect(paper.locator('.work').first().getByText('新作', { exact: true })).toBeVisible();
   await print.click();
   await expect(body).toHaveAttribute('data-printed', (await paper.textContent()) ?? 'missing');
   await page.unroute(stalled);
@@ -271,4 +282,44 @@ test('お品書きは掲載対象を調整し、元情報の変更を再確認�
   await page.reload();
   await expect(page.getByText(/A4縦1枚に収まりません/u)).toBeVisible();
   await expect(paper).not.toContainText('新作');
+});
+
+test('作品に原作を追加し、先頭の分類とひとことをまとめて保存する', async ({ page }) => {
+  const album = 'profile-test';
+  const api = '**/api/v1/albums/' + album + '/profile';
+  await page.route('**/api/v1/admin/albums/' + album + '/profile', (route) =>
+    route.fulfill({
+      json: {
+        revision: 3,
+        title: '分類を編集する作品',
+        caption: '',
+        classifications: [],
+        sources: ['連作A'],
+      },
+    }),
+  );
+  await page.route(api, (route) => route.fulfill({ json: { revision: 4 } }));
+  await page.goto(`${stack.adminBaseUrl}/albums/profile/?albumId=${album}`);
+  await page.getByLabel('管理APIの鍵').fill(stack.adminApiKey);
+  await page.getByRole('button', { name: '開く', exact: true }).click();
+  await page.getByLabel('ひとこと', { exact: true }).fill('二重奏です');
+  const save = page.getByRole('button', { name: '保存', exact: true });
+  await page.getByLabel('原作・シリーズ名').fill('連作A');
+  await expect(save).toBeDisabled();
+  await page.getByRole('button', { name: 'アレンジを追加' }).click();
+  const trad = page.getByRole('button', { name: 'トラッドを追加' });
+  await trad.click();
+  await expect(trad).toBeDisabled();
+  await page.getByRole('button', { name: '上へ' }).nth(1).click();
+  const sent = page.waitForRequest(api);
+  await save.click();
+  expect((await sent).postDataJSON()).toEqual({
+    expectedRevision: 3,
+    caption: '二重奏です',
+    classifications: [
+      { kind: 'TRAD', source: null },
+      { kind: 'ARRANGEMENT', source: '連作A' },
+    ],
+  });
+  await expect(page.getByText(/保存しました。開いているお品書き/u)).toBeVisible();
 });

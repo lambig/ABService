@@ -69,7 +69,9 @@ final class DistributionResponses {
                 line.id(),
                 line.albumId(),
                 line.title(),
-                line.albumRevision(),
+                line.albumRevision(), line.caption(),
+                line.classifications().stream()
+                        .map(c -> new MenuResponse.MenuClassificationResponse(c.kind(), c.source())).toList(),
                 line.coverImageUrl(),
                 line.coverSha256(),
                 line.amount(),
