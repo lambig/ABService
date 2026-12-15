@@ -79,6 +79,26 @@ export const invalidationPaths = (entries, site) => [...new Set(entries.flatMap(
     return [key, ...(directory === null ? [] : [directory, ...(directory === '/' ? [] : [directory.slice(0, -1)])])];
   }))].sort();
 
+// Scheduled runs use the same delivery lock as manual rebuilds. Observe a full
+// stable interval instead of treating any generation mismatch as a build request.
+export const rebuildCandidate = (status, previous) => {
+  assert.equal(status.pending, false, 'Incomplete delivery requires manual recovery');
+  if (status.codeSha === null || status.deliveredGeneration === null) return null;
+  const target = { codeSha: sha(status.codeSha), generation: validateGeneration(status.savedGeneration) };
+  if (target.generation === validateGeneration(status.deliveredGeneration)) return null;
+  if (previous && (target.codeSha !== previous.codeSha || target.generation !== previous.generation)) return null;
+  return target;
+};
+
+export const observeEdits = async (read, seconds, wait = (ms) => new Promise(resolve => setTimeout(resolve, ms))) => {
+  assert.match(seconds ?? '', /^[1-9][0-9]{0,2}$/, 'Configure the quiet period in seconds');
+  assert.ok(Number(seconds) <= 600, 'Quiet period exceeds ten minutes');
+  const first = rebuildCandidate(read());
+  if (!first) return null;
+  await wait(Number(seconds) * 1000);
+  return rebuildCandidate(read(), first);
+};
+
 export const createDelivery = (config, aws = execute, generation = () => readGenerationSync(validSite(config.apiBaseUrl))) => {
   [config.publicBucket, config.adminBucket, config.releaseBucket].forEach((bucket) => assert.match(bucket ?? '', /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/));
   assert.equal(new Set([config.publicBucket, config.adminBucket, config.releaseBucket]).size, 3, 'Release/live buckets must differ');
@@ -295,6 +315,20 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       console.log(message);
       writeFileSync(env.GITHUB_STEP_SUMMARY, `${message}\n`, { flag: 'a' });
     },
+    observe: async () => {
+      validSite(env.API_BASE_URL);
+      const candidate = await observeEdits(delivery.status, env.QUIET_SECONDS);
+      const output = candidate
+        ? `rebuild=true\ngeneration=${candidate.generation}\ncode_sha=${candidate.codeSha}\n`
+        : 'rebuild=false\n';
+      writeFileSync(env.GITHUB_OUTPUT, output, { flag: 'a' });
+    },
+    confirm: () => {
+      validSite(env.API_BASE_URL);
+      const target = { generation: validateGeneration(env.OBSERVED_GENERATION), codeSha: sha(env.OBSERVED_SHA) };
+      const ready = rebuildCandidate(delivery.status(), target) && sha(env.RELEASE_SHA) === target.codeSha;
+      writeFileSync(env.GITHUB_OUTPUT, `rebuild=${Boolean(ready)}\n`, { flag: 'a' });
+    },
     resolve: () => {
       validSite(env.PUBLIC_SITE_URL); validSite(env.API_BASE_URL);
       const codeSha = delivery.resolveCode(action, env.RELEASE_SHA);
@@ -313,5 +347,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     },
   };
   assert.ok(Object.hasOwn(operations, command), 'Unknown release command');
-  operations[command]();
+  await operations[command]();
 }

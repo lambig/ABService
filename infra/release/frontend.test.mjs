@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { createDelivery, filesUnder, invalidationPaths, validateManifest } from './frontend.mjs';
-import { artifactFiles } from './build-public.mjs';
+import { observeEdits, rebuildCandidate, createDelivery, filesUnder, invalidationPaths, validateManifest } from './frontend.mjs';
+import { artifactFiles, buildPublic } from './build-public.mjs';
 import { createHash } from 'node:crypto';
 import { listeningFiles, stageListening } from './listening-artifacts.mjs';
 
@@ -545,4 +545,50 @@ test('repeated failed recovery retains all earlier possibly cached paths for fin
   context.delivery.publish({ action: 'recover', id: '102-1', codeSha,
     publicRoot: context.publicRoot, adminRoot: context.adminRoot, buildMetadata: context.buildMetadata() });
   assert.ok(paths.includes('/articles/old/') && paths.includes('/middle.html'));
+});
+
+test('scheduled rebuild observes a quiet interval, coalesces edits, and skips a duplicate run', async () => {
+  const context = setup();
+  const { status } = context.delivery;
+  const waits = [];
+  const wait = async ms => { waits.push(ms); };
+  assert.equal(await observeEdits(status, '30', wait), null);
+  deploy(context);
+  assert.equal(await observeEdits(status, '30', wait), null);
+  assert.deepEqual(waits, []);
+  context.update();
+  const newer = '33333333-3333-4333-8333-333333333333';
+  let saved = context.generation();
+  const read = () => ({ ...status(), savedGeneration: saved });
+  assert.equal(await observeEdits(read, '30', async () => { saved = newer; }), null);
+  const candidate = await observeEdits(status, '30', wait);
+  assert.deepEqual(waits, [30000]);
+  assert.deepEqual(candidate, { codeSha, generation: context.generation() });
+  assert.equal(rebuildCandidate(read(), candidate), null);
+  assert.equal(rebuildCandidate({ ...status(), codeSha: 'b'.repeat(40) }, candidate), null);
+  assert.deepEqual(rebuildCandidate(status(), candidate), candidate);
+  rebuild(context);
+  assert.equal(rebuildCandidate(status(), candidate), null);
+  assert.equal(await observeEdits(status, '30', wait), null);
+  assert.deepEqual(waits, [30000]);
+});
+
+test('pending, invalid quiet period, unavailable release state and obsolete observations cannot publish', async () => {
+  const context = setup();
+  deploy(context);
+  context.update();
+  const { status } = context.delivery;
+  for (const invalid of [undefined, '', '0', '1.5', '601', '1e2']) {
+    await assert.rejects(observeEdits(status, invalid, async () => {}), /quiet period/i);
+  }
+  await assert.rejects(observeEdits(status, '1', async () => { context.objects.set('pending.json', JSON.stringify({ id: '101-1' })); }), /manual recovery/);
+  assert.throws(() => rebuildCandidate(status()), /manual recovery/);
+  await assert.rejects(observeEdits(() => { throw Error('unavailable'); }, '1'), /unavailable/);
+  const before = liveWrites(context).length;
+  await assert.rejects(buildPublic({
+    codeSha, publicRoot: context.publicRoot, metadataPath: join(context.root, 'build.json'),
+    generation: context.generation, expectedGeneration: '33333333-3333-4333-8333-333333333333',
+    build: async () => assert.fail('must not start SSG'),
+  }), /Another edit/);
+  assert.equal(liveWrites(context).length, before);
 });
