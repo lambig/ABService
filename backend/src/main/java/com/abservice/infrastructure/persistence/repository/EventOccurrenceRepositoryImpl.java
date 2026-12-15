@@ -37,6 +37,7 @@ public class EventOccurrenceRepositoryImpl implements EventOccurrenceRepository 
                 .setName(
                         occurrence.name()
                                 .value());
+        EventOccurrenceMapper.copyLocation(record, occurrence);
         reconcileDays(record, occurrence);
         return dataSource.persistAndFlush(record)
                 .map(EventOccurrenceRepositoryImpl::toRevisioned);
@@ -77,6 +78,7 @@ public class EventOccurrenceRepositoryImpl implements EventOccurrenceRepository 
                     record.setName(
                             occurrence.name()
                                     .value());
+                    EventOccurrenceMapper.copyLocation(record, occurrence);
                     reconcileDays(record, occurrence);
                 })
                 .flatMap(dataSource::persistAndFlush);

@@ -7,6 +7,9 @@ import org.jspecify.annotations.Nullable;
 public record EventDetailView(String id,
         int revision,
         String name,
+        @Nullable String country,
+        @Nullable String region,
+        @Nullable String locality,
         List<Day> days) implements QueryService.Result {
     public record Day(String id,
             @Nullable LocalDate date,

@@ -12,6 +12,9 @@ const DETAIL: EventDetail = {
   id: 'event-1',
   revision: 7,
   name: '二日間の催事',
+  country: null,
+  region: null,
+  locality: null,
   days: [
     {
       id: 'day-1',

@@ -6,6 +6,7 @@ import com.abservice.domain.model.aggregate.event.EventDay;
 import com.abservice.domain.model.vo.event.DayParticipation;
 import com.abservice.domain.model.vo.event.DeclineReason;
 import com.abservice.domain.model.vo.event.EventName;
+import com.abservice.domain.model.vo.event.EventLocation;
 import com.abservice.domain.model.vo.time.BusinessDate;
 import com.abservice.infrastructure.persistence.entity.EventOccurrenceTableRecord;
 import com.abservice.infrastructure.persistence.entity.EventDayTableRecord;
@@ -52,10 +53,29 @@ public final class EventOccurrenceMapper {
         return EventOccurrence.reconstruct(
                 new EventOccurrence.Id(record.getDomainId()),
                 new EventName(record.getName()),
+                Optional.ofNullable(record.getCountry())
+                        .map(
+                                country -> new EventLocation(
+                                        country,
+                                        record.getRegion(),
+                                        record.getLocality()))
+                        .orElse(null),
                 record.getDays()
                         .stream()
                         .map(EventOccurrenceMapper::toDay)
                         .toList());
+    }
+    public static void copyLocation(EventOccurrenceTableRecord record, EventOccurrence source) {
+        final var location = Optional.ofNullable(source.location());
+        record.setCountry(
+                location.map(EventLocation::country)
+                        .orElse(null))
+                .setRegion(
+                        location.map(EventLocation::region)
+                                .orElse(null))
+                .setLocality(
+                        location.map(EventLocation::locality)
+                                .orElse(null));
     }
     private static EventDay toDay(EventDayTableRecord record) {
         return EventDay.reconstruct(

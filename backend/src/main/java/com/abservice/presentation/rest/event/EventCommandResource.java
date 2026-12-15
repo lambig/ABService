@@ -26,6 +26,14 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
+import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.QueryParam;
+import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
+import com.abservice.application.service.event.SetEventLocationInput;
+import com.abservice.application.service.event.SetEventLocationService;
+import com.abservice.application.service.event.ClearEventLocationInput;
+import com.abservice.application.service.event.ClearEventLocationService;
+import com.abservice.presentation.rest.event.request.SetEventLocationRequest;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -39,6 +47,8 @@ import org.jboss.resteasy.reactive.RestResponse;
 public class EventCommandResource {
     private final CreateEventService createEvent;
     private final RenameEventService renameEvent;
+    private final SetEventLocationService setLocation;
+    private final ClearEventLocationService clearLocation;
     private final AddEventDayService addDay;
     private final CorrectEventDayService correctDay;
     @POST
@@ -67,6 +77,33 @@ public class EventCommandResource {
                         request.name()))
                 .map(EventCommandResource::detail);
     }
+    @PUT
+    @Path("/{id}/location")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Executes(SetEventLocationService.class)
+    public Uni<EventDetailResponse> setLocation(@PathParam("id") String id,
+            @NotNull SetEventLocationRequest request) {
+        return setLocation.execute(
+                new SetEventLocationInput(
+                        new EventEditTarget(id, request.expectedRevision()),
+                        request.country(),
+                        request.region(),
+                        request.locality()))
+                .map(EventCommandResource::detail);
+    }
+
+    @DELETE
+    @Path("/{id}/location")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Executes(ClearEventLocationService.class)
+    public Uni<EventDetailResponse> clearLocation(@PathParam("id") String id,
+            @Parameter(required = true) @QueryParam("expectedRevision") Integer expectedRevision) {
+        return clearLocation.execute(
+                new ClearEventLocationInput(new EventEditTarget(id, expectedRevision)))
+                .map(EventCommandResource::detail);
+    }
+
     @POST
     @Path("/{id}/days")
     @Consumes(MediaType.APPLICATION_JSON)
