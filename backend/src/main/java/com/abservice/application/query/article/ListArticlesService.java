@@ -44,6 +44,12 @@ public class ListArticlesService implements QueryService<ListArticlesQuery, List
     @Override
     public Uni<ListArticlesResult> query(ListArticlesQuery query) {
         final var validated = query.asValidated();
+        return validated.audience() == Audience.PUBLIC
+                ? dataSource.inPublicSnapshot(() -> list(validated))
+                : list(validated);
+    }
+
+    private Uni<ListArticlesResult> list(ListArticlesQuery.ValidatedQuery validated) {
         final var page = validated.page();
         final var size = validated.size();
         final var panacheQuery = dataSource.pagedQuery(

@@ -4,6 +4,7 @@ import com.abservice.application.query.ArticleFilters;
 import com.abservice.application.query.SortSpec;
 import com.abservice.infrastructure.persistence.entity.ArticleTableRecord;
 import io.quarkus.hibernate.reactive.panache.PanacheQuery;
+import io.quarkus.hibernate.reactive.panache.common.WithTransaction;
 import io.quarkus.hibernate.reactive.panache.PanacheRepositoryBase;
 import io.quarkus.panache.common.Page;
 import io.smallrye.mutiny.Multi;
@@ -16,6 +17,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -50,6 +52,15 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
 
     public ArticleDataSource(Mutiny.SessionFactory sessionFactory) {
         this.sessionFactory = sessionFactory;
+    }
+
+    /** タグの付け外しでは記事の版が変わらない。検索・件数・掲載日・タグを同じスナップショットで読む。 */
+    @WithTransaction
+    public <T> Uni<T> inPublicSnapshot(Supplier<Uni<T>> read) {
+        return sessionFactory.withSession(
+                session -> session
+                        .createNativeQuery("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                        .executeUpdate().chain(read::get));
     }
 
     /**
