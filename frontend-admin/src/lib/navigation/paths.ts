@@ -77,3 +77,7 @@ export const editDistributionPath = (id: string): string =>
 /** 選択内容はURLやストレージに残さない。 */
 export const menuPath = (id: string): string =>
   `${BASE}/distributions/menu?distributionId=${encodeURIComponent(id)}`;
+
+/** アルバムの分類・ひとことを編集する。 */
+export const albumProfilePath = (albumId: string): string =>
+  `${BASE}/albums/profile/?albumId=${encodeURIComponent(albumId)}`;

@@ -7,6 +7,7 @@ export type Choice = Readonly<{
   line: Line;
   include: boolean;
   isNew: boolean;
+  useAlbum: boolean;
   intro: Intro | null;
 }>;
 
@@ -29,6 +30,7 @@ export const choicesFor = (menu: Menu, before: readonly Choice[] | null): Choice
         line: { ...line, intros },
         include: old?.include ?? before === null,
         isNew: old?.isNew ?? false,
+        useAlbum: old?.useAlbum ?? true,
         intro:
           intros.find(
             (item) =>
@@ -109,6 +111,15 @@ const validLine = (item: Line | null): boolean =>
       item.fractionDigits !== null &&
       revision(item.fractionDigits) &&
       item.fractionDigits <= 4) &&
+  typeof item.caption === 'string' &&
+  Array.isArray(item.classifications) &&
+  item.classifications.every(
+    (entry: Classification | null) =>
+      entry !== null &&
+      (entry.kind === 'ARRANGEMENT'
+        ? present(entry.source)
+        : ['TRAD', 'ORIGINAL'].includes(entry.kind) && entry.source === null),
+  ) &&
   Array.isArray(item.intros) &&
   item.intros.every(
     (intro: Intro | null) =>
@@ -142,3 +153,26 @@ export const validMenu = (data: Menu | null, id: string): boolean =>
   Array.isArray(data.lines) &&
   data.lines.every(validLine) &&
   new Set(data.lines.map((line) => line.id)).size === data.lines.length;
+
+type Classification = Line['classifications'][number];
+export const tag = (entry: Classification): string =>
+  entry.kind === 'TRAD'
+    ? 'トラッド'
+    : entry.kind === 'ORIGINAL'
+      ? 'オリジナル'
+      : (entry.source ?? '') + ' 編曲';
+
+export const captionFor = (row: Choice): string =>
+  row.useAlbum ? row.line.caption.trim() : (row.intro?.introShort ?? '');
+
+const priority = (entry: Classification | undefined): number =>
+  entry === undefined ? 3 : ['TRAD', 'ORIGINAL', 'ARRANGEMENT'].indexOf(entry.kind);
+
+/** 同順位では現在の掲載順を保つ。複数あるときも二つ目以降は参照しない。 */
+export const sortByClassification = (rows: readonly Choice[]): Choice[] =>
+  [...rows].sort((a, b) => {
+    const left = a.line.classifications[0];
+    const right = b.line.classifications[0];
+    const diff = priority(left) - priority(right);
+    return diff === 0 ? (left?.source ?? '').localeCompare(right?.source ?? '', 'ja') : diff;
+  });

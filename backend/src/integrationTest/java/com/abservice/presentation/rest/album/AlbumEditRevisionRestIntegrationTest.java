@@ -137,4 +137,58 @@ class AlbumEditRevisionRestIntegrationTest {
         authorized().contentType(ContentType.JSON).body(updateBody(revision, "曲目だけの保存アルバム（改題）"))
                 .when().put("/api/v1/albums/" + albumId).then().statusCode(409);
     }
+
+    @Test
+    @DisplayName("アルバム単位の分類の順序とひとことを保持し、他の作品で原作を再利用できる")
+    void profileSharesSourcesAndUsesAlbumRevision() {
+        final String id = createAlbum("分類のある作品");
+        final String other = createAlbum("別の作品");
+        final int revision = revisionOf(id);
+        final String path = "/api/v1/albums/" + id + "/profile";
+        final String body = """
+                {"expectedRevision":%d,"caption":"試聴できます","classifications":[
+                   {"kind":"ARRANGEMENT","source":"連作A"},{"kind":"TRAD"},{"kind":"ARRANGEMENT","source":"連作B"}]}
+                """;
+        authorized().contentType(ContentType.JSON).body(body.formatted(revision)).when().put(path)
+                .then().statusCode(200).body("revision", equalTo(revision + 1));
+        authorized().contentType(ContentType.JSON).body(body.formatted(revision)).when().put(path)
+                .then().statusCode(409);
+        authorized().contentType(ContentType.JSON).body(updateBody(revision, "古い作品名"))
+                .when().put("/api/v1/albums/" + id).then().statusCode(409);
+        authorized().contentType(ContentType.JSON).body(updateBody(revision + 1, "改題"))
+                .when().put("/api/v1/albums/" + id).then().statusCode(200);
+        authorized().contentType(ContentType.JSON).body(body.formatted(revision + 1))
+                .when().put(path).then().statusCode(409);
+        authorized().when().get("/api/v1/admin/albums/" + id + "/profile").then().statusCode(200)
+                .body("title", equalTo("改題"))
+                .body("caption", equalTo("試聴できます")).body("revision", equalTo(revision + 2))
+                .body("classifications[0].source", equalTo("連作A")).body("classifications[1].kind", equalTo("TRAD"))
+                .body("classifications[2].source", equalTo("連作B"));
+        authorized().contentType(ContentType.JSON).body(body.formatted(revisionOf(other)))
+                .when().put("/api/v1/albums/" + other + "/profile").then().statusCode(200);
+        authorized().contentType(ContentType.JSON)
+                .body("{\"expectedRevision\":" + (revision + 2) + ",\"caption\":\"\",\"classifications\":[]}")
+                .when().put(path).then().statusCode(200);
+        authorized().when().get("/api/v1/admin/albums/" + id + "/profile").then().statusCode(200)
+                .body("caption", equalTo("")).body("classifications.size()", equalTo(0))
+                .body("sources.size()", equalTo(2));
+    }
+    @Test
+    @DisplayName("分類の重複と原作のないアレンジを拒否し、世代を維持する")
+    void invalidProfileDoesNotChangeRevision() {
+        final String id = createAlbum("分類の検査");
+        final int revision = revisionOf(id);
+        final String body = """
+                {"expectedRevision":%d,"caption":"","classifications":[%s]}
+                """;
+        authorized().contentType(ContentType.JSON)
+                .body(body.formatted(revision, "{\"kind\":\"TRAD\"},{\"kind\":\"TRAD\"}"))
+                .when().put("/api/v1/albums/" + id + "/profile").then().statusCode(400);
+        authorized().contentType(ContentType.JSON).body(body.formatted(revision, "{\"kind\":\"ARRANGEMENT\"}"))
+                .when().put("/api/v1/albums/" + id + "/profile").then().statusCode(400);
+        authorized().contentType(ContentType.JSON)
+                .body(body.formatted(revision, "{\"kind\":\"ARRANGEMENT\",\"source\":\"\\u00a0\"}"))
+                .when().put("/api/v1/albums/" + id + "/profile").then().statusCode(400);
+        assertThat(revisionOf(id)).isEqualTo(revision);
+    }
 }

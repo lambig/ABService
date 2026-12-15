@@ -511,7 +511,7 @@ public class AlbumDataSource implements PanacheRepositoryBase<AlbumTableRecord, 
      * </p>
      *
      * <p>
-     * {@link #findByIdWithTracks}は子をすべて初期化して返すため、カスケードが遅延初期化に触れることはない。
+     * {@link #findByIdWithTracks}で曲目等を読み、削除直前に分類も初期化する。
      * </p>
      *
      * @param domainId
@@ -524,8 +524,13 @@ public class AlbumDataSource implements PanacheRepositoryBase<AlbumTableRecord, 
                 .onItem().ifNull().continueWith(false);
     }
 
+    private Uni<Void> deleteWithClassifications(AlbumTableRecord album) {
+        return Mutiny.fetch(album.getClassifications())
+                .chain(() -> delete(album));
+    }
+
     private Uni<Boolean> deleteAndConfirm(AlbumTableRecord album) {
-        return delete(album)
+        return deleteWithClassifications(album)
                 .replaceWith(true);
     }
 
@@ -553,7 +558,7 @@ public class AlbumDataSource implements PanacheRepositoryBase<AlbumTableRecord, 
     }
 
     private Uni<AlbumTableRecord> deleteAndReturn(AlbumTableRecord album) {
-        return delete(album)
+        return deleteWithClassifications(album)
                 .replaceWith(album);
     }
 

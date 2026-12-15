@@ -36,6 +36,11 @@ public class MenuDataSource {
                     SELECT jsonb_agg(jsonb_build_object(
                         'id', l.domain_id, 'albumId', a.domain_id,
                         'title', a.title, 'albumRevision', a.version,
+                        'caption',a.caption,
+                        'classifications',coalesce((
+                      SELECT jsonb_agg(jsonb_build_object('kind',c.kind,'source',s.name) ORDER BY c.position)
+                      FROM album_classification c LEFT JOIN arrangement_source s ON s.source_id=c.source_id
+                      WHERE c.album_id=a.album_id),cast('[]' as jsonb)),
                         'coverImageKey', asset.asset_key, 'coverSha256', asset.sha256,
                         'amount', l.price_amount, 'currencyCode', l.price_currency,
                         'acquisitionMethod', l.acquisition_method,
@@ -81,10 +86,13 @@ public class MenuDataSource {
     }
     public record Day(String id, @Nullable String occursOn, String spaceNumber) {
     }
-    public record Line(String id, String albumId, String title, int albumRevision,
+    public record Line(String id, String albumId, String title, int albumRevision, String caption,
+            List<Entry> classifications,
             @Nullable String coverImageKey, @Nullable String coverSha256,
             @Nullable Integer amount, @Nullable String currencyCode,
             @Nullable String acquisitionMethod, List<Intro> intros) {
+    }
+    public record Entry(String kind, @Nullable String source) {
     }
     public record Intro(String articleId, int revision, String title, String introShort) {
     }

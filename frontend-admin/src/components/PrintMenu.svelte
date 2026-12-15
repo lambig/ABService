@@ -10,10 +10,14 @@
     DISTRIBUTION_LIST_PATH,
     editDistributionPath,
     editAlbumPath,
+    albumProfilePath,
     editEventPath,
   } from '$lib/navigation/paths';
   import {
     choicesFor,
+    captionFor,
+    tag,
+    sortByClassification,
     validMenu,
     missing,
     move,
@@ -218,6 +222,16 @@
           </select>
         </label>
         <p class="text-sm">掲載 {included.length} / {rows.length} 点</p>
+        <Button
+          variant="outline"
+          size="sm"
+          onclick={() => {
+            rows = sortByClassification(rows);
+          }}>先頭の分類で並べる</Button
+        >
+        <p class="text-sm">
+          トラッド → オリジナル → アレンジ（原作名順） → 未分類。同じ分類では今の順序を保ちます。
+        </p>
         {#each rows as row, index (row.line.id)}
           {@const line = row.line}
           <fieldset class="min-w-0 space-y-2 rounded-md border p-3 text-sm">
@@ -267,27 +281,35 @@
                 <a class="underline" href={editAlbumPath(line.albumId)}>作品を編集</a>
               </p>
             {/if}
-            {#if line.intros.length > 0}
-              <label
-                >紹介文
-                <select
-                  class="block w-full rounded-md border p-2"
-                  disabled={row.include ? undefined : true}
-                  value={row.intro?.articleId ?? ''}
-                  onchange={(e) => {
-                    const value = e.currentTarget.value;
-                    update(index, {
-                      intro: line.intros.find((item) => item.articleId === value) ?? null,
-                    });
-                  }}
+            <a
+              class="underline"
+              href={albumProfilePath(line.albumId)}
+              target="_blank"
+              rel="noopener">分類とひとことを編集（別タブ）</a
+            >
+            <label
+              >紹介文
+              <select
+                class="block w-full rounded-md border p-2"
+                disabled={row.include ? undefined : true}
+                value={row.useAlbum ? 'album' : (row.intro?.articleId ?? '')}
+                onchange={(e) => {
+                  const value = e.currentTarget.value;
+                  update(index, {
+                    useAlbum: value === 'album',
+                    intro: line.intros.find((item) => item.articleId === value) ?? null,
+                  });
+                }}
+              >
+                <option value="album"
+                  >アルバム {line.caption.trim() ? line.caption : '未登録（省略）'}</option
                 >
-                  <option value="">載せない</option>
-                  {#each line.intros as intro (intro.articleId)}<option value={intro.articleId}
-                      >{intro.title.trim() ? intro.title : '見出しなし'} {intro.introShort}</option
-                    >{/each}
-                </select>
-              </label>
-            {:else}<p class="text-muted-foreground">紹介文の候補なし</p>{/if}
+                <option value="">載せない</option>
+                {#each line.intros as intro (intro.articleId)}<option value={intro.articleId}
+                    >{intro.title.trim() ? intro.title : '見出しなし'} {intro.introShort}</option
+                  >{/each}
+              </select>
+            </label>
           </fieldset>
         {:else}
           <p>掲載できる公開作品がありません。</p>
@@ -387,11 +409,17 @@
                     {#if row.line.coverImageUrl}
                       <img src={row.line.coverImageUrl} alt={row.line.title} />
                     {:else}<div class="missing">画像未登録</div>{/if}
-                    {#if row.intro}<p class="note">{row.intro.introShort}</p>{/if}
+                    {#if [row.isNew, row.line.classifications.length, captionFor(row)].some(Boolean)}
+                      <div class="note">
+                        {#if row.isNew}<span class="tag premiere">新作</span>{/if}
+                        {#each row.line.classifications as entry (JSON.stringify(entry))}<span
+                            class="tag">{tag(entry)}</span
+                          >{/each}
+                        {#if captionFor(row)}<p>{captionFor(row)}</p>{/if}
+                      </div>
+                    {/if}
                   </div>
-                  <h3>
-                    {#if row.isNew}<span>新作</span>{/if}{row.line.title}
-                  </h3>
+                  <h3>{row.line.title}</h3>
                   <div class="terms">
                     <p>{row.line.acquisitionMethod}</p>
                     <b>{price(row.line)}</b>
@@ -571,8 +599,22 @@
     font-size: 9pt;
     line-height: 1.4;
   }
+  .tag {
+    display: inline-block;
+    max-width: 100%;
+    border: 0.23mm solid #087972;
+    color: #085851;
+    background: #edf8ef;
+    border-radius: 1mm;
+    font-size: 7pt;
+    line-height: 1.25;
+    font-weight: 700;
+    padding: 0.16mm 0.6mm;
+    margin: 0 0.4mm 0.55mm 0;
+  }
   .dense .note {
-    font-size: 8.1pt;
+    font-size: 7.5pt;
+    line-height: 1.27;
   }
   .work h3 {
     font-size: 11pt;
@@ -583,20 +625,12 @@
   .dense h3 {
     font-size: 10.1pt;
   }
-  .fresh h3,
-  .fresh b {
-    color: #bf361d;
-  }
-  .fresh h3 span {
-    display: inline-block;
-    margin-right: 1.5mm;
-    vertical-align: middle;
-    color: white;
-    background: #bf361d;
-    padding: 0.2mm 1.1mm;
-    font-size: 8pt;
-    border: 0.3mm solid white;
-    outline: 0.25mm solid #bf361d;
+  .premiere {
+    color: #a4230d;
+    background: #ffead5;
+    border-color: #bf361d;
+    padding-inline: 1mm;
+    font-weight: 800;
   }
   .terms {
     display: flex;

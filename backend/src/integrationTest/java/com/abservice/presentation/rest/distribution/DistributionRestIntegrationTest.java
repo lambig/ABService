@@ -591,7 +591,21 @@ class DistributionRestIntegrationTest {
                 .body("lines[0].title", equalTo("First"))
                 .body("lines[0].amount", equalTo(500))
                 .body("lines[0].fractionDigits", equalTo(0))
-                .body("lines[0].intros.size()", equalTo(0));
+                .body("lines[0].intros.size()", equalTo(0))
+                .body("lines[0].caption", equalTo(""))
+                .body("lines[0].classifications.size()", equalTo(0));
+        final var profile = "/api/v1/admin/albums/" + work + "/profile";
+        given().get(profile).then().statusCode(401);
+        final int revision = authorized().get(profile).then().statusCode(200).extract().path("revision");
+        authorized().contentType(ContentType.JSON).body("""
+                {"expectedRevision":%d,"caption":"お試し","classifications":[
+                   {"kind":"ORIGINAL"},{"kind":"ARRANGEMENT","source":"連作A"}]}
+                """.formatted(revision)).put("/api/v1/albums/" + work + "/profile").then().statusCode(200);
+        authorized().get(path).then().statusCode(200)
+                .body("lines[0].albumRevision", equalTo(revision + 1))
+                .body("lines[0].caption", equalTo("お試し"))
+                .body("lines[0].classifications[0].kind", equalTo("ORIGINAL"))
+                .body("lines[0].classifications[1].source", equalTo("連作A"));
         authorized().delete("/api/v1/albums/" + work).then().statusCode(200);
         authorized().get(path).then().statusCode(200).body("lines.size()", equalTo(0));
     }

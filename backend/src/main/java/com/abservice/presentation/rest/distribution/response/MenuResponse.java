@@ -7,10 +7,13 @@ public record MenuResponse(String id, int revision, String status, String name, 
         List<MenuDayResponse> days, List<MenuLineResponse> lines) {
     public record MenuDayResponse(String id, @Nullable String occursOn, String spaceNumber) {
     }
-    public record MenuLineResponse(String id, String albumId, String title, int albumRevision,
+    public record MenuLineResponse(String id, String albumId, String title, int albumRevision, String caption,
+            List<MenuClassificationResponse> classifications,
             @Nullable String coverImageUrl, @Nullable String coverSha256,
             @Nullable Integer amount, @Nullable String currencyCode, @Nullable Integer fractionDigits,
             @Nullable String acquisitionMethod, List<MenuIntroResponse> intros) {
+    }
+    public record MenuClassificationResponse(String kind, @Nullable String source) {
     }
     public record MenuIntroResponse(String articleId, int revision, String title, String introShort) {
     }

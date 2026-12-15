@@ -1,0 +1,8 @@
+---
+import AlbumProfileEditor from '$components/AlbumProfileEditor.svelte';
+import AdminLayout from '$layouts/AdminLayout.astro';
+---
+
+<AdminLayout title="分類とひとこと">
+  <AlbumProfileEditor client:only="svelte" />
+</AdminLayout>

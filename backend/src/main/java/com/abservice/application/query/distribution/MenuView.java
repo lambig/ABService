@@ -8,10 +8,13 @@ public record MenuView(String id, int revision, String status, String name, Stri
         List<Day> days, List<Line> lines) implements QueryService.Result {
     public record Day(String id, @Nullable String occursOn, String spaceNumber) {
     }
-    public record Line(String id, String albumId, String title, int albumRevision,
+    public record Line(String id, String albumId, String title, int albumRevision, String caption,
+            List<Entry> classifications,
             @Nullable String coverImageUrl, @Nullable String coverSha256,
             @Nullable Integer amount, @Nullable String currencyCode, @Nullable Integer fractionDigits,
             @Nullable String acquisitionMethod, List<Intro> intros) {
+    }
+    public record Entry(String kind, @Nullable String source) {
     }
     public record Intro(String articleId, int revision, String title, String introShort) {
     }
