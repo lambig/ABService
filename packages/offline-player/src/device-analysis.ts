@@ -12,13 +12,44 @@ const namespace = "abservice-analysis-scratch-v1";
 type Directory = FileSystemDirectoryHandle & {
   keys: () => AsyncIterableIterator<string>;
 };
-const cleanup = async (): Promise<void> => {
-  const root = await navigator.storage.getDirectory();
-  const directory = (await root.getDirectoryHandle(namespace, {
-    create: true,
-  })) as Directory;
-  for await (const name of directory.keys()) {
+class CleanupError extends Error {}
+const removeScratch = async (
+  directory: Directory,
+  name: string,
+  attempts = 0,
+): Promise<void> => {
+  try {
     await directory.removeEntry(name);
+  } catch (error) {
+    const code = error instanceof DOMException ? error.name : "";
+    const busy = ["NoModificationAllowedError", "InvalidStateError"].includes(
+      code,
+    );
+    return code === "NotFoundError"
+      ? undefined
+      : busy && attempts < 5
+        ? new Promise<void>((resolve) =>
+            setTimeout(resolve, 25 * 2 ** attempts),
+          ).then(() => removeScratch(directory, name, attempts + 1))
+        : Promise.reject(
+            new Error("Scratch file removal failed", { cause: error }),
+          );
+  }
+};
+const cleanup = async (): Promise<void> => {
+  try {
+    const root = await navigator.storage.getDirectory();
+    const directory = (await root.getDirectoryHandle(namespace, {
+      create: true,
+    })) as Directory;
+    for await (const name of directory.keys()) {
+      await removeScratch(directory, name);
+    }
+  } catch (cause) {
+    throw new CleanupError(
+      "解析の一時ファイルを整理できませんでした。もう一度お試しください。",
+      { cause },
+    );
   }
 };
 type Message = {
@@ -42,13 +73,20 @@ const execute = (
       `${import.meta.env.BASE_URL}assets/analysis/worker.mjs`,
       { type: "module" },
     );
+    const deadline: { id?: number } = {};
     const finish = (): void => {
+      window.clearTimeout(deadline.id);
       worker.terminate();
       signal.removeEventListener("abort", abort);
     };
-    const abort = (): void => {
+    const cancelled = (): void => {
       finish();
       reject(new DOMException("Cancelled", "AbortError"));
+    };
+    const abort = (): void => {
+      /* Give the worker a chance to close its file. Bound the wait for a busy WASM call. */
+      deadline.id = window.setTimeout(cancelled, 1000);
+      worker.postMessage({ kind: "cancel" });
     };
     signal.addEventListener("abort", abort, { once: true });
     worker.onerror = () => {
@@ -61,6 +99,7 @@ const execute = (
     };
     worker.onmessage = (event: MessageEvent<Message>) => {
       const message = event.data;
+      when(signal.aborted && message.kind !== "progress", cancelled);
       when(signal.aborted ? false : true, () => {
         (message.kind === "progress"
           ? () => {
@@ -223,11 +262,14 @@ export const deviceAnalysis = (
                     },
                   );
                 } catch (error) {
-                  status.textContent = job.signal.aborted
-                    ? "解析を取り消しました。"
-                    : error instanceof Error
+                  status.textContent =
+                    error instanceof CleanupError
                       ? error.message
-                      : "解析できませんでした。";
+                      : job.signal.aborted
+                        ? "解析を取り消しました。"
+                        : error instanceof Error
+                          ? error.message
+                          : "解析できませんでした。";
                 } finally {
                   state.job = null;
                   panel.dataset["analysisBusy"] = "false";
