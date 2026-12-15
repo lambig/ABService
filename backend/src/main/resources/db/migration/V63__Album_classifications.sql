@@ -32,3 +32,12 @@ CREATE TABLE album_classification (
 );
 CREATE UNIQUE INDEX album_classification_once ON album_classification(album_id,kind) WHERE source_id IS NULL;
 CREATE UNIQUE INDEX album_classification_source_once ON album_classification(album_id,source_id) WHERE source_id IS NOT NULL;
+
+COMMENT ON COLUMN arrangement_source.created_by_service IS '作成actorのサービス予約列（現状は常に未特定＝NULL）';
+COMMENT ON COLUMN arrangement_source.updated_by_service IS '更新actorのサービス予約列（現状は常に未特定＝NULL）';
+COMMENT ON COLUMN arrangement_source.created_by_user IS '作成actorのユーザー予約列（現状は常に未特定＝NULL）';
+COMMENT ON COLUMN arrangement_source.updated_by_user IS '更新actorのユーザー予約列（現状は常に未特定＝NULL）';
+COMMENT ON COLUMN album_classification.created_by_service IS '作成actorのサービス予約列（現状は常に未特定＝NULL）';
+COMMENT ON COLUMN album_classification.updated_by_service IS '更新actorのサービス予約列（現状は常に未特定＝NULL）';
+COMMENT ON COLUMN album_classification.created_by_user IS '作成actorのユーザー予約列（現状は常に未特定＝NULL）';
+COMMENT ON COLUMN album_classification.updated_by_user IS '更新actorのユーザー予約列（現状は常に未特定＝NULL）';
