@@ -93,6 +93,8 @@ class PublicDataGenerationIntegrationTest {
                                                 'distribution_occasion', 'distribution_line',
                                                 -- 記事の頒布参照は管理詳細と更新だけで使う。
                                                 'article_distribution_reference',
+                                                -- 分類と原作名は管理画面と印刷だけで使い、公開Queryへは渡さない。
+                                                'album_classification', 'arrangement_source',
                                                 -- 開催回と日別参加も公開Queryへ未接続。
                                                 'event_occurrence', 'event_day')
                           AND NOT EXISTS (
@@ -104,6 +106,33 @@ class PublicDataGenerationIntegrationTest {
             assertThat(rows.next()).isTrue();
             assertThat(rows.getLong(1)).isZero();
         }
+    }
+
+    @Test
+    @DisplayName("分類と原作名だけの変更は公開世代を維持し、作品を含む保存で進める")
+    void classificationsAloneArePrivate() throws SQLException {
+        final String id = authorized().contentType(ContentType.JSON).body("""
+                {"title":"分類の試験","releaseDate":"2026-01-01","artistDisplayName":"Fixture"}
+                """).post("/api/v1/albums").then().statusCode(201).extract().path("albumId");
+        final int revision = authorized().get("/api/v1/admin/albums/" + id).then().statusCode(200).extract()
+                .path("revision");
+        final String before = generation();
+        try (var db = connection(); var statement = db.createStatement()) {
+            assertThat(statement.executeUpdate("INSERT INTO arrangement_source(name) VALUES ('連作')")).isEqualTo(1);
+            assertThat(statement.executeUpdate("""
+                    INSERT INTO album_classification(album_id,position,kind,source_id)
+                    SELECT a.album_id,0,'ARRANGEMENT',s.source_id FROM album a CROSS JOIN arrangement_source s
+                    """)).isEqualTo(1);
+            assertThat(generation()).isEqualTo(before);
+            statement.execute("UPDATE arrangement_source SET name='別の連作'");
+            statement.execute("DELETE FROM album_classification");
+            statement.execute("DELETE FROM arrangement_source");
+            assertThat(generation()).isEqualTo(before);
+        }
+        authorized().contentType(ContentType.JSON).body("""
+                {"expectedRevision":%d,"caption":"短文","classifications":[{"kind":"TRAD"}]}
+                """.formatted(revision)).put("/api/v1/albums/" + id + "/profile").then().statusCode(200);
+        assertThat(generation()).isNotEqualTo(before);
     }
 
     @Test

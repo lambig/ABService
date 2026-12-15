@@ -163,7 +163,7 @@ export const tag = (entry: Classification): string =>
       : (entry.source ?? '') + ' 編曲';
 
 export const captionFor = (row: Choice): string =>
-  row.useAlbum ? row.line.caption : (row.intro?.introShort ?? '');
+  row.useAlbum ? row.line.caption.trim() : (row.intro?.introShort ?? '');
 
 const priority = (entry: Classification | undefined): number =>
   entry === undefined ? 3 : ['TRAD', 'ORIGINAL', 'ARRANGEMENT'].indexOf(entry.kind);

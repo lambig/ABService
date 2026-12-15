@@ -43,6 +43,9 @@ const menu: Menu = {
 describe('お品書きの紙面', () => {
   it('アルバムが初期値で、記事が消えたときも省略を維持する', () => {
     const rows = choicesFor(menu, null);
+    expect(
+      choicesFor({ ...menu, lines: [{ ...line, caption: '\u00a0\ufeff' }] }, null).map(captionFor),
+    ).toEqual(['']);
     expect(rows.map(captionFor)).toEqual([line.caption, line.caption]);
     const changed = rows.map((row) => ({
       ...row,

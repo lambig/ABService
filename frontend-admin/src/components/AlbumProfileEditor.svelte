@@ -1,4 +1,10 @@
 <script lang="ts">
+  import EditorRecovery from '$components/EditorRecovery.svelte';
+  import {
+    objectOf,
+    type RecoveryHandle,
+    type RecoverySnapshot,
+  } from '$lib/editor/editor-recovery';
   import ApiKeyForm from '$components/ApiKeyForm.svelte';
   import SessionControls from '$components/SessionControls.svelte';
   import { Button } from '$components/ui/button/index.js';
@@ -19,6 +25,43 @@
   let source = $state('');
   let message = $state<string | null>(null);
   let busy = $state(false);
+  let pending = $state(false);
+  let conflict = $state(false);
+  let generation = $state(0);
+  let recovery = $state<RecoveryHandle | undefined>();
+  type Draft = { caption: string; source: string; entries: Entry[] };
+  const decodeEntry = (value: unknown): Entry | null => {
+    const row = objectOf(value);
+    return row?.kind === 'ARRANGEMENT' && typeof row.source === 'string' && row.source.trim() !== ''
+      ? { kind: row.kind, source: row.source }
+      : row !== null &&
+          typeof row.kind === 'string' &&
+          ['TRAD', 'ORIGINAL'].includes(row.kind) &&
+          row.source === null
+        ? { kind: row.kind, source: null }
+        : null;
+  };
+  const decode = (value: unknown): Draft | null => {
+    const draft = objectOf(value);
+    const list: readonly unknown[] = Array.isArray(draft?.entries) ? draft.entries : [];
+    const decoded = list.map(decodeEntry).filter((item): item is Entry => item !== null);
+    return draft !== null &&
+      typeof draft.caption === 'string' &&
+      typeof draft.source === 'string' &&
+      Array.isArray(draft.entries) &&
+      decoded.length === list.length &&
+      new Set(decoded.map((entry) => JSON.stringify(entry))).size === decoded.length
+      ? { caption: draft.caption, source: draft.source, entries: decoded }
+      : null;
+  };
+  const restore = (saved: RecoverySnapshot<Draft>): void => {
+    entries = saved.values.entries;
+    caption = saved.values.caption;
+    source = saved.values.source;
+    conflict = saved.revision !== profile?.revision;
+    profile =
+      profile === null ? null : { ...profile, revision: saved.revision ?? profile.revision };
+  };
   const contains = (kind: string, name: string | null): boolean =>
     entries.some((entry) => entry.kind === kind && entry.source === name);
   const clear = (): void => {
@@ -31,16 +74,20 @@
     message = null;
   };
   const fail = (result: Exclude<ApiResult<unknown>, { kind: 'ok' }>): void => {
-    const reset = result.kind === 'unauthorized' ? clear : () => undefined;
-    reset();
+    session = result.kind === 'unauthorized' ? null : session;
+    conflict = [conflict, isStaleRevisionConflict(result)].some(Boolean);
     message =
       result.kind === 'unauthorized'
-        ? 'セッションが終了しました。'
+        ? 'セッションが終了しました。再認証すると入力を続けられます。'
         : isStaleRevisionConflict(result)
-          ? '別の編集が保存されています。入力を控えてから最新の内容を読み直してください。'
+          ? null
           : result.message;
   };
   const display = (data: Profile): void => {
+    recovery?.clear();
+    generation += 1;
+    conflict = false;
+    pending = false;
     profile = data;
     entries = data.classifications;
     caption = data.caption;
@@ -119,6 +166,11 @@
     entries = [...next.slice(0, position), item, ...next.slice(position)];
     message = null;
   };
+  const resume = (current: AdminSession): void => {
+    session = current;
+    message = null;
+    void (profile === null ? load(current) : undefined);
+  };
   const initial = storedSession();
   void (initial !== null && id !== '' ? load(initial) : undefined);
 </script>
@@ -128,10 +180,29 @@
 <h1 class="mt-5 text-xl font-semibold">分類とひとこと</h1>
 {#if id === ''}<p>作品を選んでください。</p>
 {:else if session === null}
-  <ApiKeyForm {message} onSubmit={(current: AdminSession) => void load(current)} />
-{:else}
+  <ApiKeyForm {message} onSubmit={resume} />
+{/if}
+{#if profile}
+  {#key generation}
+    <EditorRecovery
+      bind:this={recovery}
+      identity={{ editor: 'profile', target: id }}
+      values={{ caption, source, entries }}
+      revision={profile.revision}
+      {decode}
+      onRestore={restore}
+      onPending={(value: boolean) => {
+        pending = value;
+      }}
+    />
+  {/key}
+{/if}
+{#if session !== null && id !== ''}
   {@const current = session}
-  <fieldset class="my-4 max-w-2xl space-y-5 text-sm" disabled={busy}>
+  {#if conflict}<p role="alert">
+      別の編集が保存されています。入力を控えてから最新の内容を読み直してください。
+    </p>{/if}
+  <fieldset class="my-4 max-w-2xl space-y-5 text-sm" disabled={[busy, pending].some(Boolean)}>
     {#if profile}
       {@const data = profile}
       <h2 class="text-lg font-semibold wrap-anywhere">{profile.title}</h2>
@@ -223,7 +294,10 @@
             ? '追加済みです。入力欄を空にしてください。'
             : '「アレンジを追加」で分類に含めてください。'}
         </p>{/if}
-      <Button disabled={source.trim() !== ''} onclick={() => void save(current, data)}>保存</Button>
+      <Button
+        disabled={[conflict, source.trim() !== ''].some(Boolean)}
+        onclick={() => void save(current, data)}>保存</Button
+      >
     {/if}
     <Button variant="outline" onclick={() => void load(current)}
       >{profile ? '入力を破棄して読み直す' : '読み直す'}</Button

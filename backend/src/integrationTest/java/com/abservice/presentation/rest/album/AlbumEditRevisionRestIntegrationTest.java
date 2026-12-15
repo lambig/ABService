@@ -153,8 +153,12 @@ class AlbumEditRevisionRestIntegrationTest {
                 .then().statusCode(200).body("revision", equalTo(revision + 1));
         authorized().contentType(ContentType.JSON).body(body.formatted(revision)).when().put(path)
                 .then().statusCode(409);
+        authorized().contentType(ContentType.JSON).body(updateBody(revision, "古い作品名"))
+                .when().put("/api/v1/albums/" + id).then().statusCode(409);
         authorized().contentType(ContentType.JSON).body(updateBody(revision + 1, "改題"))
                 .when().put("/api/v1/albums/" + id).then().statusCode(200);
+        authorized().contentType(ContentType.JSON).body(body.formatted(revision + 1))
+                .when().put(path).then().statusCode(409);
         authorized().when().get("/api/v1/admin/albums/" + id + "/profile").then().statusCode(200)
                 .body("title", equalTo("改題"))
                 .body("caption", equalTo("試聴できます")).body("revision", equalTo(revision + 2))

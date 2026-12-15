@@ -299,6 +299,7 @@ test('作品に原作を追加し、先頭の分類とひとことをまとめ�
     }),
   );
   await page.route(api, (route) => route.fulfill({ json: { revision: 4 } }));
+  await page.route(api, (route) => route.fulfill({ status: 401 }), { times: 1 });
   await page.goto(`${stack.adminBaseUrl}/albums/profile/?albumId=${album}`);
   await page.getByLabel('管理APIの鍵').fill(stack.adminApiKey);
   await page.getByRole('button', { name: '開く', exact: true }).click();
@@ -311,6 +312,10 @@ test('作品に原作を追加し、先頭の分類とひとことをまとめ�
   await trad.click();
   await expect(trad).toBeDisabled();
   await page.getByRole('button', { name: '上へ' }).nth(1).click();
+  await save.click();
+  await page.getByLabel('管理APIの鍵').fill(stack.adminApiKey);
+  await page.getByRole('button', { name: '開く', exact: true }).click();
+  await expect(page.getByLabel('ひとこと', { exact: true })).toHaveValue('二重奏です');
   const sent = page.waitForRequest(api);
   await save.click();
   expect((await sent).postDataJSON()).toEqual({
