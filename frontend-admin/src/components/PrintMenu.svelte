@@ -336,31 +336,70 @@
           style:transform={`scale(${String(scale)})`}
         >
           <div bind:offsetHeight={height}>
-            <div class="heading">
-              <p>{menu.eventName} {eventDay?.occursOn ?? ''}</p>
-              <strong>{eventDay?.spaceNumber ?? 'スペース未選択'}</strong>
-            </div>
-            <div class="name">
-              <h2>{menu.distributor}</h2>
-              <span>お品書き</span>
-            </div>
-            {#each included as row (row.line.id)}
-              <section class="work">
-                {#if row.line.coverImageUrl}
-                  <img src={row.line.coverImageUrl} alt={row.line.title} />
-                {:else}<div class="missing">画像未登録</div>{/if}
-                <div class="text">
+            <header class="heading">
+              <svg aria-hidden="true" viewBox="0 0 1000 153" preserveAspectRatio="none">
+                <path d="M0 0H146L70 153H0Z" fill="#087972" />
+                <circle cx="66" cy="80" r="81" fill="#d34327" />
+                {#each Array.from({ length: 12 }, (_, index) => index) as i (i)}
+                  <circle
+                    cx="66"
+                    cy="80"
+                    r={32 + i * 3.5}
+                    stroke="#ffe8ab"
+                    stroke-width=".8"
+                    fill="none"
+                  />
+                {/each}
+                <circle cx="66" cy="80" r="26" fill="#ffbe45" />
+                <circle cx="66" cy="80" r="6" fill="#142741" />
+                {#each Array.from({ length: 10 }, (_, index) => index) as i (i)}
+                  <path
+                    d={`M440 ${String(142 + i * 2)} Q590 ${String(125 - i * 7)} 656 ${String(78 + i * 5)} T900 ${String(16 + i * 5)}`}
+                    stroke={i < 5 ? '#087972' : '#ffbe45'}
+                    stroke-width="2.4"
+                    fill="none"
+                  />
+                {/each}
+                <path
+                  d="M598 21l3 9 9 3-9 3-3 9-3-9-9-3 9-3z M679 48l4 12 12 4-12 4-4 12-4-12-12-4 12-4z M721 17l2 7 7 2-7 2-2 7-2-7-7-2 7-2z M554 75l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"
+                  fill="#ffbe45"
+                />
+                <path
+                  d="M776 0H1000V153H776L788 141L776 129 788 117 776 105 788 93 776 81 788 69 776 57 788 45 776 33 788 21Z"
+                  fill="#ffbe45"
+                />
+              </svg>
+              <div class="name">
+                <p>{menu.eventName} {eventDay?.occursOn ?? ''}</p>
+                <h2>{menu.distributor}</h2>
+              </div>
+              <div class="space">スペース<strong>{eventDay?.spaceNumber ?? '未選択'}</strong></div>
+            </header>
+            <p class="banner">お品書き</p>
+            <div
+              class="catalog"
+              class:short={[included.length <= 12, included.length === 16].some(Boolean)}
+              class:dense={included.length > 15}
+            >
+              {#each included as row (row.line.id)}
+                <section class="work" class:fresh={row.isNew}>
+                  <div class="pair">
+                    {#if row.line.coverImageUrl}
+                      <img src={row.line.coverImageUrl} alt={row.line.title} />
+                    {:else}<div class="missing">画像未登録</div>{/if}
+                    {#if row.intro}<p class="note">{row.intro.introShort}</p>{/if}
+                  </div>
                   <h3>
                     {#if row.isNew}<span>新作</span>{/if}{row.line.title}
                   </h3>
-                  {#if row.intro}<p>{row.intro.introShort}</p>{/if}
                   <div class="terms">
                     <p>{row.line.acquisitionMethod}</p>
                     <b>{price(row.line)}</b>
                   </div>
-                </div>
-              </section>
-            {/each}
+                </section>
+              {/each}
+            </div>
+            <div class="edge"></div>
           </div>
         </article>
       </div>
@@ -399,99 +438,200 @@
     inset: 0 auto auto 0;
     width: 210mm;
     height: 296.5mm;
-    color: #172f30;
+    color: #142741;
     background: white;
     transform-origin: top left;
     overflow-wrap: anywhere;
     font:
-      500 12pt/1.45 'Yu Gothic',
+      500 10pt/1.3 'Yu Gothic',
       Meiryo,
       'Noto Sans CJK JP',
       sans-serif;
+    print-color-adjust: exact;
   }
   .paper > div {
-    padding: 13mm;
-  }
-  .heading,
-  .name,
-  .terms {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 4mm;
+    padding: 8mm;
   }
   .heading {
-    color: #115d59;
-    border-top: 2mm solid;
-    padding-top: 3mm;
-    font-size: 14pt;
-    font-weight: 700;
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 22%;
+    align-items: center;
+    min-height: 30mm;
+    background: #142741;
+    isolation: isolate;
+    font-size: 9pt;
+    font-weight: bold;
   }
-  .heading strong {
-    font-size: 23pt;
-    line-height: 1.2;
+  .heading svg {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
   }
   .name {
-    border-bottom: 0.7mm solid;
-    padding: 1.5mm 0 4mm;
+    margin: 2mm 0 2mm 33mm;
+    color: #fff1bc;
+    max-width: 52%;
   }
   .name h2 {
-    font-size: 28pt;
-    line-height: 1.2;
-    font-weight: 900;
+    font:
+      bold 19pt/1.3 'Yu Mincho',
+      'Noto Serif CJK JP',
+      serif;
+    color: white;
   }
-  .name span {
-    font-size: 14pt;
-    letter-spacing: 0.18em;
-    white-space: nowrap;
+  .space {
+    margin: 2mm 3mm;
+    padding: 1.5mm 0;
+    text-align: center;
+    border-block: 0.65mm dotted;
+  }
+  .space strong {
+    display: block;
+    font-size: 18pt;
+    line-height: 1.2;
+  }
+  .banner {
+    display: flex;
+    align-items: center;
+    gap: 3mm;
+    color: #087972;
+    font-size: 9pt;
+    font-weight: bold;
+    letter-spacing: 0.45em;
+    height: 8mm;
+  }
+  .banner::before,
+  .banner::after {
+    content: '';
+    flex: 1;
+    height: 1mm;
+    border-block: 0.25mm solid;
+  }
+  /* 内容が多い行は自然に伸ばし、印刷前の実寸検査で超過を検出する。 */
+  .catalog {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: minmax(47.6mm, auto);
+    min-height: 238mm;
+    align-content: stretch;
+    column-gap: 4mm;
+  }
+  .catalog:has(.work:nth-child(-n + 9):last-child) {
+    min-height: 0;
+  }
+  .dense {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .work {
-    display: grid;
-    grid-template-columns: 43mm minmax(0, 1fr);
-    gap: 6mm;
-    border-bottom: 0.35mm solid #a3b5b3;
-    padding: 5mm 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+    gap: 0.7mm;
+    padding: 1.55mm 0.45mm;
+    border-bottom: 0.25mm solid #7ea3a2;
   }
-  .work img,
+  .pair {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2mm;
+    min-height: 27mm;
+  }
+  .pair img,
   .missing {
-    width: 43mm;
-    height: 43mm;
+    flex: none;
+    width: 17.7mm;
+    height: 24.5mm;
     object-fit: contain;
+  }
+  .fresh img,
+  .fresh .missing {
+    width: 19.5mm;
+    height: 27mm;
+  }
+  .short img {
+    width: 22mm;
+    height: 31mm;
+  }
+  .short .fresh img {
+    width: 24.2mm;
+    height: 34.1mm;
   }
   .missing {
     border: 1px dashed;
     display: grid;
     place-items: center;
   }
-  .text {
-    display: flex;
-    flex-direction: column;
-    gap: 1mm;
+  .note {
+    flex: 1;
+    min-width: 0;
+    font-size: 9pt;
+    line-height: 1.4;
   }
-  .text h3 {
+  .dense .note {
+    font-size: 8.1pt;
+  }
+  .work h3 {
+    font-size: 11pt;
     font-weight: 800;
-    font-size: 19pt;
-    line-height: 1.3;
+    line-height: 1.14;
+    text-wrap: balance;
   }
-  .text h3 span {
+  .dense h3 {
+    font-size: 10.1pt;
+  }
+  .fresh h3,
+  .fresh b {
+    color: #bf361d;
+  }
+  .fresh h3 span {
     display: inline-block;
-    font-size: 12pt;
-    color: #ba3722;
-    border: 0.5mm solid;
-    padding: 0.3mm 2mm;
-    margin-right: 2mm;
-    vertical-align: 2pt;
+    margin-right: 1.5mm;
+    vertical-align: middle;
+    color: white;
+    background: #bf361d;
+    padding: 0.2mm 1.1mm;
+    font-size: 8pt;
+    border: 0.3mm solid white;
+    outline: 0.25mm solid #bf361d;
   }
   .terms {
-    margin-top: auto;
-    align-items: end;
-    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 1mm;
+    font-size: 8pt;
+    color: #087972;
+    font-weight: bold;
+  }
+  .terms::before {
+    content: '';
+    flex: 1;
+    border-bottom: 0.35mm dotted #998d80;
+  }
+  .terms p {
+    order: -1;
   }
   .terms b {
-    font-size: 26pt;
-    line-height: 1.1;
-    letter-spacing: -0.02em;
-    color: #115d59;
+    font:
+      bold 12.6pt/1.1 Arial,
+      sans-serif;
+    color: #142741;
+  }
+  .edge {
+    margin-top: 1mm;
+    height: 1.15mm;
+    background: repeating-linear-gradient(
+      -46deg,
+      #087972 0 1.8mm,
+      white 1.8mm 2.6mm,
+      #ffbe45 2.6mm 4.4mm,
+      white 4.4mm 5.2mm,
+      #d34327 5.2mm 7mm,
+      white 7mm 7.8mm
+    );
   }
   @media print {
     .workspace,

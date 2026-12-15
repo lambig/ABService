@@ -142,7 +142,7 @@ test('お品書きは掲載対象を調整し、元情報の変更を再確認�
     title: '共通の紹介',
     introShort: '試聴できます',
   };
-  const lines = Array.from({ length: 6 }, (_, i) => ({
+  const lines = Array.from({ length: 21 }, (_, i) => ({
     id: String(i),
     albumId: String(i),
     albumRevision: 1,
@@ -175,7 +175,7 @@ test('お品書きは掲載対象を調整し、元情報の変更を再確認�
   await page.route('**/assets/menu-test.svg', (route) =>
     route.fulfill({
       contentType: 'image/svg+xml',
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="navy"/></svg>',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="170"><rect width="120" height="170" fill="navy"/></svg>',
     }),
   );
   await page.addInitScript(() => {
@@ -192,10 +192,30 @@ test('お品書きは掲載対象を調整し、元情報の変更を再確認�
   await expect(page.getByText(/A4縦1枚に収まりません/u)).toBeVisible();
   await expect(print).toBeDisabled();
   await expect(paper).not.toContainText(intro.introShort);
-  await page.getByLabel('掲載', { exact: true }).nth(5).uncheck();
-  await page.getByLabel('掲載', { exact: true }).nth(4).uncheck();
-  await page.getByLabel('掲載', { exact: true }).nth(3).uncheck();
-  await page.getByLabel('新作', { exact: true }).nth(1).check();
+  const include = page.getByLabel('掲載', { exact: true });
+  await include.nth(20).uncheck();
+  await expect(print).toBeEnabled();
+  await expect(paper.locator('img')).toHaveCount(20);
+  const columns = async (): Promise<number> =>
+    paper
+      .locator('.catalog')
+      .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length);
+  expect(await columns()).toBe(4);
+  const fresh = page.getByLabel('新作', { exact: true }).nth(1);
+  const sameWork = page.getByRole('combobox', { name: '紹介文' }).nth(1);
+  await fresh.check();
+  await sameWork.selectOption('shared');
+  const featured = paper.locator('.work').nth(1);
+  await expect(featured).toContainText(intro.introShort);
+  const coverBox = await featured.locator('img').boundingBox();
+  const badgeBox = await featured.getByText('新作', { exact: true }).boundingBox();
+  expect(coverBox && badgeBox && coverBox.y + coverBox.height <= badgeBox.y).toBe(true);
+  await expect(print).toBeEnabled();
+  await sameWork.selectOption('');
+  for (const i of [19, 18, 17, 16, 15]) await include.nth(i).uncheck();
+  await expect(print).toBeEnabled();
+  await expect(paper.locator('img')).toHaveCount(15);
+  expect(await columns()).toBe(3);
   const source = page.getByRole('combobox', { name: '紹介文' }).first();
   await source.selectOption({ label: '見出しなし 試験用の短文' });
   await expect(paper).toContainText('試験用の短文');
@@ -218,7 +238,7 @@ test('お品書きは掲載対象を調整し、元情報の変更を再確認�
   const body = page.locator('body');
   expect(await body.getAttribute('data-printed')).toBeNull();
   await expect(paper).not.toContainText(intro.introShort);
-  await expect(paper.getByText('¥800')).toHaveCount(3);
+  await expect(paper.getByText('¥800')).toHaveCount(15);
   await print.click();
   await expect(body).toHaveAttribute('data-printed', (await paper.textContent()) ?? 'missing');
   const stalled = '**/assets/menu-stalled.svg';
