@@ -40,6 +40,8 @@ public class EventOccurrenceTableRecord extends AuditableTableRecord<EventOccurr
     private String region;
     @Column(name = "locality")
     private String locality;
+    @Column(name = "time_zone")
+    private String timeZone;
     @OneToMany(mappedBy = "occurrence", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @OrderBy("position ASC")
     private List<EventDayTableRecord> days = new ArrayList<>();

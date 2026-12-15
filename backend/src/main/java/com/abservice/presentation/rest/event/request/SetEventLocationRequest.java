@@ -6,5 +6,6 @@ public record SetEventLocationRequest(
         @JsonDeserialize(using = EventIntegerDeserializer.class) @Nullable Integer expectedRevision,
         @Nullable String country,
         @Nullable String region,
-        @Nullable String locality) {
+        @Nullable String locality,
+        @Nullable String timeZone) {
 }

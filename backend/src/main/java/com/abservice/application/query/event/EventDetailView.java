@@ -10,6 +10,7 @@ public record EventDetailView(String id,
         @Nullable String country,
         @Nullable String region,
         @Nullable String locality,
+        @Nullable String timeZone,
         List<Day> days) implements QueryService.Result {
     public record Day(String id,
             @Nullable LocalDate date,

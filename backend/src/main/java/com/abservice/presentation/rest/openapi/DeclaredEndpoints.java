@@ -4,6 +4,7 @@ import com.abservice.presentation.rest.distribution.DistributionAdminQueryResour
 import com.abservice.presentation.rest.distribution.DistributionCommandResource;
 import com.abservice.presentation.rest.event.EventAdminQueryResource;
 import com.abservice.presentation.rest.event.EventCommandResource;
+import com.abservice.presentation.rest.event.UpcomingEventsQueryResource;
 import com.abservice.application.exception.Failure;
 import com.abservice.application.exception.FailureContract;
 import com.abservice.presentation.rest.security.AdminSessionResource;
@@ -73,6 +74,7 @@ public final class DeclaredEndpoints {
     public static final List<Class<?>> RESOURCES = List.of(
             EventAdminQueryResource.class,
             EventCommandResource.class,
+            UpcomingEventsQueryResource.class,
             DistributionAdminQueryResource.class,
             DistributionCommandResource.class,
             AdminSessionResource.class,

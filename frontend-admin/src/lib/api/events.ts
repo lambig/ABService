@@ -91,6 +91,12 @@ const detailResult = async (
         Number.isInteger(value.revision) &&
         value.revision >= 0 &&
         value.revision <= 2147483647 &&
+        [value.country, value.region, value.locality, value.timeZone].every((part) =>
+          part === null ? true : nonEmpty(part),
+        ) &&
+        (value.country === null
+          ? [value.region, value.locality, value.timeZone].every((part) => part === null)
+          : nonEmpty(value.region) && nonEmpty(value.locality)) &&
         Array.isArray(value.days) &&
         value.days.every(validDay) &&
         new Set(value.days.map((day) => day.id)).size === value.days.length
@@ -147,3 +153,31 @@ export const correctEventDay = (
     ),
     target.id,
   );
+export type PlaceDraft = { country: string; region: string; locality: string; timeZone: string };
+export const writePlace = (
+  session: AdminSession,
+  target: Target,
+  place: PlaceDraft | null,
+): Promise<ApiResult<EventDetail>> => {
+  const path = `/api/v1/events/${encodeURIComponent(target.id)}/location`;
+  return detailResult(
+    place === null
+      ? request<EventDetail>(
+          'DELETE',
+          path + '?expectedRevision=' + String(target.revision),
+          session,
+        )
+      : request<EventDetail>('PUT', path, session, {
+          expectedRevision: target.revision,
+          country: place.country,
+          region: place.region.trim(),
+          locality: place.locality.trim(),
+          ...(place.country === 'JP'
+            ? { timeZone: 'Asia/Tokyo' }
+            : place.timeZone.trim() === ''
+              ? {}
+              : { timeZone: place.timeZone.trim() }),
+        } satisfies Schemas['SetEventLocationRequest']),
+    target.id,
+  );
+};

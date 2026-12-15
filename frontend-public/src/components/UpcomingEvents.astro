@@ -1,0 +1,80 @@
+---
+import { listUpcomingEvents } from '$lib/api/client';
+const events = await listUpcomingEvents();
+const countries = new Intl.DisplayNames(['ja'], { type: 'region' });
+const calendar = new Intl.DateTimeFormat('ja-JP', {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+  weekday: 'short',
+  timeZone: 'UTC',
+});
+const dayLabel = (date: string): string => calendar.format(new Date(date + 'T00:00:00Z'));
+const state = (status: string): string =>
+  status === 'APPLIED' ? '申込済み' : status === 'SELECTED' ? '当選' : '参加確定';
+const MAX_OCCURRENCES = 5;
+---
+
+{
+  events.length > 0 && (
+    <section data-upcoming data-limit={MAX_OCCURRENCES} hidden class="pt-6">
+      <h2 class="mb-4 text-lg font-medium">参加予定</h2>
+      {events.map((event) => (
+        <article
+          class="border-border border-t py-4 wrap-anywhere"
+          data-expires={event.expiresAt}
+          hidden
+        >
+          <h3 class="font-semibold">{event.name}</h3>
+          <p class="text-muted-foreground mb-2 text-sm">
+            {event.country === 'JP'
+              ? event.region + ' ' + event.locality
+              : [countries.of(event.country) ?? event.country, event.region, event.locality].join(
+                  ' / ',
+                )}
+          </p>
+          <ul class="space-y-1">
+            {event.days.map((day) => (
+              <li class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                <time datetime={day.date} class="min-w-40 tabular-nums">
+                  {dayLabel(day.date)}
+                </time>
+                <span class="text-primary">
+                  {day.spaceNumber === null ? state(day.status) : 'スペース ' + day.spaceNumber}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </article>
+      ))}
+    </section>
+  )
+}
+<script>
+  /** 再生成や再読み込みがなくても、開催地で決めた終了時刻に開催回ごと外す。 */
+  const section = document.querySelector<HTMLElement>('[data-upcoming]');
+  const showSchedule = (container: HTMLElement): void => {
+    const entries = Array.from(container.querySelectorAll<HTMLElement>('[data-expires]'));
+    let timer: number | undefined;
+    const refresh = (): void => {
+      window.clearTimeout(timer);
+      const now = Date.now();
+      let next = Infinity;
+      let shown = 0;
+      for (const item of entries) {
+        const end = Date.parse(item.dataset.expires ?? '');
+        item.hidden = !(end > now && shown < Number(container.dataset.limit));
+        if (!item.hidden) {
+          shown += 1;
+          next = Math.min(next, end);
+        }
+      }
+      container.hidden = shown === 0;
+      if (shown > 0) timer = window.setTimeout(refresh, Math.min(next - now, 86400000));
+    };
+    refresh();
+    window.addEventListener('pageshow', refresh);
+    document.addEventListener('visibilitychange', refresh);
+  };
+  if (section !== null) showSchedule(section);
+</script>
