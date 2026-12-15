@@ -10,10 +10,13 @@ import { readGeneration, validateGeneration } from './generation.mjs';
 export const artifactFiles = (root) => filesUnder(root).map((path) => ({ path,
   sha256: createHash('sha256').update(readFileSync(join(root, path))).digest('hex') }));
 
-export const buildPublic = async ({ codeSha, publicRoot, metadataPath, generation, build }) => {
+export const buildPublic = async ({ codeSha, publicRoot, metadataPath, generation, build, expectedGeneration }) => {
   rmSync(metadataPath, { force: true });
   assert.match(codeSha ?? '', /^[a-f0-9]{40}$/);
   const before = validateGeneration(await generation());
+  if (expectedGeneration) {
+    assert.equal(before, validateGeneration(expectedGeneration), 'Another edit followed the quiet period');
+  }
   await build();
   assert.equal(validateGeneration(await generation()), before, 'Public data changed during SSG; rebuild with current data');
   const record = { version: 1, codeSha, generation: before, files: artifactFiles(publicRoot) };
@@ -24,7 +27,7 @@ export const buildPublic = async ({ codeSha, publicRoot, metadataPath, generatio
 };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await buildPublic({ codeSha: process.env.RELEASE_SHA, publicRoot: 'frontend-public/dist',
+  await buildPublic({ expectedGeneration: process.env.OBSERVED_GENERATION, codeSha: process.env.RELEASE_SHA, publicRoot: 'frontend-public/dist',
     metadataPath: 'public-build.json', generation: () => readGeneration(process.env.API_BASE_URL),
     build: () => execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build:public'],
       { stdio: 'inherit', shell: process.platform === 'win32' }) });

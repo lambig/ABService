@@ -149,11 +149,35 @@ Terraform 適用後の output と運用側の値を、GitHub Actions の Variabl
 
 ## 内容を反映する
 
+### 保存後の自動再生成
+
+非公開の運用側で `schedule` から同じ `deploy-frontend.yml` を呼べる。
+公開側にタイマーは置かない。定期実行の条件は次のとおり。
+
+- 通常リリースと同じ運用リポジトリの main から、レビュー済みの同一 SHA を `uses` と `controller_sha` に固定する。
+  `source_repository` を指定し、`normal_release: false` と `action: rebuild-public` だけを使う。
+  管理画面と backend に GitHub の認証情報は不要。
+- 運用側で起動間隔を決め、`PUBLIC_REBUILD_QUIET_SECONDS` に保存が落ち着くのを待つ秒数（整数1〜600）を指定する。
+  実行待ち、編集の間隔、依存準備と生成時間を測り、連続編集時の見送りと反映の遅れを見て調整する。
+  `PUBLIC_REBUILD_ENABLED` が `true` のときだけ有効。本番での有効化はリリース承認の対象。
+- `deploy-production` の排他を取得後、公開済み世代がない初回・旧形式や、反映済みの場合は何もしない。
+  未反映なら指定秒数を置き、保存済み世代と公開中のコード SHA が同じままか確認する。
+  UUID の一致で観測間の更新を判定するため、DB や公開 API に編集時刻を加えない。
+  下書きや結果0件の更新も世代が進むので、HTML に変化のない生成もあり得る。
+- 依存準備後にも照合し、別の保存や反映があれば生成を見送る。生成開始時に再度世代を照合し、
+  以後は手動と同じ整合性検査と CloudFront の失効完了待ちを行う。
+  変更が続いた場合は次の定期実行が再確認する。即時反映が必要なら手動でも起動できる。
+  `pending` があれば失敗で停止し、自動復旧しない。原因を確認して下記の復旧手順を使う。
+- DB 復元前は自動起動を無効にし、待機中・実行中の操作が残っていないことを確認する。
+  復元で撤回前の世代に戻ることがある。管理画面で公開範囲を確認し、手動で再生成して世代一致を確認してから再開する。
+
+### 手動再生成と共通の整合性検査
+
 編集・公開・非公開化・削除・サイト文言変更を終えてから `rebuild-public` を実行する。ビルドは `build-public.mjs` が公開APIの保存済み世代を前後で照合する。途中に保存が入った場合は、不完全・混在したHTMLを配布せず失敗する。更新が落ち着いてから再実行する。ビルド失敗時には前回の成功メタデータも残さない。
 
 `GET /api/v1/public-data-generation` は不透明なUUIDを `{ "generation": "..." }` で返す。公開Queryと同じ匿名契約で、管理APIキーをビルドへ渡さない。応答は `Cache-Control: no-store`、取得はキャッシュ・リダイレクトを許さず15秒で打ち切る。公開Queryはprimary DBへ接続し、CloudFrontのAPI behaviorは既存のCachingDisabledを維持する。世代・データを異なるレプリカやキャッシュへ分けない。
 
-世代は業務の編集revisionやコードSHAとは別。DBの10個の参照テーブル（作品・曲目・チューン構成・チューン・外部音源・記事・作品参照・タグ・タグ付与・サイト文言）へのINSERT/UPDATE/DELETE/TRUNCATEと同じトランザクションで変わる。取り消した保存では世代も戻る。下書き・結果0件の更新も保守的に含むため、世代の変更が必ず公開HTMLの変更を意味するわけではなく、大小比較や変更回数の算出には使わない。
+世代は業務の編集revisionやコードSHAとは別。DBの参照テーブル（作品・曲目・チューン構成・チューン・外部音源・記事・作品参照・タグ・タグ付与・サイト文言・開催回・日程）へのINSERT/UPDATE/DELETE/TRUNCATEと同じトランザクションで変わる。取り消した保存では世代も戻る。下書き・結果0件の更新も保守的に含むため、世代の変更が必ず公開HTMLの変更を意味するわけではなく、大小比較や変更回数の算出には使わない。
 
 ビルド成功時の `source/public-build.json` は世代・選択したコードSHA・全ファイルのSHA-256を持ち、配布前に成果物と照合する。これはdistの外に置き、サイトへ配らずGitへも入れない。アーカイブ後、liveへの書込み直前、invalidation完了後にも保存済み世代を再取得する。APIの失敗・形式不正・世代の不一致を検出した場合は、配布完了として受理しない。
 
@@ -167,7 +191,7 @@ S3への複数ファイルの同期は原子的ではなく、DBの保存とも�
 
 `candidates/<Deploy run番号>-<attempt>.json` は検証した候補のSHA・タグ・ブランチ・CI run/attemptを記録する。候補ブランチ削除後も追跡できるが、配布成功を表すものではない。同じIDへの上書きを拒否し、書込み失敗ではbackendへ進まない。通常Deployの再実行では新しいattemptの記録を作る。
 
-Actions Summaryの `savedGeneration` は照会時のDB保存済み世代、`deliveredGeneration` はcurrentの配布完了世代、`codeSha` はそのpublicコード。`needsRebuild` は世代不一致・旧形式・pendingでtrueとなる。pendingがある間はcurrentも実際のliveの状態を保証しない。Summaryは照会時点の観測であり、その後の編集を自動追跡しない。必要なら同じ環境設定で `node infra/release/frontend.mjs status` を実行する（`GITHUB_STEP_SUMMARY` に出力ファイルを指定）。管理画面への状態表示・自動再ビルド・通知は別の残作業。
+Actions Summaryの `savedGeneration` は照会時のDB保存済み世代、`deliveredGeneration` はcurrentに記録した公開済み世代、`codeSha` はそのpublicコード。`needsRebuild` は世代不一致・旧形式・pendingでtrueとなる。pendingがある間はcurrentも実際のliveの状態を保証しない。Summaryは照会時点の観測であり、その後の編集を自動追跡しない。必要なら同じ環境設定で `node infra/release/frontend.mjs status` を実行する（`GITHUB_STEP_SUMMARY` に出力ファイルを指定）。管理画面への状態表示・通知は別の残作業。
 
 移行時は旧version 1のcurrentを読んで通常配布・内容再ビルドを開始できるが、旧成果物へのrollbackは拒否する。新backendの世代APIが未配布・利用不能なら新helperのビルド・復旧も失敗する。APIとV47の移行を通常backend配布で先に適用する。世代の欠落を「初回」として自動補完しない。
 

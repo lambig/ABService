@@ -229,9 +229,9 @@ test('frontend rollback never fetches npm; build actions retain the declared npm
   for (const step of npmSteps) {
     const condition = step.match(/^        if: (.+)$/m)?.[1];
     assert.ok(condition, 'every npm operation needs an action guard');
-    assert.equal(evaluate(condition, { env: { ACTION: 'rollback' } }), false);
+    assert.equal(evaluate(condition, { github: normal().github, env: { ACTION: 'rollback' } }), false);
     for (const action of ['deploy', 'rebuild-public', 'recover']) {
-      assert.equal(evaluate(condition, { env: { ACTION: action } }), true, action);
+      assert.equal(evaluate(condition, { github: normal().github, env: { ACTION: action } }), true, action);
     }
   }
 });
@@ -242,4 +242,35 @@ test('Node-only aggregation, infrastructure and release preflight do not fetch n
     assert.ok(block);
     assert.doesNotMatch(block, /npm install --global/);
   }
+});
+
+test('scheduled content builds are opt-in, pinned and share the production lock', () => {
+  const c = normal();
+  c.github.event_name = 'schedule';
+  c.inputs = { action: 'rebuild-public', normal_release: false, source_repository: 'owner/source', controller_sha: 'a'.repeat(40) };
+  const expression = guard(job(frontend, 'frontend'));
+  assert.equal(evaluate(expression, c), false);
+  c.vars.PUBLIC_REBUILD_ENABLED = 'true';
+  assert.equal(evaluate(expression, c), true);
+  for (const change of [{ action: 'recover' }, { action: 'rollback' }, { normal_release: true },
+    { source_repository: '' }, { controller_sha: '' }]) {
+    assert.equal(evaluate(expression, { ...c, inputs: { ...c.inputs, ...change } }), false);
+  }
+  assert.equal(evaluate(frontend.match(/^  group: (.+)$/m)[1], c), 'deploy-production');
+  const steps = job(frontend, 'frontend').split(/\n      - /).slice(1);
+  const check = (label, observe, confirm) => {
+    const step = steps.find(s => s.startsWith('name: ' + label));
+    return evaluate(step.match(/^        if: (.+)$/m)[1], { ...c, env: { ACTION: 'rebuild-public' },
+      steps: { observe: { outputs: { rebuild: observe } }, confirm: { outputs: { rebuild: confirm } } } });
+  };
+  assert.equal(check('Select released source', 'false'), false);
+  assert.equal(check('Install selected dependencies', 'false'), false);
+  assert.equal(check('Recheck the scheduled target', 'true'), true);
+  for (const label of ['Build the selected code', 'Publish and wait']) {
+    assert.equal(check(label, 'false'), false);
+    assert.equal(check(label, 'true', 'false'), false);
+    assert.equal(check(label, 'true', 'true'), true);
+  }
+  assert.ok(frontend.indexOf('frontend.mjs confirm') > frontend.indexOf('run: npm ci'));
+  assert.ok(frontend.indexOf('frontend.mjs confirm') < frontend.indexOf('build-public.mjs'));
 });

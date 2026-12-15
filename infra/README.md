@@ -179,7 +179,7 @@ Terraformが生成した値（`random_password.origin_verify_token`）をCloudFr
 
 **DB は常設のインスタンスを上書きせず、別のインスタンスへ復元して接続先を切り替える。** 常設は `deletion_protection` で守り（`db_deletion_protection`、既定 true）、`terraform destroy` や置換は明示的に false にしてからでなければ通らない。
 
-1. **書き込みを止める。** 障害の発生時刻・最後に正常だった時刻を控え、いまの DB のスナップショットを取る（復元元を決めるため、いまの DB は消さない）
+1. **書き込みを止める。** [公開ページの自動再生成を停止](release/README.md#保存後の自動再生成)し、待機中・実行中の操作がないことを確認する。手順5での公開範囲の確認と手動再生成、手順6の常設への切替と世代の再照合を終えるまで再開しない。障害の発生時刻・最後に正常だった時刻を控え、いまの DB のスナップショットを取る（復元元を決めるため、いまの DB は消さない）
 2. **復元点を tfvars に入れて apply する。** `db_restore_to_time`（RFC3339 の UTC。自動バックアップの窓の中）か `db_restore_snapshot_identifier` のどちらか一方。`aws_db_instance.restored` が常設と同じサブネットグループ・SG で現れ、パスワードは apply が生成値へ揃える。plan にこのインスタンスと Parameter Store 以外の変更が出たら apply しない。backend の接続先はまだ常設のまま
 3. **内容を確かめる。** EC2 から復元済みインスタンス（output `rds_restored_endpoint`）へ接続し（Session Manager。`psql` はコンテナで動かす）、`flyway_schema_history` の最終版が稼働中の backend の migration に収まること、作品・記事・サイト文言の件数と、参照している画像キーがバケットに在ることを見る
 4. **接続先を切り替える。** `db_active = "restored"` で apply し、**直後に**稼働中の backend の commit を再配布する（[資格情報の更新](#資格情報の更新127) の手順 2 と同じ。deploy.sh が配布のたびに `db/host` を読む）。backend の起動時に Flyway が不足分の migration を適用するので、復元点が古いぶんはここで前進する
