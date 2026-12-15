@@ -52,3 +52,18 @@ export const validSupplement = (
     article.events.length &&
   Array.isArray(article.eventDetails) &&
   article.eventDetails.every(validDetail);
+
+/** 版が同じなら参照・選択の集合も同じ。掲載可否と表示内容は催事の側で変わる。 */
+export const sameSelections = (
+  ids: readonly string[],
+  rows: readonly Selection[],
+  article: AdminArticleDetail,
+): boolean => {
+  const selected = new Set(rows.map((row) => JSON.stringify([row.distributionId, row.dayId])));
+  return (
+    ids.length === article.distributionIds.length &&
+    ids.every((id) => article.distributionIds.includes(id)) &&
+    selected.size === article.events.length &&
+    article.events.every((row) => selected.has(JSON.stringify([row.distributionId, row.dayId])))
+  );
+};

@@ -28,7 +28,7 @@
   type Props = Readonly<{
     session: AdminSession;
     draft: ArticleDraft;
-    articleId: string | null;
+    previewTarget: (manual: boolean) => string | null;
     onRefresh: (article: AdminArticleDetail) => 'applied' | 'stale';
     events?: AdminArticleDetail['eventDetails'];
     tags: readonly AdminArticleTag[];
@@ -39,7 +39,7 @@
   const {
     session,
     draft,
-    articleId,
+    previewTarget,
     onRefresh,
     events = [],
     tags,
@@ -69,10 +69,11 @@
   const load = async (
     currentSession: AdminSession,
     currentAlbumIds: readonly string[],
-    refreshId: string | null = null,
+    manual = false,
   ): Promise<void> => {
     generation += 1;
     const request = generation;
+    const refreshId = previewTarget(manual);
     frameDocument = null;
     view = { kind: 'loading' };
     const [site, albums, article] = await Promise.all([
@@ -103,7 +104,7 @@
             ? {
                 kind: 'failed',
                 message:
-                  '記事の版が変わったため、古い日程のプレビューを閉じました。未保存の入力を控え、記事を読み直してください。',
+                  '記事の版が変わったか、掲載日の選択を確認できないため、古い日程のプレビューを閉じました。未保存の入力を控え、記事を読み直してください。',
               }
             : [article === null, refreshed !== null].some(Boolean) &&
                 site.kind === 'ok' &&
@@ -245,7 +246,7 @@
     <p role="status">プレビューを準備しています。</p>
   {:else if view.kind === 'failed'}
     <p role="alert">{view.message}</p>
-    <Button type="button" variant="outline" onclick={() => void load(session, albumIds, articleId)}
+    <Button type="button" variant="outline" onclick={() => void load(session, albumIds, true)}
       >再試行</Button
     >
   {:else}
@@ -256,7 +257,7 @@
         )}）を除いて表示しています。入力は保持しています。記事を読み直す前に、未保存の本文を控えてください。
       </p>
     {/if}
-    <Button type="button" variant="outline" onclick={() => void load(session, albumIds, articleId)}
+    <Button type="button" variant="outline" onclick={() => void load(session, albumIds, true)}
       >関連情報を更新</Button
     >
     <iframe

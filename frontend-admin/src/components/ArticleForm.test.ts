@@ -163,6 +163,37 @@ describe('記事の保存と入力状態', () => {
     await screen.findByText(/記事の版が変わった/);
     expect(screen.queryByTitle('公開記事のプレビュー')).toBeNull();
     expect(title).toHaveProperty('value', '記事入力中');
+    getArticle.mockResolvedValueOnce({ kind: 'ok', value: { ...detail, revision: 4 } });
+    await userEvent.selectOptions(screen.getByLabelText('種別'), 'ALBUM');
+    await screen.findByText(/記事の版が変わった/);
+    expect(getArticle).toHaveBeenCalledTimes(3);
+    expect(screen.queryByTitle('公開記事のプレビュー')).toBeNull();
+    await userEvent.click(await screen.findByText('再試行'));
+    await screen.findByTitle('公開記事のプレビュー');
+    expect(title).toHaveProperty('value', '記事入力中');
+  });
+  it('同じ版の関連情報から選択が消えた場合も選択済みの日を維持する', async () => {
+    const { getDistribution } = await import('$lib/api/distributions');
+    vi.mocked(getDistribution).mockResolvedValueOnce({ kind: 'ok', value: occasion });
+    const linked = { ...detail, distributionIds: ['sale'] };
+    const selected = {
+      ...linked,
+      events: [{ distributionId: 'sale', dayId: '14', visible: true }],
+    };
+    getArticle
+      .mockResolvedValueOnce({ kind: 'ok', value: selected })
+      .mockResolvedValueOnce({ kind: 'ok', value: linked })
+      .mockResolvedValueOnce({
+        kind: 'ok',
+        value: { ...selected, events: [{ distributionId: 'sale', dayId: '14', visible: false }] },
+      });
+    render(ArticleForm, { mode: 'edit' });
+    await userEvent.click(await screen.findByText('関連情報を更新'));
+    await screen.findByText(/掲載日の選択を確認できない/);
+    await userEvent.click(await screen.findByText('掲載日程（1日選択）'));
+    expect(await screen.findByLabelText(/A-14/)).toHaveProperty('checked', true);
+    await userEvent.click(await screen.findByText('再試行'));
+    await screen.findByTitle('公開記事のプレビュー');
   });
   it('日程保存時に他の頒布機会の選択が消えたら保存を止める', async () => {
     const { getDistribution } = await import('$lib/api/distributions');

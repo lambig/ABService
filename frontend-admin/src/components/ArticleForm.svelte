@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { validSupplement } from '$lib/api/article-events';
+  import { sameSelections, validSupplement } from '$lib/api/article-events';
   import ArticleLayoutPreview from '$components/ArticleLayoutPreview.svelte';
   import EditorRecovery from '$components/EditorRecovery.svelte';
   import { articleRecoveryValues } from '$lib/editor/recovery-values';
@@ -238,6 +238,8 @@
         readonly submission: Submission;
       };
 
+  /** 関連情報の更新が完了するまでは作品だけの再取得でも記事の照合を省かない。 */
+  let verifyPreview = $state(false);
   let view = $state<View>({ kind: 'loading' });
 
   let recovery = $state<RecoveryHandle | undefined>();
@@ -346,6 +348,7 @@
 
     const result = await getArticle(session, articleId);
     return applySessionResult(session, result, () => {
+      verifyPreview = false;
       view = loaded(session, articleId, result);
     });
   };
@@ -1204,20 +1207,26 @@
         {draft}
         {tags}
         albumIds={previewIds}
-        articleId={taggedArticleId}
+        previewTarget={(manual: boolean) => {
+          verifyPreview = [manual, verifyPreview].some(Boolean) && taggedArticleId !== null;
+          return verifyPreview ? taggedArticleId : null;
+        }}
         onRefresh={(article: AdminArticleDetail) => {
           const current = view;
           const applicable =
             current.kind === 'editing' &&
             current.target?.articleId === article.articleId &&
-            current.target.revision === article.revision;
+            current.target.revision === article.revision &&
+            sameSelections(current.distributionIds, current.supplement.events, article);
+          const outcome = applicable ? 'applied' : 'stale';
+          verifyPreview = outcome === 'stale';
           view = applicable
             ? {
                 ...current,
                 supplement: { events: article.events, eventDetails: article.eventDetails },
               }
             : current;
-          return applicable ? 'applied' : 'stale';
+          return outcome;
         }}
         events={view.kind === 'editing' ? view.supplement.eventDetails : []}
         publishedAt={target?.publishedAt ?? null}
