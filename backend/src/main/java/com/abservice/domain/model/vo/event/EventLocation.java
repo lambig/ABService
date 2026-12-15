@@ -82,6 +82,13 @@ public record EventLocation(String country, String region, String locality) impl
                                 "Place name is required",
                                 "EVENT_PLACE_REQUIRED")),
                 Policy.of(
+                        value -> Objects.requireNonNullElse(value, "")
+                                .indexOf('\0') < 0,
+                        new ErrorResult(
+                                field,
+                                "Place name cannot contain a null character",
+                                "EVENT_PLACE_INVALID")),
+                Policy.of(
                         value -> Objects.requireNonNullElse(value, "").length() <= MAX_LENGTH,
                         new ErrorResult(
                                 field,

@@ -75,7 +75,7 @@ class EventOccurrenceRepositoryIntegrationTest {
                 () -> repository.findByIdWithRevision(original.id()),
                 found -> {
                     assertThat(found.occurrence().location()).isNull();
-                    assertThat(found.occurrence().days()).containsExactlyElementsOf(corrected.days());
+                    assertThat(snapshot(found.occurrence())).isEqualTo(snapshot(corrected));
                 });
     }
 

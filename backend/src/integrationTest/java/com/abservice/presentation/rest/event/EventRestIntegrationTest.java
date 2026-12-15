@@ -49,6 +49,47 @@ class EventRestIntegrationTest {
         return authorized().contentType(ContentType.JSON).body("{\"expectedRevision\":" + revision + "," + fields + "}")
                 .put(COMMANDS + "/" + id + "/days/" + day).then().statusCode(status);
     }
+    @ParameterizedTest
+    @ValueSource(strings = {"region", "locality"})
+    void rejectsEmbeddedNullWithoutChangingLocationOrRevision(String field) {
+        final String id = create("Synthetic event");
+        final String path = COMMANDS + "/" + id + "/location";
+        authorized().contentType(ContentType.JSON)
+                .body(
+                        Map.of(
+                                "expectedRevision",
+                                revision(id),
+                                "country",
+                                "JP",
+                                "region",
+                                "北海道",
+                                "locality",
+                                "釧路市"))
+                .put(path).then().statusCode(200);
+        final int saved = revision(id);
+        authorized().contentType(ContentType.JSON)
+                .body(
+                        Map.of(
+                                "expectedRevision",
+                                saved,
+                                "country",
+                                "JP",
+                                "region",
+                                "region".equals(field)
+                                        ? "北\0海道"
+                                        : "北海道",
+                                "locality",
+                                "locality".equals(field)
+                                        ? "釧\0路市"
+                                        : "釧路市"))
+                .put(path).then().statusCode(400);
+        authorized().get(ADMIN + "/" + id).then().statusCode(200)
+                .body("revision", equalTo(saved))
+                .body("country", equalTo("JP"))
+                .body("region", equalTo("北海道"))
+                .body("locality", equalTo("釧路市"));
+    }
+
     @Test
     void registerCorrectAndClearLocation() {
         final String id = create("Synthetic event");

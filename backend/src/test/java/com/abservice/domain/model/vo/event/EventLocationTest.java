@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.abservice.lib.Result;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class EventLocationTest {
+    @DisplayName("国内外の開催地を3項目で保持する")
     @Test
     void preservesCountryAndRegionEvenWhenPresentationOmitsTheCountry() {
         final var domestic = EventLocation.fromInput(
@@ -39,6 +41,7 @@ class EventLocationTest {
                 .isFalse();
     }
 
+    @DisplayName("未割当または書式の異なる国コードを拒む")
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"jp", "ZZ", "JPN", "JP ", "00"})
@@ -51,6 +54,7 @@ class EventLocationTest {
                 .isInstanceOf(Result.Failure.class);
     }
 
+    @DisplayName("地域と市郡に空白だけの入力を認めない")
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {" ", "\t", "\u00a0\u3000", "\u200b"})
@@ -75,6 +79,7 @@ class EventLocationTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @DisplayName("地域と市郡を個別に255文字まで許す")
     @Test
     void limitsEachPlaceSeparately() {
         final String max = "地".repeat(255);
