@@ -152,7 +152,7 @@ describe('記事の保存と入力状態', () => {
     await screen.findByText(/記事の掲載日程を確認できません/);
     expect(screen.queryByText('保存する')).toBeNull();
   });
-  it('別の版のプレビューは表示せず編集中の見出しを保つ', async () => {
+  it('別の版では日程の警告を保ち、編集中の見出しとプレビューを残す', async () => {
     getArticle
       .mockResolvedValueOnce({ kind: 'ok', value: detail })
       .mockResolvedValueOnce({ kind: 'ok', value: { ...detail, revision: 4 } });
@@ -161,15 +161,16 @@ describe('記事の保存と入力状態', () => {
     await userEvent.type(title, '入力中');
     await userEvent.click(await screen.findByText('関連情報を更新'));
     await screen.findByText(/記事の版が変わった/);
-    expect(screen.queryByTitle('公開記事のプレビュー')).toBeNull();
+    await screen.findByTitle('公開記事のプレビュー');
     expect(title).toHaveProperty('value', '記事入力中');
     getArticle.mockResolvedValueOnce({ kind: 'ok', value: { ...detail, revision: 4 } });
     await userEvent.selectOptions(screen.getByLabelText('種別'), 'ALBUM');
     await screen.findByText(/記事の版が変わった/);
     expect(getArticle).toHaveBeenCalledTimes(3);
-    expect(screen.queryByTitle('公開記事のプレビュー')).toBeNull();
-    await userEvent.click(await screen.findByText('再試行'));
     await screen.findByTitle('公開記事のプレビュー');
+    await userEvent.click(await screen.findByText('関連情報を更新'));
+    await screen.findByTitle('公開記事のプレビュー');
+    expect(screen.queryByText(/掲載日の選択を確認できない/)).toBeNull();
     expect(title).toHaveProperty('value', '記事入力中');
   });
   it('同じ版の関連情報から選択が消えた場合も選択済みの日を維持する', async () => {
@@ -192,8 +193,9 @@ describe('記事の保存と入力状態', () => {
     await screen.findByText(/掲載日の選択を確認できない/);
     await userEvent.click(await screen.findByText('掲載日程（1日選択）'));
     expect(await screen.findByLabelText(/A-14/)).toHaveProperty('checked', true);
-    await userEvent.click(await screen.findByText('再試行'));
+    await userEvent.click(await screen.findByText('関連情報を更新'));
     await screen.findByTitle('公開記事のプレビュー');
+    expect(screen.queryByText(/掲載日の選択を確認できない/)).toBeNull();
   });
   it('日程保存時に他の頒布機会の選択が消えたら保存を止める', async () => {
     const { getDistribution } = await import('$lib/api/distributions');

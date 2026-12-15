@@ -52,6 +52,7 @@
     | { readonly kind: 'failed'; readonly message: string }
     | {
         readonly kind: 'ready';
+        readonly stale: boolean;
         readonly name: string;
         readonly copyrightHolder: string | null;
         readonly albums: readonly AdminAlbumDetail[];
@@ -59,6 +60,8 @@
         readonly defaultArtistName: string | null;
       };
   let view = $state<View>({ kind: 'loading' });
+  /** 別の版の日程は本文・見出しの再描画でも使わない。 */
+  const visibleEvents = $derived(view.kind === 'ready' && view.stale ? [] : events);
   const missingIds = $derived(view.kind === 'ready' ? view.missing : []);
   let generation = $state(0);
   let frameDocument = $state.raw<Document | null>(null);
@@ -100,17 +103,13 @@
               ? article.value
               : null;
           const stale = refreshed !== null && onRefresh(refreshed) === 'stale';
-          view = stale
-            ? {
-                kind: 'failed',
-                message:
-                  '記事の版が変わったか、掲載日の選択を確認できないため、古い日程のプレビューを閉じました。未保存の入力を控え、記事を読み直してください。',
-              }
-            : [article === null, refreshed !== null].some(Boolean) &&
-                site.kind === 'ok' &&
-                loaded.length + missing.length === currentAlbumIds.length
+          view =
+            [article === null, refreshed !== null].some(Boolean) &&
+            site.kind === 'ok' &&
+            loaded.length + missing.length === currentAlbumIds.length
               ? {
                   kind: 'ready',
+                  stale,
                   name: site.value.find((item) => item.key === 'site.name')?.content ?? 'Site',
                   copyrightHolder:
                     site.value.find((item) => item.key === 'footer.copyright.holder')?.content ??
@@ -157,7 +156,7 @@
             renderArticle(
               {
                 ...draft,
-                events,
+                events: visibleEvents,
                 publishedAt,
                 tags: tags.map((tag) => tag.name),
                 albums: context.albums.map((album) => ({
@@ -183,7 +182,12 @@
     const regions = [
       [
         '[data-article-header]',
-        renderArticleHeader({ ...draft, events, publishedAt, tags: tags.map((tag) => tag.name) }),
+        renderArticleHeader({
+          ...draft,
+          events: visibleEvents,
+          publishedAt,
+          tags: tags.map((tag) => tag.name),
+        }),
       ],
       [
         '[data-article-body]',
@@ -250,6 +254,11 @@
       >再試行</Button
     >
   {:else}
+    {#if view.stale}
+      <p role="alert" class="text-destructive text-sm">
+        記事の版が変わったか、掲載日の選択を確認できないため、日程を非表示にしています。未保存の入力を控え、記事を読み直してください。
+      </p>
+    {/if}
     {#if missingIds.length > 0}
       <p role="alert" class="text-destructive text-sm">
         見つからない作品（{missingIds.join(
