@@ -32,6 +32,8 @@ import org.jspecify.annotations.Nullable;
  *            紹介順の参照先ID（参照なしなら空）
  * @param tags
  *            記事に付いたタグ名の一覧（名前の昇順）
+ * @param events
+ *            記事で選択した催事の日程
  */
 @Schema(properties = @SchemaProperty(name = "articleType", enumeration = "ALBUM"))
 public record PublicAlbumArticleDetailResponse(
@@ -43,5 +45,6 @@ public record PublicAlbumArticleDetailResponse(
         Instant publishedAt,
         @Nullable String albumId,
         List<String> albumIds,
-        List<String> tags) implements PublicArticleDetailResponse {
+        List<String> tags,
+        List<ArticleEventDetail> events) implements PublicArticleDetailResponse {
 }

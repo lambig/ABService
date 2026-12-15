@@ -15,6 +15,7 @@
     listSiteContents,
     type AdminAlbumDetail,
     type AdminArticleTag,
+    type AdminArticleDetail,
     type ApiResult,
   } from '$lib/api/client';
   import type { ArticleDraft } from '$lib/api/article-form';
@@ -25,12 +26,21 @@
   type Props = Readonly<{
     session: AdminSession;
     draft: ArticleDraft;
+    events?: AdminArticleDetail['eventDetails'];
     tags: readonly AdminArticleTag[];
     albumIds: readonly string[];
     publishedAt: string | null;
     onUnauthorized: () => void;
   }>;
-  const { session, draft, tags, albumIds, publishedAt, onUnauthorized }: Props = $props();
+  const {
+    session,
+    draft,
+    events = [],
+    tags,
+    albumIds,
+    publishedAt,
+    onUnauthorized,
+  }: Props = $props();
   type View =
     | { readonly kind: 'loading' }
     | { readonly kind: 'failed'; readonly message: string }
@@ -121,6 +131,7 @@
             renderArticle(
               {
                 ...draft,
+                events,
                 publishedAt,
                 tags: tags.map((tag) => tag.name),
                 albums: context.albums.map((album) => ({
@@ -146,7 +157,7 @@
     const regions = [
       [
         '[data-article-header]',
-        renderArticleHeader({ ...draft, publishedAt, tags: tags.map((tag) => tag.name) }),
+        renderArticleHeader({ ...draft, events, publishedAt, tags: tags.map((tag) => tag.name) }),
       ],
       [
         '[data-article-body]',

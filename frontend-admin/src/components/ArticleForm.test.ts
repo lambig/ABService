@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 /** 管理APIとの継ぎ目だけを差し替え、保存中と失敗後の入力状態を確かめる。 */
 const {
   getArticle,
+  selectArticleDays,
   changeArticleDistribution,
   removeArticleTag,
   updateArticle,
@@ -14,6 +15,7 @@ const {
   listSiteContents,
 } = vi.hoisted(() => ({
   getArticle: vi.fn(),
+  selectArticleDays: vi.fn(),
   changeArticleDistribution: vi.fn(),
   removeArticleTag: vi.fn(),
   updateArticle: vi.fn(),
@@ -24,6 +26,7 @@ const {
 
 vi.mock('$lib/api/client', () => ({
   getArticle,
+  selectArticleDays,
   changeArticleDistribution,
   removeArticleTag,
   updateArticle,
@@ -46,11 +49,28 @@ vi.mock('$lib/api/sessions', async (original) => ({
 }));
 
 vi.mock('$lib/api/distributions', () => ({
-  DISTRIBUTION_STATUS: { DRAFT: '草案' },
+  DISTRIBUTION_STATUS: { DRAFT: '草案', CONFIRMED: '確定' },
   getDistribution: vi
     .fn()
     .mockResolvedValue({ kind: 'ok', value: { name: '通販', status: 'DRAFT' } }),
   distributionFailureText: () => '通信結果を取得できません。',
+}));
+
+vi.mock('$lib/api/events', () => ({
+  EVENT_STATUS: { CONFIRMED: '配置確定' },
+  getEvent: vi.fn().mockResolvedValue({
+    kind: 'ok',
+    value: {
+      name: '春の音市',
+      days: ['14', '15', '16'].map((id) => ({
+        id,
+        date: '2027-03-' + id,
+        listingRequested: id !== '16',
+        status: 'CONFIRMED',
+        spaceNumber: 'A-' + id,
+      })),
+    },
+  }),
 }));
 
 const { default: ArticleForm } = await import('./ArticleForm.svelte');
@@ -68,6 +88,8 @@ const detail = {
   updatedAtBusiness: null,
   publicFlag: false,
   distributionIds: [],
+  events: [],
+  eventDetails: [],
   tags: [],
 } satisfies AdminArticleDetail;
 
@@ -88,6 +110,48 @@ beforeEach(() => {
 });
 
 describe('記事の保存と入力状態', () => {
+  it('掲載希望のある全日を選び、一部を外して保存し、読み直した編集世代を照合する', async () => {
+    const { getDistribution } = await import('$lib/api/distributions');
+    const occasion = {
+      id: 'sale',
+      revision: 1,
+      name: '春',
+      status: 'CONFIRMED' as const,
+      channel: '催事',
+      distributor: '楽団',
+      region: '',
+      startsOn: null,
+      endsOn: null,
+      eventId: 'spring',
+      eventName: '春の音市',
+      lines: [],
+    };
+    vi.mocked(getDistribution).mockResolvedValueOnce({ kind: 'ok', value: occasion });
+    const linked = { ...detail, distributionIds: ['sale'] };
+    getArticle.mockResolvedValueOnce({ kind: 'ok', value: linked }).mockResolvedValueOnce({
+      kind: 'ok',
+      value: {
+        ...linked,
+        revision: 4,
+        events: [{ distributionId: 'sale', dayId: '15', visible: true }],
+      },
+    });
+    selectArticleDays.mockResolvedValueOnce({
+      kind: 'ok',
+      value: { articleId: ARTICLE_ID, distributionIds: ['sale'], revision: 4 },
+    });
+    render(ArticleForm, { mode: 'edit' });
+    await userEvent.click(await screen.findByText('掲載日程（0日選択）'));
+    await userEvent.click(await screen.findByText('全日を選択'));
+    expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2);
+    await userEvent.click(screen.getByLabelText(/A-14/));
+    await userEvent.click(screen.getByText('掲載日程を保存'));
+    expect(await screen.findByText('掲載日程（1日選択）')).toBeTruthy();
+    expect(selectArticleDays).toHaveBeenCalledWith(expect.anything(), ARTICLE_ID, 'sale', 3, [
+      '15',
+    ]);
+  });
+
   it.each(['network', 'timeout', 'invalid-response'])(
     '機会の解除結果が不明なら再取得まで保存を止める（%s）',
     async (reason) => {

@@ -26,6 +26,8 @@ const detail = {
     },
   ],
   distributionIds: [],
+  events: [],
+  eventDetails: [],
   tags: [],
 } satisfies AdminArticleDetail;
 

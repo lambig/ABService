@@ -353,4 +353,28 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
     public Uni<Boolean> existsByArticleId(String domainId) {
         return count("domainId", domainId).onItem().transform(count -> count > 0);
     }
+
+    /** ページ内の全記事の掲載日を一度に取得する。トップの掲載期限は記事には適用しない。 */
+    public Uni<List<ArticleEventProjection>> eventDays(List<ArticleTableRecord> rows) {
+        final String query = """
+                SELECT new com.abservice.infrastructure.persistence.datasource.ArticleEventProjection(
+                 a.domainId,k.distributionId,k.dayId,o.domainId,o.name,
+                o.country,o.region,o.locality,d.occursOn,d.spaceNumber,
+                 CASE WHEN m.status = 'CONFIRMED' AND m.eventDomainId = o.domainId
+                 AND d.occursOn IS NOT NULL AND d.listingRequested = true
+                 AND d.participationStatus IN ('APPLIED','SELECTED','CONFIRMED')
+                THEN true ELSE false END)
+                FROM ArticleTableRecord a JOIN a.eventDays k
+                JOIN DistributionOccasionTableRecord m ON m.domainId=k.distributionId
+                JOIN EventDayTableRecord d ON d.domainId=k.dayId JOIN d.occurrence o
+                WHERE a IN :rows
+                ORDER BY d.occursOn, o.domainId, d.position, k.distributionId
+                """;
+        return rows.isEmpty()
+                ? Uni.createFrom().item(List.of())
+                : sessionFactory.withSession(
+                        session -> session.createQuery(query, ArticleEventProjection.class)
+                                .setParameter("rows", rows)
+                                .getResultList());
+    }
 }

@@ -1,5 +1,8 @@
 package com.abservice.presentation.rest.article;
 
+import com.abservice.application.service.article.SelectArticleDaysService;
+import com.abservice.application.service.article.SelectArticleDaysInput;
+import com.abservice.presentation.rest.article.request.SelectArticleDaysRequest;
 import com.abservice.application.service.article.CreateArticleInput;
 import com.abservice.application.service.article.CreateArticleOutput;
 import com.abservice.application.service.article.CreateArticleService;
@@ -80,6 +83,7 @@ public class ArticleCommandResource {
     private final PublishArticleService publishArticleService;
     private final UnpublishArticleService unpublishArticleService;
     private final SetArticleAlbumService setArticleAlbumService;
+    private final SelectArticleDaysService selectArticleDaysService;
     private final ChangeArticleDistributionService changeArticleDistributionService;
     private final RemoveArticleAlbumService removeArticleAlbumService;
 
@@ -98,6 +102,8 @@ public class ArticleCommandResource {
      *            記事へのAlbum参照設定ユースケース
      * @param removeArticleAlbumService
      *            記事のAlbum参照解除ユースケース
+     * @param selectArticleDaysService
+     *            記事に載せる日程の変更
      * @param changeArticleDistributionService
      *            頒布機会への参照変更
      */
@@ -109,7 +115,9 @@ public class ArticleCommandResource {
             UnpublishArticleService unpublishArticleService,
             SetArticleAlbumService setArticleAlbumService,
             RemoveArticleAlbumService removeArticleAlbumService,
-            ChangeArticleDistributionService changeArticleDistributionService) {
+            ChangeArticleDistributionService changeArticleDistributionService,
+            SelectArticleDaysService selectArticleDaysService) {
+        this.selectArticleDaysService = selectArticleDaysService;
         this.changeArticleDistributionService = changeArticleDistributionService;
         this.createArticleService = createArticleService;
         this.updateArticleService = updateArticleService;
@@ -449,5 +457,22 @@ public class ArticleCommandResource {
                 output.articleId(),
                 output.revision(),
                 output.distributionIds());
+    }
+
+    /** 記事で参照中の1件の頒布機会について、掲載する日程をまとめて置換する。 */
+    @PUT
+    @Path("/{id}/distributions/{distributionId}/days")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Executes(SelectArticleDaysService.class)
+    public Uni<ChangeArticleDistributionResponse> selectDays(@PathParam("id") String id,
+            @PathParam("distributionId") String distributionId, SelectArticleDaysRequest request) {
+        return selectArticleDaysService.execute(
+                new SelectArticleDaysInput(
+                        id,
+                        distributionId,
+                        request.expectedRevision(),
+                        request.dayIds()))
+                .map(ArticleCommandResource::toResponse);
     }
 }

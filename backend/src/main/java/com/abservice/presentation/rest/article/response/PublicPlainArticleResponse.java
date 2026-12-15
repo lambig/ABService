@@ -1,5 +1,6 @@
 package com.abservice.presentation.rest.article.response;
 
+import java.util.List;
 import java.time.Instant;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.media.SchemaProperty;
@@ -22,6 +23,8 @@ import org.eclipse.microprofile.openapi.annotations.media.SchemaProperty;
  *            一覧表示用のショート紹介文（空文字列は紹介文なし）
  * @param publishedAt
  *            公開日時（UTC。公開向けは公開中のものだけを返すため常に値を持つ）
+ * @param events
+ *            記事で選択した催事の日程
  */
 @Schema(properties = @SchemaProperty(name = "articleType", enumeration = {"NOTE", "NEWS", "EVENT", "OTHER"}))
 public record PublicPlainArticleResponse(
@@ -29,5 +32,6 @@ public record PublicPlainArticleResponse(
         String articleType,
         String title,
         String introShort,
-        Instant publishedAt) implements PublicArticleResponse {
+        Instant publishedAt,
+        List<ArticleEventSummary> events) implements PublicArticleResponse {
 }

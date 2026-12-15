@@ -57,7 +57,7 @@ class PublicDataGenerationIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"album", "track", "track_tune", "tune", "album_external_audio", "article",
             "article_album_reference", "article_tag", "article_tag_link", "site_content",
-            "event_occurrence", "event_day"})
+            "event_occurrence", "event_day", "distribution_occasion"})
     @DisplayName("公開Queryの全参照表の更新・削除・TRUNCATEは世代を変更する")
     void allDependenciesAdvance(String table) throws SQLException {
         try (var connection = connection(); var statement = connection.createStatement()) {
@@ -90,10 +90,8 @@ class PublicDataGenerationIntegrationTest {
                                                 'private_audio_registration', 'album_crossfade',
                                                 'listening_device', 'listening_authorization',
                                                 'listening_authorization_budget', 'published_asset',
-                                                -- 管理用の頒布条件は公開Queryへ未接続。
-                                                'distribution_occasion', 'distribution_line',
-                                                -- 記事の頒布参照は管理詳細と更新だけで使う。
-                                                'article_distribution_reference',
+                                                -- 頒布明細は記事補足の照会に使わない。
+                                                'distribution_line',
                                                 -- 分類と原作名は管理画面と印刷だけで使い、公開Queryへは渡さない。
                                                 'album_classification', 'arrangement_source')
                           AND NOT EXISTS (
@@ -134,21 +132,28 @@ class PublicDataGenerationIntegrationTest {
         assertThat(generation()).isNotEqualTo(before);
     }
 
-    @Test
-    @DisplayName("頒布参照表だけの操作は公開世代を変更しない。記事本体は別途追跡する")
-    void distributionReferenceIsPrivate() throws SQLException {
-        final String initial = generation();
+    @ParameterizedTest
+    @ValueSource(strings = {"article_distribution_reference", "article_event_day"})
+    @DisplayName("記事の日程掲載・撤回を公開世代に含める")
+    void linkedDaysAdvanceGeneration(String table) throws SQLException {
         try (var connection = connection(); var statement = connection.createStatement()) {
-            statement
-                    .execute("UPDATE article_distribution_reference SET distribution_id = distribution_id WHERE false");
-            statement.execute("DELETE FROM article_distribution_reference WHERE false");
-            statement.execute("TRUNCATE article_distribution_reference");
-            assertThat(generation()).isEqualTo(initial);
+            final String before = generation();
+            statement.execute("UPDATE " + table + " SET distribution_id=distribution_id WHERE false");
+            final String changed = generation();
+            assertThat(changed).isNotEqualTo(before);
+            statement.execute("DELETE FROM " + table + " WHERE false");
+            final String removed = generation();
+            assertThat(removed).isNotIn(before, changed);
+            statement.execute("TRUNCATE " + table + " CASCADE");
+            assertThat(generation()).isNotIn(
+                    before,
+                    changed,
+                    removed);
         }
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"distribution_occasion", "distribution_line"})
+    @ValueSource(strings = {"distribution_line"})
     @DisplayName("管理用の頒布条件は公開Queryの世代を変更しない")
     void managementRecordsDoNotAdvancePublicGeneration(String table) throws SQLException {
         final String initial = generation();

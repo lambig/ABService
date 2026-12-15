@@ -152,6 +152,8 @@
    */
   type Target = Readonly<{ articleId: string; revision: number; publishedAt: string | null }>;
 
+  type Supplement = Pick<AdminArticleDetail, 'events' | 'eventDetails'>;
+
   /**
    * 鍵待ちのときに抱えている入力。
    *
@@ -166,6 +168,7 @@
     tags: readonly AdminArticleTag[];
     albumReferences: readonly ArticleAlbumReference[];
     distributionIds: readonly string[];
+    supplement: Supplement;
     restriction: 'uncertain' | 'conflicted' | 'idle';
   }>;
 
@@ -230,6 +233,7 @@
          */
         readonly albumReferences: readonly ArticleAlbumReference[];
         readonly distributionIds: readonly string[];
+        readonly supplement: Supplement;
         readonly submission: Submission;
       };
 
@@ -275,6 +279,7 @@
     tags: readonly AdminArticleTag[],
     albumReferences: readonly ArticleAlbumReference[],
     distributionIds: readonly string[],
+    supplement: Supplement,
     restriction: 'uncertain' | 'conflicted' | 'idle' = 'idle',
   ): View => ({
     kind: 'editing',
@@ -284,6 +289,7 @@
     tags,
     albumReferences,
     distributionIds,
+    supplement,
     submission: { kind: restriction },
   });
 
@@ -313,6 +319,10 @@
           result.value.tags,
           albumReferencesOf(result.value),
           result.value.distributionIds,
+          {
+            events: Array.isArray(result.value.events) ? result.value.events : [],
+            eventDetails: Array.isArray(result.value.eventDetails) ? result.value.eventDetails : [],
+          },
         )
       : result.kind === 'unauthorized'
         ? {
@@ -334,7 +344,7 @@
 
   /** 新規作成は読み込むものが無い。鍵だけを確かめて入力へ入る */
   const start = (session: AdminSession): void => {
-    view = editing(session, null, EMPTY_DRAFT, [], [], []);
+    view = editing(session, null, EMPTY_DRAFT, [], [], [], { events: [], eventDetails: [] });
   };
 
   const unspecify = (): void => {
@@ -392,6 +402,7 @@
             resumption.pending.tags,
             resumption.pending.albumReferences,
             resumption.pending.distributionIds,
+            resumption.pending.supplement,
             resumption.pending.restriction,
           );
         })
@@ -629,6 +640,7 @@
             tags: current.tags,
             albumReferences: current.albumReferences,
             distributionIds: current.distributionIds,
+            supplement: current.supplement,
             restriction: [editingReferences, current.submission.kind === 'uncertain'].some(Boolean)
               ? 'uncertain'
               : current.submission.kind === 'conflicted'
@@ -663,11 +675,20 @@
    * 追い越すことになる（#323）。
    * </p>
    */
-  const withDistributions = (distributionIds: readonly string[], revision: number): void => {
+  const withDistributions = (
+    distributionIds: readonly string[],
+    revision: number,
+    supplement?: Supplement,
+  ): void => {
     const current = view;
     view =
       current.kind === 'editing' && current.target !== null
-        ? { ...current, distributionIds, target: { ...current.target, revision } }
+        ? {
+            ...current,
+            distributionIds,
+            supplement: supplement ?? current.supplement,
+            target: { ...current.target, revision },
+          }
         : current;
   };
 
@@ -1131,6 +1152,7 @@
             <ArticleDistributionEditor
               {session}
               {distributionIds}
+              selected={view.kind === 'editing' ? view.supplement.events : []}
               articleId={target.articleId}
               expectedRevision={target.revision}
               disabled={[blocked, conflicted, uncertain].some(Boolean)}
@@ -1174,6 +1196,7 @@
         {draft}
         {tags}
         albumIds={previewIds}
+        events={view.kind === 'editing' ? view.supplement.eventDetails : []}
         publishedAt={target?.publishedAt ?? null}
         onUnauthorized={() => {
           lockWithInput('鍵が受け付けられませんでした。鍵を入れ直してください。');

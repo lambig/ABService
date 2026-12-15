@@ -1,5 +1,8 @@
 package com.abservice.domain.repository.article;
 
+import com.abservice.domain.model.aggregate.distribution.DistributionOccasion;
+import com.abservice.domain.model.aggregate.event.EventDay;
+import java.util.Set;
 import com.abservice.domain.model.aggregate.album.Album;
 import com.abservice.domain.model.aggregate.article.Article;
 import com.abservice.domain.model.vo.article.ArticleType;
@@ -118,4 +121,10 @@ public interface ArticleRepository extends Repository<Article, Article.Id> {
      * @return 該当する記事のリスト
      */
     Uni<List<Article>> findByTitleContaining(String titleKeyword);
+
+    /** 記事の編集世代で競合を検出し、1件の頒布参照に対する日程だけを置換する。 */
+    Uni<Revisioned> replaceEventDays(
+            Article.Id id,
+            DistributionOccasion.Id distributionId,
+            Set<EventDay.Id> days);
 }
