@@ -27,6 +27,8 @@ import org.eclipse.microprofile.openapi.annotations.media.SchemaProperty;
  *            公開日時（UTC。公開向けは公開中のものだけを返すため常に値を持つ）
  * @param tags
  *            記事に付いたタグ名の一覧（名前の昇順）
+ * @param events
+ *            記事で選択した催事の日程
  */
 @Schema(properties = @SchemaProperty(name = "articleType", enumeration = {"NOTE", "NEWS", "EVENT", "OTHER"}))
 public record PublicPlainArticleDetailResponse(
@@ -36,5 +38,6 @@ public record PublicPlainArticleDetailResponse(
         String body,
         String bodyFormat,
         Instant publishedAt,
-        List<String> tags) implements PublicArticleDetailResponse {
+        List<String> tags,
+        List<ArticleEventDetail> events) implements PublicArticleDetailResponse {
 }

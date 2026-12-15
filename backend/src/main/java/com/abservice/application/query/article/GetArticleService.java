@@ -1,5 +1,7 @@
 package com.abservice.application.query.article;
 
+import java.util.List;
+import com.abservice.infrastructure.persistence.datasource.Visibility;
 import com.abservice.application.query.AudienceVisibility;
 import com.abservice.application.query.QueryService;
 import com.abservice.infrastructure.persistence.datasource.ArticleDataSource;
@@ -33,10 +35,15 @@ public class GetArticleService implements QueryService<GetArticleQuery, GetArtic
     @Override
     public Uni<GetArticleResult> query(GetArticleQuery query) {
         return dataSource.findByDomainId(query.articleId(), AudienceVisibility.of(query.audience()))
-                .map(entity -> switch (query.audience()) {
-                    case PUBLIC -> toResult(entity);
-                    case ADMIN -> result(entity, ArticleViewMapper::toAdminDetailView);
-                });
+                .onItem().ifNotNull().transformToUni(
+                        entity -> dataSource.eventDays(List.of(entity))
+                                .<GetArticleResult>map(
+                                        rows -> new GetArticleResult.Found(ArticleViewMapper.withDays(
+                                                entity,
+                                                rows,
+                                                true,
+                                                AudienceVisibility.of(query.audience()) == Visibility.ALL))))
+                .onItem().ifNull().continueWith(GetArticleResult.NotFound::new);
     }
 
     static GetArticleResult toResult(@Nullable ArticleTableRecord entity) {

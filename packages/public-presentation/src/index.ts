@@ -1,9 +1,36 @@
-import { formatPublishedDate } from "./format";
+import { formatPublishedDate, formatCalendarDate } from "./format";
 import { escape } from "./html";
 import { renderAlbum, renderBody, renderBodyParts, type AlbumPresentation } from "./album";
 
 export { formatCalendarDate, formatPrice, formatPublishedDate } from "./format";
 export { renderAlbum, type AlbumPresentation } from "./album";
+
+type ArticleEvent = Readonly<{
+  name: string;
+  country: string | null;
+  region: string | null;
+  locality: string | null;
+  days: readonly Readonly<{ date: string; spaceNumber: string | null }>[];
+}>;
+
+const eventDay = (day: ArticleEvent["days"][number]): string =>
+  `<div><time datetime="${escape(day.date)}">${escape(formatCalendarDate(day.date))}</time>${day.spaceNumber === null ? "" : "　スペース " + escape(day.spaceNumber)}</div>`;
+
+const eventRow = (event: ArticleEvent): string => {
+  const place = [
+    event.country === "JP" ? null : event.country,
+    event.region,
+    event.locality,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return `<li><strong>${escape(event.name)}</strong>${place === "" ? "" : "　" + escape(place)}${event.days.map(eventDay).join("")}</li>`;
+};
+
+const renderEvents = (events: readonly ArticleEvent[]): string =>
+  events.length === 0
+    ? ""
+    : `<ul aria-label="催事" class="space-y-2 text-sm wrap-anywhere">${events.map(eventRow).join("")}</ul>`;
 
 /** 記事の表示値。参照作品も詳細を共有し、管理用の認証情報は描画しない。 */
 export type ArticlePresentation = Readonly<{
@@ -12,14 +39,18 @@ export type ArticlePresentation = Readonly<{
   bodyFormat: string;
   publishedAt: string | null;
   tags: readonly string[];
+  events?: readonly ArticleEvent[];
   albums: readonly AlbumPresentation[];
 }>;
 
 /** 入力に追従して更新する記事の見出し。作品のプレイヤーを作り直さないため分離する。 */
 export const renderArticleHeader = (
-  article: Pick<ArticlePresentation, "title" | "publishedAt" | "tags">,
+  article: Pick<
+    ArticlePresentation,
+    "title" | "publishedAt" | "tags" | "events"
+  >,
 ): string =>
-  `<h1 class="text-3xl font-semibold">${escape(article.title)}</h1>${article.publishedAt === null ? "" : `<p class="text-muted-foreground text-sm"><time datetime="${escape(article.publishedAt)}">${formatPublishedDate(article.publishedAt)}</time></p>`}${article.tags.length === 0 ? "" : `<ul class="text-muted-foreground flex flex-wrap gap-2 text-sm">${article.tags.map((tag) => `<li class="border-border rounded-full border px-2 py-0.5">${escape(tag)}</li>`).join("")}</ul>`}`;
+  `<h1 class="text-3xl font-semibold text-balance wrap-anywhere">${escape(article.title)}</h1>${article.publishedAt === null ? "" : `<p class="text-muted-foreground text-sm"><time datetime="${escape(article.publishedAt)}">${formatPublishedDate(article.publishedAt)}</time></p>`}${article.tags.length === 0 ? "" : `<ul class="text-muted-foreground flex flex-wrap gap-2 text-sm">${article.tags.map((tag) => `<li class="border-border rounded-full border px-2 py-0.5">${escape(tag)}</li>`).join("")}</ul>`}${renderEvents(article.events ?? [])}`;
 
 /** 入力中の本文を公開側と同じサニタイザーで描画する。 */
 export const renderArticleBody = (

@@ -3787,6 +3787,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/articles/{id}/distributions/{distributionId}/days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Select Days */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    distributionId: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SelectArticleDaysRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChangeArticleDistributionResponse"];
+                    };
+                };
+                /** @description 入力の検証に失敗した */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 認証されていない */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 権限が足りない */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 対象が存在しない */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 業務ルールに反する、または他の操作と競合した */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 想定外の失敗 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/articles/{id}/publish": {
         parameters: {
             query?: never;
@@ -6436,6 +6533,8 @@ export interface components {
             albumReferences: components["schemas"]["AdminArticleAlbumReferenceResponse"][];
             distributionIds: string[];
             tags: components["schemas"]["AdminArticleTagResponse"][];
+            events: components["schemas"]["ArticleEventSelection"][];
+            eventDetails: components["schemas"]["ArticleEventDetail"][];
         };
         AdminAlbumDetailResponse: {
             albumId: string;
@@ -6552,6 +6651,8 @@ export interface components {
             publicFlag: boolean;
             distributionIds: string[];
             tags: components["schemas"]["AdminArticleTagResponse"][];
+            events: components["schemas"]["ArticleEventSelection"][];
+            eventDetails: components["schemas"]["ArticleEventDetail"][];
         };
         AdminSessionResponse: {
             token: string;
@@ -6596,6 +6697,22 @@ export interface components {
         };
         AlbumUnpublicationPreconditionsResponse: {
             articlesBecomingUnpublished: components["schemas"]["CascadeUnpublishedArticle"][];
+        };
+        ArticleEventDetail: {
+            name: string;
+            country: string | null;
+            region: string | null;
+            locality: string | null;
+            days: components["schemas"]["DateAndSpace"][];
+        };
+        ArticleEventSelection: {
+            distributionId: string;
+            dayId: string;
+            visible: boolean;
+        };
+        ArticleEventSummary: {
+            name: string;
+            dates: string[];
         };
         AssetUploadUrlResponse: {
             assetKey: string;
@@ -6749,6 +6866,10 @@ export interface components {
             tuneId: string;
             title: string;
             tuneKind: string;
+        };
+        DateAndSpace: {
+            date: string;
+            spaceNumber: string | null;
         };
         DecideListeningAuthorizationRequest: {
             approve?: boolean;
@@ -7101,6 +7222,7 @@ export interface components {
             albumId: string | null;
             albumIds: string[];
             tags: string[];
+            events: components["schemas"]["ArticleEventDetail"][];
         };
         PublicAlbumArticleResponse: {
             /**
@@ -7114,6 +7236,7 @@ export interface components {
             publishedAt: components["schemas"]["Instant"];
             albumId: string | null;
             albumIds: string[];
+            events: components["schemas"]["ArticleEventSummary"][];
         };
         PublicAlbumDetailResponse: {
             albumId: string;
@@ -7202,6 +7325,7 @@ export interface components {
             bodyFormat: string;
             publishedAt: components["schemas"]["Instant"];
             tags: string[];
+            events: components["schemas"]["ArticleEventDetail"][];
         };
         PublicPlainArticleResponse: {
             /**
@@ -7213,6 +7337,7 @@ export interface components {
             title: string;
             introShort: string;
             publishedAt: components["schemas"]["Instant"];
+            events: components["schemas"]["ArticleEventSummary"][];
         };
         PublicTrackResponse: {
             /** Format: int32 */
@@ -7269,6 +7394,11 @@ export interface components {
         };
         ResolveListeningAuthorizationRequest: {
             code?: string;
+        };
+        SelectArticleDaysRequest: {
+            /** Format: int32 */
+            expectedRevision?: number;
+            dayIds?: string[];
         };
         SetAlbumCrossfadeRequest: {
             audioId?: string;

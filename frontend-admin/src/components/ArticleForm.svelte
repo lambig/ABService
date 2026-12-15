@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sameSelections, validSupplement } from '$lib/api/article-events';
   import ArticleLayoutPreview from '$components/ArticleLayoutPreview.svelte';
   import EditorRecovery from '$components/EditorRecovery.svelte';
   import { articleRecoveryValues } from '$lib/editor/recovery-values';
@@ -152,6 +153,8 @@
    */
   type Target = Readonly<{ articleId: string; revision: number; publishedAt: string | null }>;
 
+  type Supplement = Pick<AdminArticleDetail, 'events' | 'eventDetails'>;
+
   /**
    * 鍵待ちのときに抱えている入力。
    *
@@ -166,6 +169,7 @@
     tags: readonly AdminArticleTag[];
     albumReferences: readonly ArticleAlbumReference[];
     distributionIds: readonly string[];
+    supplement: Supplement;
     restriction: 'uncertain' | 'conflicted' | 'idle';
   }>;
 
@@ -230,9 +234,12 @@
          */
         readonly albumReferences: readonly ArticleAlbumReference[];
         readonly distributionIds: readonly string[];
+        readonly supplement: Supplement;
         readonly submission: Submission;
       };
 
+  /** 関連情報の更新が完了するまでは作品だけの再取得でも記事の照合を省かない。 */
+  let verifyPreview = $state(false);
   let view = $state<View>({ kind: 'loading' });
 
   let recovery = $state<RecoveryHandle | undefined>();
@@ -275,6 +282,7 @@
     tags: readonly AdminArticleTag[],
     albumReferences: readonly ArticleAlbumReference[],
     distributionIds: readonly string[],
+    supplement: Supplement,
     restriction: 'uncertain' | 'conflicted' | 'idle' = 'idle',
   ): View => ({
     kind: 'editing',
@@ -284,6 +292,7 @@
     tags,
     albumReferences,
     distributionIds,
+    supplement,
     submission: { kind: restriction },
   });
 
@@ -306,14 +315,25 @@
     result: ApiResult<AdminArticleDetail>,
   ): View =>
     result.kind === 'ok'
-      ? editing(
-          session,
-          { articleId, revision: result.value.revision, publishedAt: result.value.publishedAt },
-          draftOf(result.value),
-          result.value.tags,
-          albumReferencesOf(result.value),
-          result.value.distributionIds,
-        )
+      ? validSupplement(result.value, articleId)
+        ? editing(
+            session,
+            { articleId, revision: result.value.revision, publishedAt: result.value.publishedAt },
+            draftOf(result.value),
+            result.value.tags,
+            albumReferencesOf(result.value),
+            result.value.distributionIds,
+            {
+              events: result.value.events,
+              eventDetails: result.value.eventDetails,
+            },
+          )
+        : {
+            kind: 'unavailable',
+            session,
+            articleId,
+            message: '記事の掲載日程を確認できません。再取得してください。',
+          }
       : result.kind === 'unauthorized'
         ? {
             kind: 'locked',
@@ -328,13 +348,14 @@
 
     const result = await getArticle(session, articleId);
     return applySessionResult(session, result, () => {
+      verifyPreview = false;
       view = loaded(session, articleId, result);
     });
   };
 
   /** 新規作成は読み込むものが無い。鍵だけを確かめて入力へ入る */
   const start = (session: AdminSession): void => {
-    view = editing(session, null, EMPTY_DRAFT, [], [], []);
+    view = editing(session, null, EMPTY_DRAFT, [], [], [], { events: [], eventDetails: [] });
   };
 
   const unspecify = (): void => {
@@ -392,6 +413,7 @@
             resumption.pending.tags,
             resumption.pending.albumReferences,
             resumption.pending.distributionIds,
+            resumption.pending.supplement,
             resumption.pending.restriction,
           );
         })
@@ -629,6 +651,7 @@
             tags: current.tags,
             albumReferences: current.albumReferences,
             distributionIds: current.distributionIds,
+            supplement: current.supplement,
             restriction: [editingReferences, current.submission.kind === 'uncertain'].some(Boolean)
               ? 'uncertain'
               : current.submission.kind === 'conflicted'
@@ -663,11 +686,20 @@
    * 追い越すことになる（#323）。
    * </p>
    */
-  const withDistributions = (distributionIds: readonly string[], revision: number): void => {
+  const withDistributions = (
+    distributionIds: readonly string[],
+    revision: number,
+    supplement?: Supplement,
+  ): void => {
     const current = view;
     view =
       current.kind === 'editing' && current.target !== null
-        ? { ...current, distributionIds, target: { ...current.target, revision } }
+        ? {
+            ...current,
+            distributionIds,
+            supplement: supplement ?? current.supplement,
+            target: { ...current.target, revision },
+          }
         : current;
   };
 
@@ -1131,6 +1163,7 @@
             <ArticleDistributionEditor
               {session}
               {distributionIds}
+              selected={view.kind === 'editing' ? view.supplement.events : []}
               articleId={target.articleId}
               expectedRevision={target.revision}
               disabled={[blocked, conflicted, uncertain].some(Boolean)}
@@ -1174,6 +1207,28 @@
         {draft}
         {tags}
         albumIds={previewIds}
+        previewTarget={(manual: boolean) => {
+          verifyPreview = [manual, verifyPreview].some(Boolean) && taggedArticleId !== null;
+          return verifyPreview ? taggedArticleId : null;
+        }}
+        onRefresh={(article: AdminArticleDetail) => {
+          const current = view;
+          const applicable =
+            current.kind === 'editing' &&
+            current.target?.articleId === article.articleId &&
+            current.target.revision === article.revision &&
+            sameSelections(current.distributionIds, current.supplement.events, article);
+          const outcome = applicable ? 'applied' : 'stale';
+          verifyPreview = outcome === 'stale';
+          view = applicable
+            ? {
+                ...current,
+                supplement: { events: article.events, eventDetails: article.eventDetails },
+              }
+            : current;
+          return outcome;
+        }}
+        events={view.kind === 'editing' ? view.supplement.eventDetails : []}
         publishedAt={target?.publishedAt ?? null}
         onUnauthorized={() => {
           lockWithInput('鍵が受け付けられませんでした。鍵を入れ直してください。');

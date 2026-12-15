@@ -1,5 +1,12 @@
 package com.abservice.presentation.rest.article;
 
+import com.abservice.presentation.rest.article.response.ArticleEventSummary;
+import com.abservice.presentation.rest.article.response.ArticleEventDetail;
+import com.abservice.presentation.rest.article.response.ArticleEventSelection;
+import java.util.stream.Collectors;
+import java.util.LinkedHashMap;
+import java.util.Collection;
+import com.abservice.application.query.article.model.ArticleEventView;
 import com.abservice.application.query.article.GetArticleResult;
 import com.abservice.application.query.article.ListArticlesResult;
 import com.abservice.application.query.article.model.ArticleAlbumReferenceView;
@@ -148,7 +155,8 @@ final class ArticleQueryResponses {
                             .map(ArticleAlbumReferenceView::albumId)
                             .orElse(null),
                     publicAlbumIds(view),
-                    toTagNames(view));
+                    toTagNames(view),
+                    eventDetails(view));
             case NOTE, NEWS, EVENT, OTHER -> new PublicPlainArticleDetailResponse(
                     view.articleId(),
                     view.articleType(),
@@ -156,7 +164,8 @@ final class ArticleQueryResponses {
                     view.body(),
                     view.bodyFormat(),
                     publicPublishedAt(view),
-                    toTagNames(view));
+                    toTagNames(view),
+                    eventDetails(view));
         };
     }
 
@@ -171,13 +180,15 @@ final class ArticleQueryResponses {
                     singleReference(view)
                             .map(ArticleAlbumReferenceView::albumId)
                             .orElse(null),
-                    publicAlbumIds(view));
+                    publicAlbumIds(view),
+                    eventSummaries(view));
             case NOTE, NEWS, EVENT, OTHER -> new PublicPlainArticleResponse(
                     view.articleId(),
                     view.articleType(),
                     view.title(),
                     view.introShort(),
-                    publicPublishedAt(view));
+                    publicPublishedAt(view),
+                    eventSummaries(view));
         };
     }
 
@@ -210,7 +221,9 @@ final class ArticleQueryResponses {
                                             ref.albumReferenceLostAt(), ref.albumReferenceLostReason()))
                             .toList(),
                     view.distributionIds(),
-                    toTagResponses(view));
+                    toTagResponses(view),
+                    eventSelections(view),
+                    eventDetails(view));
             case NOTE, NEWS, EVENT, OTHER -> new AdminPlainArticleDetailResponse(
                     view.articleId(),
                     view.revision(),
@@ -223,7 +236,9 @@ final class ArticleQueryResponses {
                     view.updatedAtBusiness(),
                     view.publicFlag(),
                     view.distributionIds(),
-                    toTagResponses(view));
+                    toTagResponses(view),
+                    eventSelections(view),
+                    eventDetails(view));
         };
     }
 
@@ -270,5 +285,46 @@ final class ArticleQueryResponses {
                 view.publishedAt(),
                 view.updatedAtBusiness(),
                 view.publicFlag());
+    }
+
+    private static List<ArticleEventSelection> eventSelections(ArticleView view) {
+        return view.eventDays().stream().map(
+                row -> new ArticleEventSelection(
+                        row.distributionId(),
+                        row.dayId(),
+                        row.visible()))
+                .toList();
+    }
+    private static Collection<List<ArticleEventView>> groups(ArticleView view) {
+        return view.eventDays().stream().filter(ArticleEventView::visible)
+                .collect(
+                        Collectors.groupingBy(
+                                ArticleEventView::occurrenceId,
+                                LinkedHashMap::new,
+                                Collectors.toUnmodifiableList()))
+                .values();
+    }
+    private static List<ArticleEventSummary> eventSummaries(ArticleView view) {
+        return groups(view).stream().map(ArticleQueryResponses::summary).toList();
+    }
+    private static ArticleEventSummary summary(List<ArticleEventView> rows) {
+        return new ArticleEventSummary(rows.getFirst().name(),
+                rows.stream().map(ArticleEventView::date).distinct().toList());
+    }
+    private static List<ArticleEventDetail> eventDetails(ArticleView view) {
+        return groups(view).stream().map(ArticleQueryResponses::details).toList();
+    }
+    private static ArticleEventDetail details(List<ArticleEventView> rows) {
+        final var item = rows.getFirst();
+        return new ArticleEventDetail(
+                item.name(),
+                item.country(),
+                item.region(),
+                item.locality(),
+                rows.stream()
+                        .map(
+                                row -> new ArticleEventDetail.DateAndSpace(Objects.requireNonNull(row.date()),
+                                        row.spaceNumber()))
+                        .distinct().toList());
     }
 }

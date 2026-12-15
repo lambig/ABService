@@ -205,4 +205,184 @@ class ArticleDistributionRestIntegrationTest {
         return "\"price\":{\"amount\":" + amount + ",\"currencyCode\":\"JPY\"},\"acquisitionMethod\":\"order online\"";
     }
 
+    @Test
+    @DisplayName("記事で選んだ参加日だけをまとめて掲載し、予定の掲載期限が過ぎても残す")
+    void selectedDatesOutliveCalendar() {
+        final var article = createArticle("EVENT");
+        final var id = create("Internal");
+        final String event = locatedEvent();
+        final var first = eventDay(
+                event,
+                "2001-03-14",
+                "A-10");
+        final var second = eventDay(
+                event,
+                "2001-03-15",
+                "B-12");
+        authorized().contentType(ContentType.JSON).body(Map.of("expectedRevision", revision(id)))
+                .put(COMMANDS + "/" + id + "/event/" + event).then().statusCode(200);
+        add(
+                id,
+                createAlbum("Original"),
+                complete(300),
+                200);
+        link(article, id).statusCode(200);
+        authorized().post(ARTICLES + article + "/publish").then().statusCode(200);
+        final var endpoint = path(article, id) + "/days";
+        final int before = revisionOf(article);
+        choose(
+                endpoint,
+                before,
+                first).statusCode(409);
+        transition(
+                id,
+                "confirm",
+                revision(id),
+                200);
+        given().get(ARTICLES + article).then().statusCode(200).body("events.size()", equalTo(0));
+        final var foreign = eventDay(
+                locatedEvent(),
+                "2001-03-14",
+                "C-99");
+        choose(
+                endpoint,
+                before,
+                foreign).statusCode(409);
+        choose(
+                endpoint,
+                before,
+                first,
+                second).statusCode(200);
+        assertThat(revisionOf(article)).isGreaterThan(before);
+        choose(
+                endpoint,
+                before,
+                first).statusCode(409);
+        given().get("/api/v1/events/upcoming").then().statusCode(200).body("items.size()", equalTo(0));
+        final var result = given().get(ARTICLES + article).then().statusCode(200)
+                .body("events.size()", equalTo(1)).body("events[0].name", equalTo("Spring"))
+                .body("events[0].days[0].spaceNumber", equalTo("A-10"))
+                .body("events[0].days[1].date", equalTo("2001-03-15")).extract().asString();
+        assertThat(result).doesNotContain(
+                "Internal",
+                id,
+                first,
+                second,
+                event);
+        final var summary = given().get("/api/v1/articles").then().statusCode(200)
+                .body("items[0].events[0].dates.size()", equalTo(2)).extract().asString();
+        assertThat(summary).doesNotContain(
+                "spaceNumber",
+                "A-10",
+                id,
+                first);
+        choose(
+                endpoint,
+                revisionOf(article),
+                second).statusCode(200);
+        authorized().get(DETAILS + article).then().statusCode(200).body("events.size()", equalTo(1))
+                .body("events[0].dayId", equalTo(second));
+        correctSpace(
+                event,
+                second,
+                "2001-03-15",
+                "C-12");
+        given().get(ARTICLES + article).then().statusCode(200).body("events.size()", equalTo(1))
+                .body("events[0].days[0].spaceNumber", equalTo("C-12")).body("body", equalTo("本文"))
+                .body("title", equalTo("表題"));
+        choose(endpoint, revisionOf(article)).statusCode(200);
+        given().get(ARTICLES + article).then().statusCode(200).body("events.size()", equalTo(0));
+        choose(
+                endpoint,
+                revisionOf(article),
+                first).statusCode(200);
+        cancelAndCheckGeneration(id);
+        given().get(ARTICLES + article).then().statusCode(200).body("events.size()", equalTo(0));
+        authorized().queryParam("expectedRevision", revisionOf(article)).delete(path(article, id)).then()
+                .statusCode(200);
+        authorized().get(DETAILS + article).then().statusCode(200).body("events.size()", equalTo(0));
+    }
+    private static void cancelAndCheckGeneration(String id) {
+        final String publishedGeneration = given().get("/api/v1/public-data-generation").then().extract()
+                .path("generation");
+        transition(
+                id,
+                "cancel",
+                revision(id),
+                200);
+        final String cancelledGeneration = given().get("/api/v1/public-data-generation").then().extract()
+                .path("generation");
+        assertThat(cancelledGeneration).isNotEqualTo(publishedGeneration);
+
+    }
+    private static ValidatableResponse choose(
+            String endpoint,
+            int rev,
+            String... days) {
+        return authorized().contentType(ContentType.JSON).body(
+                Map.of(
+                        "expectedRevision",
+                        rev,
+                        "dayIds",
+                        days))
+                .put(endpoint).then();
+    }
+    private static String locatedEvent() {
+        final String event = authorized().contentType(ContentType.JSON).body(Map.of("name", "Spring"))
+                .post("/api/v1/events").then().statusCode(201).extract().path("id");
+        authorized().contentType(ContentType.JSON).body(
+                Map.of(
+                        "expectedRevision",
+                        eventRevision(event),
+                        "country",
+                        "JP",
+                        "region",
+                        "Tokyo",
+                        "locality",
+                        "City"))
+                .put("/api/v1/events/" + event + "/location").then().statusCode(200);
+
+        return event;
+    }
+    private static int eventRevision(String id) {
+        return authorized().get("/api/v1/admin/events/" + id).then().statusCode(200).extract().path("revision");
+    }
+    private static String eventDay(
+            String event,
+            String date,
+            String space) {
+        final String day = authorized().contentType(ContentType.JSON).body(
+                Map.of(
+                        "expectedRevision",
+                        eventRevision(event),
+                        "date",
+                        date))
+                .post("/api/v1/events/" + event + "/days").then().statusCode(200)
+                .extract().path("days[-1].id");
+        correctSpace(
+                event,
+                day,
+                date,
+                space);
+        return day;
+    }
+    private static void correctSpace(
+            String event,
+            String day,
+            String date,
+            String space) {
+        authorized().contentType(ContentType.JSON).body(
+                Map.of(
+                        "expectedRevision",
+                        eventRevision(event),
+                        "date",
+                        date,
+                        "status",
+                        "CONFIRMED",
+                        "spaceNumber",
+                        space,
+                        "listingRequested",
+                        true))
+                .put("/api/v1/events/" + event + "/days/" + day).then().statusCode(200);
+    }
 }

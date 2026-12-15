@@ -9,12 +9,15 @@
     renderPageFrame,
     renderSiteNav,
   } from 'abservice-public-presentation';
+  import { validSupplement } from '$lib/api/article-events';
   import { Button } from '$components/ui/button/index.js';
   import {
     getAlbum,
+    getArticle,
     listSiteContents,
     type AdminAlbumDetail,
     type AdminArticleTag,
+    type AdminArticleDetail,
     type ApiResult,
   } from '$lib/api/client';
   import type { ArticleDraft } from '$lib/api/article-form';
@@ -25,17 +28,31 @@
   type Props = Readonly<{
     session: AdminSession;
     draft: ArticleDraft;
+    previewTarget: (manual: boolean) => string | null;
+    onRefresh: (article: AdminArticleDetail) => 'applied' | 'stale';
+    events?: AdminArticleDetail['eventDetails'];
     tags: readonly AdminArticleTag[];
     albumIds: readonly string[];
     publishedAt: string | null;
     onUnauthorized: () => void;
   }>;
-  const { session, draft, tags, albumIds, publishedAt, onUnauthorized }: Props = $props();
+  const {
+    session,
+    draft,
+    previewTarget,
+    onRefresh,
+    events = [],
+    tags,
+    albumIds,
+    publishedAt,
+    onUnauthorized,
+  }: Props = $props();
   type View =
     | { readonly kind: 'loading' }
     | { readonly kind: 'failed'; readonly message: string }
     | {
         readonly kind: 'ready';
+        readonly stale: boolean;
         readonly name: string;
         readonly copyrightHolder: string | null;
         readonly albums: readonly AdminAlbumDetail[];
@@ -43,6 +60,8 @@
         readonly defaultArtistName: string | null;
       };
   let view = $state<View>({ kind: 'loading' });
+  /** 別の版の日程は本文・見出しの再描画でも使わない。 */
+  const visibleEvents = $derived(view.kind === 'ready' && view.stale ? [] : events);
   const missingIds = $derived(view.kind === 'ready' ? view.missing : []);
   let generation = $state(0);
   let frameDocument = $state.raw<Document | null>(null);
@@ -53,16 +72,22 @@
   const load = async (
     currentSession: AdminSession,
     currentAlbumIds: readonly string[],
+    manual = false,
   ): Promise<void> => {
     generation += 1;
     const request = generation;
+    const refreshId = previewTarget(manual);
     frameDocument = null;
     view = { kind: 'loading' };
-    const [site, albums] = await Promise.all([
+    const [site, albums, article] = await Promise.all([
       listSiteContents(currentSession),
       Promise.all(currentAlbumIds.map((id) => getAlbum(currentSession, id))),
+      refreshId === null ? null : getArticle(currentSession, refreshId),
     ]);
-    const result: ApiResult<unknown> = albums.find((item) => item.kind === 'unauthorized') ?? site;
+    const result: ApiResult<unknown> =
+      article?.kind === 'unauthorized'
+        ? article
+        : (albums.find((item) => item.kind === 'unauthorized') ?? site);
     const loaded = albums.flatMap((item) => (item.kind === 'ok' ? [item.value] : []));
     const missing = currentAlbumIds.filter((_id, index) => {
       const item = albums[index];
@@ -71,10 +96,20 @@
     return request !== generation
       ? undefined
       : applySessionResult(currentSession, result, () => {
+          const refreshed =
+            article?.kind === 'ok' &&
+            refreshId !== null &&
+            validSupplement(article.value, refreshId)
+              ? article.value
+              : null;
+          const stale = refreshed !== null && onRefresh(refreshed) === 'stale';
           view =
-            site.kind === 'ok' && loaded.length + missing.length === currentAlbumIds.length
+            [article === null, refreshed !== null].some(Boolean) &&
+            site.kind === 'ok' &&
+            loaded.length + missing.length === currentAlbumIds.length
               ? {
                   kind: 'ready',
+                  stale,
                   name: site.value.find((item) => item.key === 'site.name')?.content ?? 'Site',
                   copyrightHolder:
                     site.value.find((item) => item.key === 'footer.copyright.holder')?.content ??
@@ -121,6 +156,7 @@
             renderArticle(
               {
                 ...draft,
+                events: visibleEvents,
                 publishedAt,
                 tags: tags.map((tag) => tag.name),
                 albums: context.albums.map((album) => ({
@@ -146,7 +182,12 @@
     const regions = [
       [
         '[data-article-header]',
-        renderArticleHeader({ ...draft, publishedAt, tags: tags.map((tag) => tag.name) }),
+        renderArticleHeader({
+          ...draft,
+          events: visibleEvents,
+          publishedAt,
+          tags: tags.map((tag) => tag.name),
+        }),
       ],
       [
         '[data-article-body]',
@@ -209,10 +250,15 @@
     <p role="status">プレビューを準備しています。</p>
   {:else if view.kind === 'failed'}
     <p role="alert">{view.message}</p>
-    <Button type="button" variant="outline" onclick={() => void load(session, albumIds)}
+    <Button type="button" variant="outline" onclick={() => void load(session, albumIds, true)}
       >再試行</Button
     >
   {:else}
+    {#if view.stale}
+      <p role="alert" class="text-destructive text-sm">
+        記事の版が変わったか、掲載日の選択を確認できないため、日程を非表示にしています。未保存の入力を控え、記事を読み直してください。
+      </p>
+    {/if}
     {#if missingIds.length > 0}
       <p role="alert" class="text-destructive text-sm">
         見つからない作品（{missingIds.join(
@@ -220,7 +266,7 @@
         )}）を除いて表示しています。入力は保持しています。記事を読み直す前に、未保存の本文を控えてください。
       </p>
     {/if}
-    <Button type="button" variant="outline" onclick={() => void load(session, albumIds)}
+    <Button type="button" variant="outline" onclick={() => void load(session, albumIds, true)}
       >関連情報を更新</Button
     >
     <iframe

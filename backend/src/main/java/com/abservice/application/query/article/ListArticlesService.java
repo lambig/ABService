@@ -1,5 +1,6 @@
 package com.abservice.application.query.article;
 
+import com.abservice.infrastructure.persistence.datasource.ArticleEventProjection;
 import com.abservice.application.exception.Failure;
 import com.abservice.application.exception.FailureContract;
 import com.abservice.application.query.QueryService;
@@ -58,19 +59,39 @@ public class ListArticlesService implements QueryService<ListArticlesQuery, List
                                                 items,
                                                 count,
                                                 PageCounts.totalPages(count, size))))
-                .map(
-                        tuple -> toResult(
-                                tuple,
-                                page,
-                                size));
+                .flatMap(
+                        tuple -> dataSource.eventDays(tuple.getItem1())
+                                .map(
+                                        rows -> withDays(
+                                                tuple,
+                                                page,
+                                                size,
+                                                rows)));
     }
 
     static ListArticlesResult toResult(
             Tuple3<List<ArticleTableRecord>, Long, Integer> tuple,
             int page,
             int size) {
+        return withDays(
+                tuple,
+                page,
+                size,
+                List.of());
+    }
+    private static ListArticlesResult withDays(
+            Tuple3<List<ArticleTableRecord>, Long, Integer> tuple,
+            int page,
+            int size,
+            List<ArticleEventProjection> rows) {
         return new ListArticlesResult(
-                tuple.getItem1().stream().map(ArticleViewMapper::toView).toList(),
+                tuple.getItem1().stream().map(
+                        item -> ArticleViewMapper.withDays(
+                                item,
+                                rows,
+                                false,
+                                false))
+                        .toList(),
                 page,
                 size,
                 tuple.getItem2(),

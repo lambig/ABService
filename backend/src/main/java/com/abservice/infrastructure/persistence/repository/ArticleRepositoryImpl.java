@@ -1,5 +1,10 @@
 package com.abservice.infrastructure.persistence.repository;
 
+import com.abservice.domain.model.aggregate.distribution.DistributionOccasion;
+import com.abservice.domain.exception.EntityNotFoundException;
+import com.abservice.domain.model.aggregate.event.EventDay;
+import com.abservice.infrastructure.persistence.entity.ArticleEventDayKey;
+import java.util.Set;
 import static com.abservice.lib.Iterables.toList;
 import static java.util.function.Predicate.not;
 
@@ -329,5 +334,33 @@ public class ArticleRepositoryImpl implements ArticleRepository {
                 .map(dataSource::findByTitleContaining)
                 .orElseGet(() -> Uni.createFrom().item(List.of()))
                 .map(toList(ArticleMapper::toDomain));
+    }
+
+    @Override
+    public Uni<Revisioned> replaceEventDays(
+            Article.Id id,
+            DistributionOccasion.Id distributionId,
+            Set<EventDay.Id> days,
+            BusinessDateTime now) {
+        return dataSource.findByDomainId(id.value(), Visibility.ALL)
+                .onItem().ifNull().failWith(() -> EntityNotFoundException.of("Article", id.value()))
+                .call(record -> dataSource.getSession().chain(session -> session.fetch(record.getEventDays())))
+                .invoke(record -> {
+                    final var selected = days.stream()
+                            .map(day -> new ArticleEventDayKey(distributionId.value(), day.value()))
+                            .collect(Collectors.toUnmodifiableSet());
+                    record.setUpdatedAtBusiness(
+                            record.getEventDays().removeIf(
+                                    key -> selected.contains(key)
+                                            ? false
+                                            : key.distributionId().equals(distributionId.value()))
+                                                    ? now.value()
+                                                    : record.getUpdatedAtBusiness());
+                    record.setUpdatedAtBusiness(
+                            record.getEventDays().addAll(selected)
+                                    ? now.value()
+                                    : record.getUpdatedAtBusiness());
+                })
+                .flatMap(dataSource::persistAndFlush).map(ArticleRepositoryImpl::toRevisioned);
     }
 }

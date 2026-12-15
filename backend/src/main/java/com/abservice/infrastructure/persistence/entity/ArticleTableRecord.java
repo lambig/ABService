@@ -107,4 +107,8 @@ public class ArticleTableRecord extends AuditableTableRecord<ArticleTableRecord>
         distributionIds.addAll(ids);
         return this;
     }
+
+    @ElementCollection
+    @CollectionTable(name = "article_event_day", joinColumns = @JoinColumn(name = "article_id"))
+    private Set<ArticleEventDayKey> eventDays = new HashSet<>();
 }

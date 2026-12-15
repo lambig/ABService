@@ -47,6 +47,10 @@ import org.jspecify.annotations.Nullable;
  *            記事が言及する頒布機会のID（管理用、昇順）
  * @param tags
  *            記事に付いたタグの一覧（名前の昇順）
+ * @param eventDetails
+ *            公開プレビュー用の補足
+ * @param events
+ *            記事で選択した催事の日程
  */
 @Schema(properties = @SchemaProperty(name = "articleType", enumeration = "ALBUM"))
 public record AdminAlbumArticleDetailResponse(
@@ -66,5 +70,7 @@ public record AdminAlbumArticleDetailResponse(
         @Nullable String albumReferenceLostReason,
         List<AdminArticleAlbumReferenceResponse> albumReferences,
         List<String> distributionIds,
-        List<AdminArticleTagResponse> tags) implements AdminArticleDetailResponse {
+        List<AdminArticleTagResponse> tags,
+        List<ArticleEventSelection> events,
+        List<ArticleEventDetail> eventDetails) implements AdminArticleDetailResponse {
 }

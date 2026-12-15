@@ -721,3 +721,18 @@ export const changeArticleDistribution = (
     `/api/v1/articles/${encodeURIComponent(articleId)}/distributions/${encodeURIComponent(distributionId)}?expectedRevision=${String(expectedRevision)}`,
     session,
   );
+
+/** 空配列は日程の掲載を全て解除する。 */
+export const selectArticleDays = (
+  session: AdminSession,
+  articleId: string,
+  distributionId: string,
+  expectedRevision: number,
+  dayIds: readonly string[],
+): Promise<ApiResult<Schemas['ChangeArticleDistributionResponse']>> =>
+  request<Schemas['ChangeArticleDistributionResponse']>(
+    'PUT',
+    `/api/v1/articles/${encodeURIComponent(articleId)}/distributions/${encodeURIComponent(distributionId)}/days`,
+    session,
+    { expectedRevision, dayIds: [...dayIds] } satisfies Schemas['SelectArticleDaysRequest'],
+  );
