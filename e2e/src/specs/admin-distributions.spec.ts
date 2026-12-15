@@ -316,10 +316,7 @@ test('作品に原作を追加し、先頭の分類とひとことをまとめ�
   expect((await sent).postDataJSON()).toEqual({
     expectedRevision: 3,
     caption: '二重奏です',
-    classifications: [
-      { kind: 'TRAD', source: null },
-      { kind: 'ARRANGEMENT', source: '連作A' },
-    ],
+    classifications: [{ kind: 'TRAD' }, { kind: 'ARRANGEMENT', source: '連作A' }],
   });
   await expect(page.getByText(/保存しました。開いているお品書き/u)).toBeVisible();
 });

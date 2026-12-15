@@ -74,7 +74,9 @@
     const body: components['schemas']['SetAlbumProfileRequest'] = {
       expectedRevision: data.revision,
       caption,
-      classifications: entries,
+      classifications: entries.map((entry) =>
+        entry.source === null ? { kind: entry.kind } : { kind: entry.kind, source: entry.source },
+      ),
     };
     const result = await request<components['schemas']['SetAlbumProfileResponse']>(
       'PUT',

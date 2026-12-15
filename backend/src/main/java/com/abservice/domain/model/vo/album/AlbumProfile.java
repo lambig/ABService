@@ -1,6 +1,7 @@
 package com.abservice.domain.model.vo.album;
 import java.util.List;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import com.abservice.lib.Result;
@@ -19,6 +20,8 @@ import com.abservice.domain.model.vo.ValueObject;
  *            先頭を並べ替えに使う順序付き分類
  */
 public record AlbumProfile(String caption, List<Classification> classifications) implements ValueObject<AlbumProfile> {
+    /** 空白とBOMだけの原作名が紙面の再取得を妨げないようにする。 */
+    private static final Pattern VISIBLE = Pattern.compile("[^\\p{Z}\\x09-\\x0D\\x{FEFF}]");
     /** ひとことの上限 */
     private static final int CAPTION_LIMIT = 120;
     /** 原作・シリーズ名の上限 */
@@ -41,7 +44,7 @@ public record AlbumProfile(String caption, List<Classification> classifications)
             return "ARRANGEMENT".equals(kind)
                     ? Optional.ofNullable(source)
                             .filter(v -> v.equals(v.strip()))
-                            .filter(v -> v.length() > 0)
+                            .filter(v -> VISIBLE.matcher(v).find())
                             .filter(v -> printable(v, NAME_LIMIT)).isPresent()
                     : Optional.ofNullable(kind)
                             .filter(SIMPLE::contains).isPresent()

@@ -14,8 +14,7 @@ public class AlbumProfileDataSource {
     private final Mutiny.SessionFactory sessions;
     private static final String SELECT = """
             SELECT cast(jsonb_build_object('revision',a.version,
-                           'caption',a.caption,
-
+                'title',a.title,'caption',a.caption,
                 'classifications',coalesce((
                          SELECT jsonb_agg(jsonb_build_object('kind',c.kind,'source',s.name) ORDER BY c.position)
                          FROM album_classification c LEFT JOIN arrangement_source s ON s.source_id=c.source_id

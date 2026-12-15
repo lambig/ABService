@@ -156,6 +156,7 @@ class AlbumEditRevisionRestIntegrationTest {
         authorized().contentType(ContentType.JSON).body(updateBody(revision + 1, "改題"))
                 .when().put("/api/v1/albums/" + id).then().statusCode(200);
         authorized().when().get("/api/v1/admin/albums/" + id + "/profile").then().statusCode(200)
+                .body("title", equalTo("改題"))
                 .body("caption", equalTo("試聴できます")).body("revision", equalTo(revision + 2))
                 .body("classifications[0].source", equalTo("連作A")).body("classifications[1].kind", equalTo("TRAD"))
                 .body("classifications[2].source", equalTo("連作B"));
@@ -180,6 +181,9 @@ class AlbumEditRevisionRestIntegrationTest {
                 .body(body.formatted(revision, "{\"kind\":\"TRAD\"},{\"kind\":\"TRAD\"}"))
                 .when().put("/api/v1/albums/" + id + "/profile").then().statusCode(400);
         authorized().contentType(ContentType.JSON).body(body.formatted(revision, "{\"kind\":\"ARRANGEMENT\"}"))
+                .when().put("/api/v1/albums/" + id + "/profile").then().statusCode(400);
+        authorized().contentType(ContentType.JSON)
+                .body(body.formatted(revision, "{\"kind\":\"ARRANGEMENT\",\"source\":\"\\u00a0\"}"))
                 .when().put("/api/v1/albums/" + id + "/profile").then().statusCode(400);
         assertThat(revisionOf(id)).isEqualTo(revision);
     }
