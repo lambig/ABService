@@ -1,5 +1,6 @@
 package com.abservice.infrastructure.persistence.datasource;
 
+import com.abservice.application.query.ArticleFilters;
 import com.abservice.application.query.SortSpec;
 import com.abservice.infrastructure.persistence.entity.ArticleTableRecord;
 import io.quarkus.hibernate.reactive.panache.PanacheQuery;
@@ -198,9 +199,7 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
      * ページ指定で記事を検索（一覧表示用・タグは含まない）
      *
      * <p>
-     * 一覧表示の Read
-     * Model（{@link com.abservice.application.query.article.model.ArticleView}）は
-     * タグを含まないフラットDTOのため、JOIN FETCHを伴わない単純なページングで問題ない （JOIN
+     * 一覧表示の Read Modelはタグをページ確定後に一括取得するため、JOIN FETCHを伴わない単純なページングで問題ない （JOIN
      * FETCH併用時のページング崩れを回避できる）。件数・総ページ数は返された {@link PanacheQuery} 自身の
      * {@code count()}/{@code pageCount()} から取得する。{@code visibility}に
      * {@link Visibility#PUBLIC_ONLY}を渡すと、公開向けQuery（{@code ListArticlesService}）専用として
@@ -222,22 +221,40 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
      * @return ページングクエリ
      */
     public PanacheQuery<ArticleTableRecord> pagedQuery(
+            int page, int size, Visibility visibility, SortSpec sort, @Nullable String albumId,
+            @Nullable Boolean publicFlag) {
+        return pagedQuery(
+                page,
+                size,
+                visibility,
+                sort,
+                albumId,
+                publicFlag,
+                ArticleFilters.of(null, List.of()));
+    }
+
+    /** 公開月とタグを含めてからページを切り出す。 */
+    public PanacheQuery<ArticleTableRecord> pagedQuery(
             int page,
             int size,
             Visibility visibility,
             SortSpec sort,
             @Nullable String albumId,
-            @Nullable Boolean publicFlag) {
+            @Nullable Boolean publicFlag, ArticleFilters filters) {
         return conditionsOf(
                 visibility,
                 albumId,
-                publicFlag).stream()
+                publicFlag,
+                filters).stream()
                 .reduce((left, right) -> left + " AND " + right)
                 .map(
                         where -> find(
                                 where,
                                 SortOrders.of(sort),
-                                parametersOf(albumId, publicFlag)))
+                                parametersOf(
+                                        albumId,
+                                        publicFlag,
+                                        filters)))
                 .orElseGet(() -> findAll(SortOrders.of(sort)))
                 .page(Page.of(page, size));
     }
@@ -245,11 +262,17 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
     private static List<String> conditionsOf(
             Visibility visibility,
             @Nullable String albumId,
-            @Nullable Boolean publicFlag) {
+            @Nullable Boolean publicFlag, ArticleFilters filters) {
         return Stream.of(
                 conditionIf(visibility == Visibility.PUBLIC_ONLY, WHERE_PUBLIC),
                 conditionIf(albumId != null, WHERE_ALBUM),
-                conditionIf(publicFlag != null, WHERE_PUBLIC_FLAG))
+                conditionIf(publicFlag != null, WHERE_PUBLIC_FLAG),
+                conditionIf(filters.start() != null, "publishedAt >= :monthStart AND publishedAt < :monthEnd"),
+                conditionIf(
+                        filters.tags().size() > 0,
+                        "articleId IN (SELECT l.article.articleId FROM ArticleTagLinkTableRecord l "
+                                + "WHERE l.articleTag.domainId IN :tags GROUP BY l.article.articleId "
+                                + "HAVING COUNT(DISTINCT l.articleTag.domainId) = :tagCount)"))
                 .flatMap(Optional::stream)
                 .toList();
     }
@@ -260,10 +283,23 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
                 : Optional.empty();
     }
 
-    private static Map<String, Object> parametersOf(@Nullable String albumId, @Nullable Boolean publicFlag) {
+    private static Map<String, Object> parametersOf(@Nullable String albumId, @Nullable Boolean publicFlag,
+            ArticleFilters filters) {
         return Stream.of(
                 parameterIf("albumId", albumId),
-                parameterIf("publicFlag", publicFlag))
+                parameterIf("publicFlag", publicFlag),
+                parameterIf("monthStart", filters.start()),
+                parameterIf("monthEnd", filters.end()),
+                parameterIf(
+                        "tags",
+                        filters.tags().isEmpty()
+                                ? null
+                                : filters.tags()),
+                parameterIf(
+                        "tagCount",
+                        filters.tags().isEmpty()
+                                ? null
+                                : (long) filters.tags().size()))
                 .flatMap(Optional::stream)
                 .collect(
                         Collectors.toMap(
@@ -376,5 +412,20 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
                         session -> session.createQuery(query, ArticleEventProjection.class)
                                 .setParameter("rows", rows)
                                 .getResultList());
+    }
+
+    /** ページ内の公開記事だけに対して、絞り込みに使わなかったタグも含めて一括で読む。 */
+    public Uni<List<ArticleTagProjection>> fetchPageTags(List<ArticleTableRecord> articles) {
+        return articles.isEmpty()
+                ? Uni.createFrom().item(List.of())
+                : sessionFactory.withSession(
+                        session -> session.createQuery(
+                                "SELECT new com.abservice.infrastructure.persistence.datasource.ArticleTagProjection("
+                                        + "a.domainId,a.version,t.domainId,t.name) FROM ArticleTableRecord a "
+                                        + "JOIN a.articleTagLinks link "
+                                        + "JOIN link.articleTag t WHERE a IN :articles "
+                                        + "AND a.isPublic=true ORDER BY t.name",
+                                ArticleTagProjection.class)
+                                .setParameter("articles", articles).getResultList());
     }
 }

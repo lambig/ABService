@@ -1,6 +1,7 @@
 package com.abservice.application.query.article;
 
 import com.abservice.infrastructure.persistence.datasource.ArticleEventProjection;
+import com.abservice.infrastructure.persistence.datasource.ArticleTagProjection;
 import com.abservice.application.query.article.model.ArticleEventView;
 import com.abservice.application.query.article.model.ArticleAlbumReferenceView;
 import com.abservice.application.query.article.model.ArticleTagView;
@@ -20,8 +21,7 @@ import java.util.Optional;
  * </p>
  *
  * <p>
- * タグを詰めるのは詳細照会（{@link #toDetailView}）だけです。一覧照会はタグを JOIN FETCH しないため、
- * 一覧用の変換（{@link #toView}）でタグに触れると未初期化のコレクションを触ることになります。
+ * 公開一覧では別途取得したタグを使い、詳細照会だけでエンティティのタグに触れます。
  * </p>
  */
 final class ArticleViewMapper {
@@ -74,6 +74,7 @@ final class ArticleViewMapper {
                 distributionIds,
                 List.of());
     }
+
     private static ArticleView mapped(
             ArticleTableRecord entity,
             List<ArticleTagView> tags,
@@ -124,11 +125,38 @@ final class ArticleViewMapper {
             List<ArticleEventProjection> rows,
             boolean detail,
             boolean admin) {
-        return mapped(
+        return withTags(
                 entity,
+                rows,
                 detail
                         ? toTagViews(entity)
                         : List.of(),
+                admin);
+    }
+
+    static ArticleView summary(
+            ArticleTableRecord entity,
+            List<ArticleEventProjection> rows,
+            List<ArticleTagProjection> tags) {
+        return withTags(
+                entity,
+                rows,
+                tags.stream()
+                        .filter(tag -> tag.articleId().equals(entity.getDomainId()))
+                        .filter(tag -> tag.revision().equals(entity.getVersion()))
+                        .map(tag -> new ArticleTagView(tag.id(), tag.name()))
+                        .toList(),
+                false);
+    }
+
+    private static ArticleView withTags(
+            ArticleTableRecord entity,
+            List<ArticleEventProjection> rows,
+            List<ArticleTagView> tags,
+            boolean admin) {
+        return mapped(
+                entity,
+                tags,
                 admin
                         ? entity.getDistributionIds().stream().sorted().toList()
                         : List.of(),
@@ -140,11 +168,13 @@ final class ArticleViewMapper {
                                         : publishedDay(row))
                         .map(ArticleViewMapper::eventView).toList());
     }
+
     private static boolean publishedDay(ArticleEventProjection row) {
         return row.published()
                 ? row.visible()
                 : false;
     }
+
     private static ArticleEventView eventView(ArticleEventProjection row) {
         return new ArticleEventView(
                 row.distributionId(),

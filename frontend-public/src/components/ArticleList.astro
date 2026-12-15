@@ -1,4 +1,5 @@
 ---
+import { publicMonth } from '$lib/navigation/article-search';
 import ArticleCard from '$components/ArticleCard.astro';
 import { getAlbum, type PublicArticle } from '$lib/api/client';
 import { referencedAlbumIds } from '$lib/presentation/article';
@@ -9,12 +10,13 @@ import { referencedAlbumIds } from '$lib/presentation/article';
  * トップと記事一覧が同じ見えかたになるよう、カードの取り回しはここへ置く。
  */
 interface Props {
+  readonly searchable?: boolean;
   readonly articles: readonly PublicArticle[];
   /** カードのタイトルの見出しレベル。文書構造は置く側が知っているため、そのまま通す */
   readonly headingLevel?: 'h2' | 'h3';
 }
 
-const { articles, headingLevel } = Astro.props;
+const { articles, headingLevel, searchable = false } = Astro.props;
 
 /*
  * 1作品を紹介するカードは参照先アルバムのカバー画像を出す（#197）。アルバムの情報は記事の一覧検索では
@@ -38,7 +40,12 @@ const coverImages = new Map(
   ) : (
     <ul class="grid gap-4">
       {articles.map((article) => (
-        <li>
+        <li
+          data-month={searchable ? publicMonth(article.publishedAt) : undefined}
+          data-tags={
+            searchable ? (article.tags ?? []).map((tag) => tag.tagId).join(' ') : undefined
+          }
+        >
           <ArticleCard
             article={article}
             coverImageUrl={coverImages.get(article.articleId)}

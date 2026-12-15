@@ -6,6 +6,7 @@ import com.abservice.application.query.SortDirection;
 import com.abservice.application.query.Audience;
 import com.abservice.infrastructure.persistence.entity.ArticleTableRecord;
 import io.smallrye.mutiny.tuples.Tuple3;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -143,4 +144,20 @@ class ListArticlesServiceTest {
         assertThat(validated.publicFlag()).isFalse();
     }
 
+    @Test
+    @DisplayName("公開月の両端はうるう年も日本時間の月初と翌月初になる")
+    void publicMonthUsesTokyoBoundaries() {
+        final var filters = new ListArticlesQuery(
+                0,
+                20,
+                Audience.PUBLIC,
+                null,
+                null,
+                null,
+                null,
+                "2028-02",
+                List.of()).asValidated().filters();
+        assertThat(filters.start()).isEqualTo(Instant.parse("2028-01-31T15:00:00Z"));
+        assertThat(filters.end()).isEqualTo(Instant.parse("2028-02-29T15:00:00Z"));
+    }
 }

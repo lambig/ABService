@@ -2775,9 +2775,11 @@ export interface paths {
             parameters: {
                 query?: {
                     direction?: string;
+                    month?: string;
                     page?: number;
                     size?: number;
                     sort?: string;
+                    tag?: string[];
                 };
                 header?: never;
                 path?: never;
@@ -7237,6 +7239,7 @@ export interface components {
             albumId: string | null;
             albumIds: string[];
             events: components["schemas"]["ArticleEventSummary"][];
+            tags: components["schemas"]["PublicArticleTagResponse"][];
         };
         PublicAlbumDetailResponse: {
             albumId: string;
@@ -7300,6 +7303,10 @@ export interface components {
             totalPages: number;
         };
         PublicArticleResponse: components["schemas"]["PublicAlbumArticleResponse"] | components["schemas"]["PublicPlainArticleResponse"];
+        PublicArticleTagResponse: {
+            tagId: string;
+            name: string;
+        };
         PublicBasePriceResponse: {
             /** Format: int32 */
             amount: number;
@@ -7338,6 +7345,7 @@ export interface components {
             introShort: string;
             publishedAt: components["schemas"]["Instant"];
             events: components["schemas"]["ArticleEventSummary"][];
+            tags: components["schemas"]["PublicArticleTagResponse"][];
         };
         PublicTrackResponse: {
             /** Format: int32 */

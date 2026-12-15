@@ -28,6 +28,8 @@ import org.jspecify.annotations.Nullable;
  *            従来の単数欄（参照が1件のときだけIDを返す）
  * @param albumIds
  *            紹介順の参照先ID（参照なしなら空）
+ * @param tags
+ *            公開記事に付いた検索用タグ
  * @param events
  *            記事で選択した催事の日程
  */
@@ -40,5 +42,6 @@ public record PublicAlbumArticleResponse(
         Instant publishedAt,
         @Nullable String albumId,
         List<String> albumIds,
-        List<ArticleEventSummary> events) implements PublicArticleResponse {
+        List<ArticleEventSummary> events,
+        List<PublicArticleTagResponse> tags) implements PublicArticleResponse {
 }

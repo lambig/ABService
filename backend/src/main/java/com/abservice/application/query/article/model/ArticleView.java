@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
  * </p>
  *
  * <p>
- * タグを埋めるのは詳細照会だけです。一覧照会では空になります（一覧はタグを出さず、タグを引く JOIN も発行しません）。
+ * 公開一覧はページ内のタグを別に取得します。管理一覧には含めません。
  * </p>
  *
  * @param articleId
@@ -45,7 +45,7 @@ import org.jspecify.annotations.Nullable;
  * @param eventDays
  *            記事で選んだ日程
  * @param tags
- *            記事に付いたタグの一覧。名前の昇順（詳細照会のみ。一覧照会では空）
+ *            記事に付いたタグの一覧。名前の昇順（管理一覧では空）
  */
 public record ArticleView(
         String articleId,

@@ -1,0 +1,143 @@
+---
+import type { PublicArticle } from '$lib/api/client';
+import { publicMonth } from '$lib/navigation/article-search';
+interface Props {
+  readonly articles: readonly PublicArticle[];
+}
+const { articles } = Astro.props;
+const months = Array.from(
+  new Set(articles.map((article) => publicMonth(article.publishedAt)).filter(Boolean)),
+)
+  .toSorted()
+  .toReversed();
+const tags = Array.from(
+  new Map(
+    articles.flatMap((article) =>
+      (article.tags ?? []).map((tag) => [tag.tagId, tag.name] as const),
+    ),
+  ),
+).toSorted((a, b) => a[1].localeCompare(b[1], 'ja'));
+---
+
+<form
+  hidden
+  data-article-search
+  action="/articles"
+  method="get"
+  class="mb-5 space-y-3 border-b pb-4 text-sm"
+>
+  <label class="flex items-center gap-3"
+    >公開月
+    <select name="month" class="min-w-0 rounded border bg-transparent px-3 py-2">
+      <option value="">すべての月</option>
+      {
+        months.map((month) => (
+          <option value={month}>
+            {month.slice(0, 4)}年{Number(month.slice(5))}月
+          </option>
+        ))
+      }
+    </select></label
+  >
+  {
+    tags.length > 0 && (
+      <fieldset>
+        <legend class="mb-2">
+          タグ<span class="text-muted-foreground ml-2 text-xs">選んだすべてのタグを含む</span>
+        </legend>
+        <div class="flex flex-wrap gap-2">
+          {tags.map(([id, name]) => (
+            <label class="has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground flex min-w-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5">
+              <input class="accent-primary" type="checkbox" name="tag" value={id} />
+              <span class="wrap-anywhere">{name}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    )
+  }
+  <div class="flex flex-wrap items-center gap-4">
+    <button type="submit" class="bg-primary text-primary-foreground rounded px-4 py-2 font-medium"
+      >絞り込む</button
+    ><a class="underline underline-offset-4" href="/articles">すべての記事</a>
+  </div>
+</form>
+<script>
+  import { searchEntries } from '$lib/navigation/article-search';
+  import { ARTICLES_PER_PAGE } from '$lib/navigation/pagination';
+  const filter = (form: HTMLFormElement): void => {
+    const params = new URLSearchParams(location.search);
+    const selected = params.getAll('tag');
+    const month = params.get('month') ?? '';
+    const monthInput = form.querySelector('select');
+    monthInput?.querySelectorAll('option').forEach((option) => {
+      option.toggleAttribute('selected', option.value === month);
+    });
+    const fields = Array.from(form.querySelectorAll<HTMLInputElement>('input[name=tag]'));
+    fields.forEach((field) => {
+      field.toggleAttribute('checked', selected.includes(field.value));
+    });
+    form.removeAttribute('hidden');
+    const results = document.querySelector<HTMLElement>('[data-filter-results]');
+    const template = document.querySelector<HTMLTemplateElement>('[data-other-articles]');
+    const original = document.querySelector<HTMLElement>('[data-article-pages]');
+    const show = (): void => {
+      const rows = [
+        ...Array.from(original?.querySelectorAll<HTMLLIElement>('li[data-month]') ?? []),
+        ...Array.from(template?.content.querySelectorAll<HTMLLIElement>('li[data-month]') ?? []),
+      ];
+      const ids = searchEntries(
+        rows.map((row) => ({
+          month: row.dataset.month ?? '',
+          tags: (row.dataset.tags ?? '').split(' ').filter(Boolean),
+        })),
+        params,
+      );
+      const total = Math.max(1, Math.ceil(ids.length / ARTICLES_PER_PAGE));
+      const requested = Number(params.get('page'));
+      const page =
+        Number.isInteger(requested) && requested >= 1 && requested <= total ? requested : 1;
+      const href = (number: number): string => {
+        const next = new URLSearchParams(params);
+        next.set('page', String(number));
+        return '/articles?' + next.toString();
+      };
+      const absentMonth = month !== '' && monthInput?.value !== month;
+      const missing = selected.some((id) => fields.every((field) => field.value !== id));
+      const status = results?.querySelector('p');
+      const description = missing
+        ? '選択したタグは現在使えません。'
+        : absentMonth
+          ? '指定した公開月の記事はありません。'
+          : ids.length === 0
+            ? '条件に合う記事はありません。'
+            : String(ids.length) + '件';
+      status?.replaceChildren(description);
+      results
+        ?.querySelector('ul')
+        ?.replaceChildren(
+          ...ids
+            .slice((page - 1) * ARTICLES_PER_PAGE, page * ARTICLES_PER_PAGE)
+            .flatMap((i) => rows[i]?.cloneNode(true) ?? []),
+        );
+      const nav = results?.querySelector('nav');
+      nav?.toggleAttribute('hidden', total === 1);
+      nav?.querySelector('span')?.replaceChildren(String(page) + ' / ' + String(total));
+      const setLink = (key: string, n: number): void => {
+        const link = nav?.querySelector('a[rel=' + key + ']');
+        link?.setAttribute('href', href(n));
+        link?.toggleAttribute('hidden', [n < 1, n > total].some(Boolean));
+      };
+      setLink('prev', page - 1);
+      setLink('next', page + 1);
+      original?.setAttribute('hidden', '');
+      results?.removeAttribute('hidden');
+    };
+    const apply =
+      results !== null && original !== null && [month !== '', selected.length > 0].some(Boolean)
+        ? show
+        : () => undefined;
+    apply();
+  };
+  document.querySelectorAll<HTMLFormElement>('[data-article-search]').forEach(filter);
+</script>

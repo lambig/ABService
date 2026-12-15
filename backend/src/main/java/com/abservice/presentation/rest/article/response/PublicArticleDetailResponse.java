@@ -75,7 +75,7 @@ public sealed interface PublicArticleDetailResponse
      * 記事に付いたタグ名の一覧（名前の昇順）
      *
      * <p>
-     * 公開サイトはタグ名を並べるだけで、タグを同定する用途を持たないためタグIDは返さない。
+     * 詳細は表示用の名前だけを返します。絞り込みに使うタグIDは公開一覧で返します。
      * </p>
      *
      * @return タグ名の一覧

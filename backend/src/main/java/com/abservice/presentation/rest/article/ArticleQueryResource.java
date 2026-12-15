@@ -1,5 +1,6 @@
 package com.abservice.presentation.rest.article;
 
+import java.util.List;
 import com.abservice.application.query.Audience;
 import com.abservice.application.query.article.GetArticleQuery;
 import com.abservice.application.query.article.GetArticleResult;
@@ -77,6 +78,10 @@ public class ArticleQueryResource {
      *            並び順のキー（未指定なら登録の新しい順）
      * @param direction
      *            並び順の向き（未指定ならキーごとの既定）
+     * @param month
+     *            公開月（YYYY-MM、日本時間）
+     * @param tag
+     *            すべて含むタグID（繰り返し指定）
      * @return 記事一覧
      */
     @GET
@@ -86,7 +91,9 @@ public class ArticleQueryResource {
             @QueryParam("page") @DefaultValue("0") int page,
             @QueryParam("size") @DefaultValue("20") int size,
             @QueryParam("sort") @Nullable String sort,
-            @QueryParam("direction") @Nullable String direction) {
+            @QueryParam("direction") @Nullable String direction,
+            @QueryParam("month") @Nullable String month,
+            @QueryParam("tag") List<String> tag) {
         return listArticlesService.query(
                 new ListArticlesQuery(
                         page,
@@ -95,7 +102,9 @@ public class ArticleQueryResource {
                         sort,
                         direction,
                         null,
-                        null))
+                        null,
+                        month,
+                        tag))
                 .map(ArticleQueryResponses::toPublicListResponse);
     }
 }

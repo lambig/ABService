@@ -1,5 +1,6 @@
 package com.abservice.presentation.rest.article;
 
+import com.abservice.presentation.rest.article.response.PublicArticleTagResponse;
 import com.abservice.presentation.rest.article.response.ArticleEventSummary;
 import com.abservice.presentation.rest.article.response.ArticleEventDetail;
 import com.abservice.presentation.rest.article.response.ArticleEventSelection;
@@ -181,14 +182,16 @@ final class ArticleQueryResponses {
                             .map(ArticleAlbumReferenceView::albumId)
                             .orElse(null),
                     publicAlbumIds(view),
-                    eventSummaries(view));
+                    eventSummaries(view),
+                    publicTags(view));
             case NOTE, NEWS, EVENT, OTHER -> new PublicPlainArticleResponse(
                     view.articleId(),
                     view.articleType(),
                     view.title(),
                     view.introShort(),
                     publicPublishedAt(view),
-                    eventSummaries(view));
+                    eventSummaries(view),
+                    publicTags(view));
         };
     }
 
@@ -295,6 +298,7 @@ final class ArticleQueryResponses {
                         row.visible()))
                 .toList();
     }
+
     private static Collection<List<ArticleEventView>> groups(ArticleView view) {
         return view.eventDays().stream().filter(ArticleEventView::visible)
                 .collect(
@@ -304,16 +308,20 @@ final class ArticleQueryResponses {
                                 Collectors.toUnmodifiableList()))
                 .values();
     }
+
     private static List<ArticleEventSummary> eventSummaries(ArticleView view) {
         return groups(view).stream().map(ArticleQueryResponses::summary).toList();
     }
+
     private static ArticleEventSummary summary(List<ArticleEventView> rows) {
         return new ArticleEventSummary(rows.getFirst().name(),
                 rows.stream().map(ArticleEventView::date).distinct().toList());
     }
+
     private static List<ArticleEventDetail> eventDetails(ArticleView view) {
         return groups(view).stream().map(ArticleQueryResponses::details).toList();
     }
+
     private static ArticleEventDetail details(List<ArticleEventView> rows) {
         final var item = rows.getFirst();
         return new ArticleEventDetail(
@@ -326,5 +334,9 @@ final class ArticleQueryResponses {
                                 row -> new ArticleEventDetail.DateAndSpace(Objects.requireNonNull(row.date()),
                                         row.spaceNumber()))
                         .distinct().toList());
+    }
+
+    private static List<PublicArticleTagResponse> publicTags(ArticleView view) {
+        return view.tags().stream().map(tag -> new PublicArticleTagResponse(tag.tagId(), tag.name())).toList();
     }
 }

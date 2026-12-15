@@ -15,6 +15,9 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
 import java.util.List;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.YearMonth;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -120,7 +123,7 @@ class ArticleTagRestIntegrationTest {
     }
 
     @Test
-    @DisplayName("一覧はタグの項目自体を返さない")
+    @DisplayName("管理一覧はタグの項目自体を返さない")
     void listDoesNotReturnTags() {
         final var articleId = createDraftArticle("タグ一覧非返却確認記事");
         addTag(articleId, uniqueName("一覧")).then().statusCode(201);
@@ -204,5 +207,43 @@ class ArticleTagRestIntegrationTest {
         return authorized().contentType(ContentType.JSON)
                 .body("{\"articleType\":\"NOTE\",\"title\":\"" + title + "\"}").when().post("/api/v1/articles")
                 .then().statusCode(201).extract().path("articleId");
+    }
+
+    @Test
+    @DisplayName("公開月と複数タグの積集合でページングし、非公開記事を除き、他のタグも返す")
+    void searchByMonthAndAllTags() {
+        final String first = createDraftArticle("両方");
+        final String second = createDraftArticle("片方");
+        final String draft = createDraftArticle("下書き");
+        final String a = uniqueName("新作");
+        final String b = uniqueName("催事");
+        final String aid = addTag(first, a).then().statusCode(201).extract().path("tagId");
+        final String bid = addTag(first, b).then().statusCode(201).extract().path("tagId");
+        addTag(first, uniqueName("試聴")).then().statusCode(201);
+        addTag(second, a).then().statusCode(201);
+        addTag(draft, a).then().statusCode(201);
+        addTag(draft, b).then().statusCode(201);
+        authorized().post("/api/v1/articles/" + first + "/publish").then().statusCode(200);
+        authorized().post("/api/v1/articles/" + second + "/publish").then().statusCode(200);
+        final String date = given().get("/api/v1/articles/" + first).then().statusCode(200).extract()
+                .path("publishedAt");
+        final var month = YearMonth.from(Instant.parse(date).atZone(ZoneId.of("Asia/Tokyo")));
+        final String endpoint = "/api/v1/articles";
+        given().queryParam("tag", aid).queryParam("size", 1).get(endpoint).then().statusCode(200)
+                .body("totalElements", equalTo(2)).body("totalPages", equalTo(2));
+        given().queryParam("month", month.toString()).queryParam(
+                "tag",
+                List.of(
+                        aid,
+                        bid,
+                        aid))
+                .get(endpoint).then().statusCode(200)
+                .body("totalElements", equalTo(1)).body("items[0].articleId", equalTo(first))
+                .body("items[0].tags.size()", equalTo(3)).body("items[0].tags.tagId", hasItem(bid));
+        given().queryParam("month", month.plusMonths(1).toString()).queryParam("tag", bid)
+                .get(endpoint).then().statusCode(200).body("items", empty());
+        given().queryParam("tag", List.of(aid, UUID.randomUUID().toString()))
+                .get(endpoint).then().statusCode(200).body("items", empty());
+        given().queryParam("month", "2026-13").get(endpoint).then().statusCode(400);
     }
 }
