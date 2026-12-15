@@ -57,4 +57,19 @@ public class EventOccurrenceDataSource implements PanacheRepositoryBase<EventOcc
             return Uni.createFrom().voidItem();
         });
     }
+
+    /** 掲載希望があり日付の決まった参加日を取得。終了判定前に同じ開催回の過去日を落とさない。 */
+    public Uni<List<UpcomingDayProjection>> upcomingDays() {
+        return sessionFactory.withSession(session -> session.createQuery("""
+                SELECT new com.abservice.infrastructure.persistence.datasource.UpcomingDayProjection(
+                   o.domainId, o.name, o.country, o.region, o.locality, o.timeZone,
+                   d.occursOn, d.participationStatus, d.spaceNumber)
+                FROM EventDayTableRecord d JOIN d.occurrence o
+                WHERE d.listingRequested = true AND d.occursOn IS NOT NULL
+                  AND d.participationStatus IN ('APPLIED','SELECTED','CONFIRMED')
+                  AND o.country IS NOT NULL AND o.region IS NOT NULL AND o.locality IS NOT NULL
+                  AND o.timeZone IS NOT NULL
+                ORDER BY d.occursOn, o.domainId, d.position
+                """, UpcomingDayProjection.class).getResultList());
+    }
 }

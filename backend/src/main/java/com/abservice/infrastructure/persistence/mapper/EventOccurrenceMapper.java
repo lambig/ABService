@@ -58,7 +58,8 @@ public final class EventOccurrenceMapper {
                                 country -> new EventLocation(
                                         country,
                                         record.getRegion(),
-                                        record.getLocality()))
+                                        record.getLocality(),
+                                        record.getTimeZone()))
                         .orElse(null),
                 record.getDays()
                         .stream()
@@ -75,6 +76,9 @@ public final class EventOccurrenceMapper {
                                 .orElse(null))
                 .setLocality(
                         location.map(EventLocation::locality)
+                                .orElse(null))
+                .setTimeZone(
+                        location.map(EventLocation::timeZone)
                                 .orElse(null));
     }
     private static EventDay toDay(EventDayTableRecord record) {

@@ -8,5 +8,6 @@ public record EventDetailResponse(String id,
         @Nullable String country,
         @Nullable String region,
         @Nullable String locality,
+        @Nullable String timeZone,
         List<EventDayResponse> days) {
 }

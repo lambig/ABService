@@ -106,3 +106,10 @@ export const listSiteContents = async (): Promise<readonly SiteContent[]> => {
   const response = await fetchPublic<Schemas['SiteContentListResponse']>('/api/v1/site-contents');
   return response.items;
 };
+/** 記事や作品がない申込済みの予定を含む。 */
+export const listUpcomingEvents = async (): Promise<
+  readonly Schemas['UpcomingEventResponse'][]
+> => {
+  const result = await fetchPublic<Schemas['UpcomingEventsResponse']>('/api/v1/events/upcoming');
+  return result.items;
+};

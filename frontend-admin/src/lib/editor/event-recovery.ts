@@ -1,4 +1,4 @@
-import type { EventDay, DayFields } from '$lib/api/events';
+import type { EventDay, DayFields, PlaceDraft } from '$lib/api/events';
 import { objectOf, stringsOf } from '$lib/editor/editor-recovery';
 export type DayDraft = Readonly<{
   date: string;
@@ -10,6 +10,7 @@ export type DayDraft = Readonly<{
 export type EventDayEdit = Readonly<{ id: string | null; draft: DayDraft }>;
 export type EventRecoveryValues = Readonly<{
   name: string;
+  place?: PlaceDraft | null;
   dayEdit: EventDayEdit | null;
   saveResultUnverified: boolean;
 }>;
@@ -62,9 +63,20 @@ const dayOf = (value: unknown): EventDayEdit | null => {
 export const eventRecoveryValues = (value: unknown): EventRecoveryValues | null => {
   const record = objectOf(value);
   const dayEdit = dayOf(record?.dayEdit);
-  return typeof record?.name === 'string' &&
+  const place = stringsOf(['country', 'region', 'locality', 'timeZone'], record?.place);
+  return [
+    record?.place === undefined,
+    record?.place === null,
+    place !== null && record?.dayEdit === null,
+  ].some(Boolean) &&
+    typeof record?.name === 'string' &&
     typeof record.saveResultUnverified === 'boolean' &&
     [record.dayEdit === null, dayEdit !== null].some(Boolean)
-    ? { name: record.name, dayEdit, saveResultUnverified: record.saveResultUnverified }
+    ? {
+        name: record.name,
+        ...(place === null ? {} : { place }),
+        dayEdit,
+        saveResultUnverified: record.saveResultUnverified,
+      }
     : null;
 };

@@ -5046,6 +5046,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/events/upcoming": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UpcomingEventsResponse"];
+                    };
+                };
+                /** @description 想定外の失敗 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events/{id}/days": {
         parameters: {
             query?: never;
@@ -6801,6 +6846,7 @@ export interface components {
             country: string | null;
             region: string | null;
             locality: string | null;
+            timeZone: string | null;
             days: components["schemas"]["EventDayResponse"][];
         };
         EventListResponse: {
@@ -7258,6 +7304,7 @@ export interface components {
             country?: string;
             region?: string;
             locality?: string;
+            timeZone?: string;
         };
         SiteContentListResponse: {
             items: components["schemas"]["SiteContentResponse"][];
@@ -7334,6 +7381,23 @@ export interface components {
             articleType: string;
             title: string;
             publicFlag: boolean;
+        };
+        UpcomingEventDayResponse: {
+            date: string;
+            status: string;
+            spaceNumber: string | null;
+        };
+        UpcomingEventResponse: {
+            name: string;
+            country: string;
+            region: string;
+            locality: string;
+            timeZone: string;
+            expiresAt: string;
+            days: components["schemas"]["UpcomingEventDayResponse"][];
+        };
+        UpcomingEventsResponse: {
+            items: components["schemas"]["UpcomingEventResponse"][];
         };
         UpdateAlbumRequest: {
             /** Format: int32 */

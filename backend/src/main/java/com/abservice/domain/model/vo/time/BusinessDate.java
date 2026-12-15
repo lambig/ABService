@@ -3,6 +3,8 @@ package com.abservice.domain.model.vo.time;
 import com.abservice.domain.model.vo.ValueObject;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Set;
 import java.util.Optional;
 
 /**
@@ -150,5 +152,13 @@ public record BusinessDate(LocalDate value) implements ValueObject<BusinessDate>
      */
     public static BusinessDate of(BusinessDateTime businessDateTime) {
         return new BusinessDate(businessDateTime.asLocalDate());
+    }
+
+    /** 暦日の計算に利用可能な地域別タイムゾーン。 */
+    private static final Set<String> ZONES = ZoneId.getAvailableZoneIds();
+
+    /** @return 指定したタイムゾーンで日付を扱えるか */
+    public static boolean supportsTimeZone(String name) {
+        return ZONES.contains(name);
     }
 }

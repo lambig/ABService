@@ -11,6 +11,8 @@
     createEvent,
     correctEventDay,
     getEvent,
+    writePlace,
+    type PlaceDraft,
     renameEvent,
     eventFailureText,
     EVENT_STATUS,
@@ -35,10 +37,11 @@
   let requestedId = $state<string | null>(
     untrack(() => (mode === 'edit' ? new URLSearchParams(location.search).get('eventId') : null)),
   );
-  type Confirmation = { readonly kind: 'reload' };
+  type Confirmation = { readonly kind: 'reload' | 'clear' };
   let session = $state<AdminSession | null>(null);
   let detail = $state<EventDetail | null>(null);
   let name = $state('');
+  let place = $state<PlaceDraft | null>(null);
   let dayEdit = $state<EventDayEdit | null>(null);
   let recoveryHandle = $state<RecoveryHandle | undefined>();
   let recoveryGeneration = $state(0);
@@ -78,8 +81,10 @@
       Boolean,
     ),
   );
-  const otherBlocked = $derived([blocked, nameDirty, dayEdit !== null].some(Boolean));
-  const nameDisabled = $derived([blocked, dayEdit !== null].some(Boolean));
+  const otherBlocked = $derived(
+    [blocked, nameDirty, dayEdit !== null, place !== null].some(Boolean),
+  );
+  const nameDisabled = $derived([blocked, dayEdit !== null, place !== null].some(Boolean));
 
   const acceptDetail = (value: EventDetail): void => {
     recoveryHandle?.clear();
@@ -89,6 +94,7 @@
     requestedId = value.id;
     name = value.name;
     dayEdit = null;
+    place = null;
     ready = true;
     recovery = 'none';
     saveResultUnverified = false;
@@ -204,6 +210,18 @@
                   : correctEventDay(current, target, edit.id, dayFieldsOf(edit.draft)),
               ));
   };
+  const changePlace = (value: PlaceDraft | null): void => {
+    const current = session;
+    const target = detail;
+    confirmation = null;
+    void (current === null
+      ? undefined
+      : target === null
+        ? undefined
+        : blocked
+          ? undefined
+          : save(current, () => writePlace(current, target, value)));
+  };
   const reload = (): void => {
     const current = session;
     const id = detail?.id ?? requestedId;
@@ -213,6 +231,7 @@
   const restoreInput = (snapshot: RecoverySnapshot<EventRecoveryValues>): void => {
     name = snapshot.values.name;
     dayEdit = snapshot.values.dayEdit;
+    place = snapshot.values.place ?? null;
     saveResultUnverified = snapshot.values.saveResultUnverified;
     recovery = saveResultUnverified
       ? 'uncertain'
@@ -228,6 +247,7 @@
     detail = null;
     name = '';
     dayEdit = null;
+    place = null;
     activity = 'idle';
     ready = requestedId === null;
     recovery = 'none';
@@ -271,7 +291,12 @@
       <EditorRecovery
         bind:this={recoveryHandle}
         identity={{ editor: 'event', target: detail?.id ?? null }}
-        values={{ name, dayEdit, saveResultUnverified }}
+        values={{
+          name,
+          dayEdit,
+          place: place === null ? null : { ...place },
+          saveResultUnverified,
+        }}
         revision={detail?.revision ?? null}
         decode={eventRecoveryValues}
         onRestore={restoreInput}
@@ -296,7 +321,113 @@
     >
   </form>
   {#if detail !== null}
-    {#if nameDirty}<p>日程を変更する前に、開催回名を保存してください。</p>{/if}
+    {@const saved = detail}
+    <section class="border-border my-6 space-y-3 border-t pt-5" aria-label="開催地">
+      <h2 class="text-lg font-medium">開催地</h2>
+      <p class="text-sm">全日程に共通です。参加予定の掲載には開催地とタイムゾーンが必要です。</p>
+      {#if saved.country !== null}
+        <p class="wrap-anywhere">
+          {saved.country} / {saved.region} / {saved.locality} / {saved.timeZone ?? '時間帯未登録'}
+        </p>
+      {/if}
+      {#if place === null}
+        <Button
+          type="button"
+          variant="outline"
+          disabled={otherBlocked}
+          onclick={() => {
+            place = {
+              country: saved.country ?? 'JP',
+              region: saved.region ?? '',
+              locality: saved.locality ?? '',
+              timeZone: saved.country === 'JP' ? '' : (saved.timeZone ?? ''),
+            };
+          }}>{saved.country === null ? '開催地を登録' : '開催地を訂正'}</Button
+        >
+        {#if saved.country !== null}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={otherBlocked}
+            onclick={() => {
+              confirmation = { kind: 'clear' };
+            }}>開催地を解除</Button
+          >
+        {/if}
+      {:else}
+        <form
+          class="space-y-4"
+          onsubmit={(event) => {
+            event.preventDefault();
+            const current = place;
+            const submit =
+              current === null
+                ? () => undefined
+                : () => {
+                    changePlace(current);
+                  };
+            submit();
+          }}
+        >
+          <fieldset disabled={blocked} class="grid gap-3 sm:grid-cols-2">
+            <label
+              >国コード（英字2文字）<input
+                class="border-input bg-background mt-1 block w-full rounded-md border px-3 py-2"
+                required
+                maxlength="2"
+                pattern="[A-Za-z][A-Za-z]"
+                value={place.country}
+                oninput={(event) => {
+                  const country = event.currentTarget.value.toUpperCase();
+                  place = place === null ? null : { ...place, country, timeZone: '' };
+                }}
+              /></label
+            >
+            <label
+              >都道府県・州など<input
+                class="border-input bg-background mt-1 block w-full rounded-md border px-3 py-2"
+                required
+                maxlength="255"
+                bind:value={place.region}
+              /></label
+            >
+            <label
+              >市・郡など<input
+                class="border-input bg-background mt-1 block w-full rounded-md border px-3 py-2"
+                required
+                maxlength="255"
+                bind:value={place.locality}
+              /></label
+            >
+            {#if place.country === 'JP'}<p>タイムゾーン<br />Asia/Tokyo（日本時間）</p>
+            {:else}
+              <label
+                >タイムゾーン<input
+                  class="border-input bg-background mt-1 block w-full rounded-md border px-3 py-2"
+                  list="zones"
+                  placeholder="Europe/Dublin"
+                  bind:value={place.timeZone}
+                /></label
+              >
+              <datalist id="zones"
+                >{#each Intl.supportedValuesOf('timeZone') as zone (zone)}<option value={zone}
+                  ></option>{/each}</datalist
+              >
+            {/if}
+          </fieldset>
+          <Button type="submit" disabled={blocked}>開催地を保存</Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={blocked}
+            onclick={() => {
+              place = null;
+            }}>開催地の編集をやめる</Button
+          >
+        </form>
+      {/if}
+    </section>
+    {#if nameDirty}<p>開催地や日程を変更する前に、開催回名を保存してください。</p>{/if}
     <section class="border-border my-6 space-y-4 border-t pt-5" aria-label="日程と参加">
       <h2 class="text-lg font-medium">日程と参加</h2>
       <p class="text-sm">
@@ -432,15 +563,21 @@
 {/if}
 <ConfirmDialog
   open={confirmation !== null}
-  title="最新の内容を読み込む"
-  description="現在の未保存入力を破棄して、保存済みの最新内容へ置き換えます。"
-  confirmLabel="入力を破棄して読み込む"
+  title={confirmation?.kind === 'clear' ? '開催地を解除しますか？' : '最新の内容を読み込む'}
+  description={confirmation?.kind === 'clear'
+    ? '開催地を解除すると、日程は残り、参加予定の掲載対象から外れます。'
+    : '現在の未保存入力を破棄して、保存済みの最新内容へ置き換えます。'}
+  confirmLabel={confirmation?.kind === 'clear' ? '解除する' : '入力を破棄して読み込む'}
   confirmDisabled={[busy, session === null].some(Boolean)}
   cancelDisabled={busy}
   running={false}
   failureMessage={null}
   onRetry={null}
-  onConfirm={reload}
+  onConfirm={confirmation?.kind === 'clear'
+    ? () => {
+        changePlace(null);
+      }
+    : reload}
   onCancel={() => {
     confirmation = null;
   }}

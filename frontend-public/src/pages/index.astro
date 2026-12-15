@@ -1,4 +1,5 @@
 ---
+import UpcomingEvents from '$components/UpcomingEvents.astro';
 import ArticleList from '$components/ArticleList.astro';
 import SiteNav from '$components/SiteNav.astro';
 import { listArticles } from '$lib/api/client';
@@ -36,6 +37,8 @@ const articles = (await listArticles()).slice(0, ARTICLE_COUNT);
       <div class="prose-body py-6" set:html={introductionHtml} />
     )
   }
+
+  <UpcomingEvents />
 
   <section class="space-y-4 py-6">
     <h2 class="text-lg font-medium">記事</h2>

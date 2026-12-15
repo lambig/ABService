@@ -89,7 +89,8 @@ public class EventCommandResource {
                         new EventEditTarget(id, request.expectedRevision()),
                         request.country(),
                         request.region(),
-                        request.locality()))
+                        request.locality(),
+                        request.timeZone()))
                 .map(EventCommandResource::detail);
     }
 

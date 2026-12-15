@@ -5,6 +5,7 @@ import com.abservice.domain.model.vo.ValueObject;
 import com.abservice.lib.ErrorResult;
 import com.abservice.lib.Result;
 import java.util.Locale;
+import com.abservice.domain.model.vo.time.BusinessDate;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -21,8 +22,11 @@ import org.jspecify.annotations.Nullable;
  *            都道府県・州など
  * @param locality
  *            市・郡など
+ * @param timeZone
+ *            開催地の地域別タイムゾーン。海外で未登録の場合は掲載しない
  */
-public record EventLocation(String country, String region, String locality) implements ValueObject<EventLocation> {
+public record EventLocation(String country, String region, String locality,
+        @Nullable String timeZone) implements ValueObject<EventLocation> {
     /** 国コードの許容値。 */
     private static final Set<String> COUNTRIES = Locale.getISOCountries(Locale.IsoCountryCode.PART1_ALPHA2);
     /** 空白、制御、書式文字以外の文字。 */
@@ -30,12 +34,26 @@ public record EventLocation(String country, String region, String locality) impl
     /** 地域名と市郡名それぞれの最大長。 */
     private static final int MAX_LENGTH = 255;
 
+    public EventLocation(
+            String country,
+            String region,
+            String locality) {
+        this(
+                country,
+                region,
+                locality,
+                defaultZone(country));
+    }
+
     public EventLocation {
+        timeZone = Optional.ofNullable(timeZone)
+                .orElse(defaultZone(country));
         Result.zip(
                 countryCode(country),
                 place("region", region),
                 place("locality", locality),
-                (_, _, _) -> true)
+                zone(country, timeZone),
+                (_, _, _, _) -> true)
                 .resolve(Policy::illegalArgument);
     }
 
@@ -54,11 +72,51 @@ public record EventLocation(String country, String region, String locality) impl
             @Nullable String country,
             @Nullable String region,
             @Nullable String locality) {
+        return fromInput(
+                country,
+                region,
+                locality,
+                defaultZone(country));
+    }
+
+    public static Result<EventLocation> fromInput(
+            @Nullable String country,
+            @Nullable String region,
+            @Nullable String locality,
+            @Nullable String timeZone) {
         return Result.zip(
                 countryCode(country),
                 place("region", region),
                 place("locality", locality),
-                EventLocation::new);
+                zone(country, timeZone),
+                (code, area, city, zoneId) -> new EventLocation(
+                        code,
+                        area,
+                        city,
+                        zoneId.orElse(null)));
+    }
+
+    private static @Nullable String defaultZone(@Nullable String country) {
+        return "JP".equals(country)
+                ? "Asia/Tokyo"
+                : null;
+    }
+
+    private static Result<Optional<String>> zone(@Nullable String country, @Nullable String input) {
+        return Policy.<Optional<String>>of(
+                zoneId -> zoneId.map(
+                        name -> "JP".equals(country)
+                                ? "Asia/Tokyo".equals(name)
+                                : BusinessDate.supportsTimeZone(name))
+                        .orElse(true),
+                new ErrorResult(
+                        "timeZone",
+                        "Expected a time zone of the event location",
+                        "EVENT_TIME_ZONE_INVALID"))
+                .verify(
+                        Optional.ofNullable(input)
+                                .or(() -> Optional.ofNullable(defaultZone(country))),
+                        Function.identity());
     }
 
     private static Result<String> countryCode(@Nullable String code) {

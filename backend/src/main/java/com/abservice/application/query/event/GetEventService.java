@@ -43,6 +43,7 @@ public class GetEventService implements QueryService<GetEventQuery, EventDetailV
                 value.getCountry(),
                 value.getRegion(),
                 value.getLocality(),
+                value.getTimeZone(),
 
                 value.getDays()
                         .stream()

@@ -9,7 +9,8 @@ import com.abservice.domain.model.vo.event.EventLocation;
 public record SetEventLocationInput(EventEditTarget target,
         @Nullable String country,
         @Nullable String region,
-        @Nullable String locality) implements CommandService.Input<SetEventLocationInput> {
+        @Nullable String locality,
+        @Nullable String timeZone) implements CommandService.Input<SetEventLocationInput> {
     public Policy<SetEventLocationInput> policy() {
         return new InputPolicy<>(SetEventLocationInput::parsed);
     }
@@ -21,6 +22,7 @@ public record SetEventLocationInput(EventEditTarget target,
         return EventLocation.fromInput(
                 country,
                 region,
-                locality);
+                locality,
+                timeZone);
     }
 }

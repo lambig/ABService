@@ -56,7 +56,8 @@ class PublicDataGenerationIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"album", "track", "track_tune", "tune", "album_external_audio", "article",
-            "article_album_reference", "article_tag", "article_tag_link", "site_content"})
+            "article_album_reference", "article_tag", "article_tag_link", "site_content",
+            "event_occurrence", "event_day"})
     @DisplayName("公開Queryの全参照表の更新・削除・TRUNCATEは世代を変更する")
     void allDependenciesAdvance(String table) throws SQLException {
         try (var connection = connection(); var statement = connection.createStatement()) {
@@ -94,9 +95,7 @@ class PublicDataGenerationIntegrationTest {
                                                 -- 記事の頒布参照は管理詳細と更新だけで使う。
                                                 'article_distribution_reference',
                                                 -- 分類と原作名は管理画面と印刷だけで使い、公開Queryへは渡さない。
-                                                'album_classification', 'arrangement_source',
-                                                -- 開催回と日別参加も公開Queryへ未接続。
-                                                'event_occurrence', 'event_day')
+                                                'album_classification', 'arrangement_source')
                           AND NOT EXISTS (
                             SELECT 1 FROM pg_trigger g
                             WHERE g.tgrelid = ('public.' || t.tablename)::regclass
@@ -149,8 +148,8 @@ class PublicDataGenerationIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"distribution_occasion", "distribution_line", "event_occurrence", "event_day"})
-    @DisplayName("管理用の頒布条件・催事・参加は公開Queryの世代を変更しない")
+    @ValueSource(strings = {"distribution_occasion", "distribution_line"})
+    @DisplayName("管理用の頒布条件は公開Queryの世代を変更しない")
     void managementRecordsDoNotAdvancePublicGeneration(String table) throws SQLException {
         final String initial = generation();
         try (var connection = connection(); var statement = connection.createStatement()) {

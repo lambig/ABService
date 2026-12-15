@@ -15,6 +15,7 @@ const DETAIL: EventDetail = {
   country: null,
   region: null,
   locality: null,
+  timeZone: null,
   days: [
     {
       id: 'day-1',
@@ -120,6 +121,47 @@ describe('開催回の編集', () => {
     expect(screen.getByLabelText('不参加理由')).toHaveProperty('value', 'CANCELLED_BY_USER');
     expect(screen.getByRole('button', { name: '日程を保存' })).toHaveProperty('disabled', false);
   });
+  it('再認証しても開催地の未保存入力と編集開始世代を維持する', async () => {
+    render(EventEditor, { mode: 'edit' });
+    await userEvent.click(await screen.findByRole('button', { name: '開催地を登録' }));
+    await userEvent.type(screen.getByLabelText('都道府県・州など'), '北海道');
+    await userEvent.type(screen.getByLabelText('市・郡など'), '釧路市');
+    expect(screen.getByRole('button', { name: '日程を編集' })).toHaveProperty('disabled', true);
+    vi.mocked(requestJson).mockResolvedValueOnce({
+      kind: 'unauthorized',
+      status: 401,
+    });
+    await userEvent.click(screen.getByRole('button', { name: '開催地を保存' }));
+    await userEvent.type(await screen.findByLabelText('管理APIの鍵'), 'test-key');
+    vi.mocked(requestJson).mockResolvedValueOnce({
+      kind: 'ok',
+      value: {
+        token: 'abs_session_new',
+        expiresAt: new Date(Date.now() + 1_800_000).toISOString(),
+      },
+    });
+    await userEvent.click(screen.getByRole('button', { name: '開く' }));
+    await waitFor(() => {
+      expect(screen.queryByLabelText('管理APIの鍵')).toBeNull();
+    });
+    expect(screen.getByLabelText('市・郡など')).toHaveProperty('value', '釧路市');
+    expect(screen.getByRole('button', { name: '開催地を保存' })).toHaveProperty('disabled', false);
+    expect(requestJson).toHaveBeenCalledTimes(3);
+    await userEvent.click(screen.getByRole('button', { name: '開催地を保存' }));
+    expect(requestJson).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        body: JSON.stringify({
+          expectedRevision: 7,
+          country: 'JP',
+          region: '北海道',
+          locality: '釧路市',
+          timeZone: 'Asia/Tokyo',
+        }),
+      }),
+    );
+  });
+
   it('再認証しても日程の未保存入力と編集開始世代を維持する', async () => {
     render(EventEditor, { mode: 'edit' });
     await userEvent.click(await screen.findByRole('button', { name: '日程を編集' }));

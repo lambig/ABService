@@ -96,6 +96,7 @@ function fixture(spec) {
         totalPages: Math.ceil(items.length / size), totalElements: items.length }; };
     const value = url.pathname === '/api/v1/albums' ? page(albumSummaries)
       : url.pathname === '/api/v1/articles' ? page(articleSummaries)
+      : url.pathname === '/api/v1/events/upcoming' ? { items: [] }
       : url.pathname === '/api/v1/site-contents' ? { items: [{ key: 'site.name', content: 'Synthetic site', contentFormat: 'PLAIN_TEXT' }] }
       : url.pathname.startsWith('/api/v1/albums/') ? albums.get(url.pathname.split('/').at(-1))
       : url.pathname.startsWith('/api/v1/articles/') ? articles.get(url.pathname.split('/').at(-1)) : undefined;

@@ -19,6 +19,7 @@ final class EventResponses {
                 value.country(),
                 value.region(),
                 value.locality(),
+                value.timeZone(),
                 value.days()
                         .stream()
                         .map(EventResponses::day)
