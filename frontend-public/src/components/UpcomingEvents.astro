@@ -12,7 +12,7 @@ const calendar = new Intl.DateTimeFormat('ja-JP', {
 const dayLabel = (date: string): string => calendar.format(new Date(date + 'T00:00:00Z'));
 const state = (status: string): string =>
   status === 'APPLIED' ? '申込済み' : status === 'SELECTED' ? '当選' : '参加確定';
-// Instant の5桁年（最終参加日が9999年末）を Date.parse の符号付き6桁にする。
+/** 最終参加日が9999年末だと Instant の5桁年を Date.parse が読めないため、符号付き6桁にする。 */
 const expiry = (iso: string): string => iso.replace(/^\+(\d{5})-/, '+0$1-');
 const MAX_OCCURRENCES = 5;
 ---
