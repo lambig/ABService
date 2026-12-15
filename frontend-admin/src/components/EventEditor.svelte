@@ -291,7 +291,12 @@
       <EditorRecovery
         bind:this={recoveryHandle}
         identity={{ editor: 'event', target: detail?.id ?? null }}
-        values={{ name, dayEdit, place, saveResultUnverified }}
+        values={{
+          name,
+          dayEdit,
+          place: place === null ? null : { ...place },
+          saveResultUnverified,
+        }}
         revision={detail?.revision ?? null}
         decode={eventRecoveryValues}
         onRestore={restoreInput}
