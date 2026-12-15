@@ -588,13 +588,12 @@
     color: #bf361d;
   }
   .fresh h3 span {
-    position: absolute;
-    top: 1.5mm;
-    left: -1mm;
-    transform: rotate(-7deg);
+    display: inline-block;
+    margin-right: 1.5mm;
+    vertical-align: middle;
     color: white;
     background: #bf361d;
-    padding: 0.4mm 1.2mm;
+    padding: 0.2mm 1.1mm;
     font-size: 8pt;
     border: 0.3mm solid white;
     outline: 0.25mm solid #bf361d;

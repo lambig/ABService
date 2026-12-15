@@ -201,11 +201,21 @@ test('お品書きは掲載対象を調整し、元情報の変更を再確認�
       .locator('.catalog')
       .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length);
   expect(await columns()).toBe(4);
+  const fresh = page.getByLabel('新作', { exact: true }).nth(1);
+  const sameWork = page.getByRole('combobox', { name: '紹介文' }).nth(1);
+  await fresh.check();
+  await sameWork.selectOption('shared');
+  const featured = paper.locator('.work').nth(1);
+  await expect(featured).toContainText(intro.introShort);
+  const coverBox = await featured.locator('img').boundingBox();
+  const badgeBox = await featured.getByText('新作', { exact: true }).boundingBox();
+  expect(coverBox && badgeBox && coverBox.y + coverBox.height <= badgeBox.y).toBe(true);
+  await expect(print).toBeEnabled();
+  await sameWork.selectOption('');
   for (const i of [19, 18, 17, 16, 15]) await include.nth(i).uncheck();
   await expect(print).toBeEnabled();
   await expect(paper.locator('img')).toHaveCount(15);
   expect(await columns()).toBe(3);
-  await page.getByLabel('新作', { exact: true }).nth(1).check();
   const source = page.getByRole('combobox', { name: '紹介文' }).first();
   await source.selectOption({ label: '見出しなし 試験用の短文' });
   await expect(paper).toContainText('試験用の短文');
