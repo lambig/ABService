@@ -15,6 +15,15 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
 import java.util.List;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import org.eclipse.microprofile.config.ConfigProvider;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.YearMonth;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -120,7 +129,7 @@ class ArticleTagRestIntegrationTest {
     }
 
     @Test
-    @DisplayName("一覧はタグの項目自体を返さない")
+    @DisplayName("管理一覧はタグの項目自体を返さない")
     void listDoesNotReturnTags() {
         final var articleId = createDraftArticle("タグ一覧非返却確認記事");
         addTag(articleId, uniqueName("一覧")).then().statusCode(201);
@@ -204,5 +213,92 @@ class ArticleTagRestIntegrationTest {
         return authorized().contentType(ContentType.JSON)
                 .body("{\"articleType\":\"NOTE\",\"title\":\"" + title + "\"}").when().post("/api/v1/articles")
                 .then().statusCode(201).extract().path("articleId");
+    }
+
+    @Test
+    @DisplayName("公開月と複数タグの積集合でページングし、非公開記事を除き、他のタグも返す")
+    void searchByMonthAndAllTags() {
+        final String first = createDraftArticle("両方");
+        final String second = createDraftArticle("片方");
+        final String draft = createDraftArticle("下書き");
+        final String a = uniqueName("新作");
+        final String b = uniqueName("催事");
+        final String aid = addTag(first, a).then().statusCode(201).extract().path("tagId");
+        final String bid = addTag(first, b).then().statusCode(201).extract().path("tagId");
+        addTag(first, uniqueName("試聴")).then().statusCode(201);
+        addTag(second, a).then().statusCode(201);
+        addTag(draft, a).then().statusCode(201);
+        addTag(draft, b).then().statusCode(201);
+        authorized().post("/api/v1/articles/" + first + "/publish").then().statusCode(200);
+        authorized().post("/api/v1/articles/" + second + "/publish").then().statusCode(200);
+        final String date = given().get("/api/v1/articles/" + first).then().statusCode(200).extract()
+                .path("publishedAt");
+        final var month = YearMonth.from(Instant.parse(date).atZone(ZoneId.of("Asia/Tokyo")));
+        final String endpoint = "/api/v1/articles";
+        given().queryParam("tag", aid).queryParam("size", 1).get(endpoint).then().statusCode(200)
+                .body("totalElements", equalTo(2)).body("totalPages", equalTo(2));
+        given().queryParam("month", month.toString()).queryParam(
+                "tag",
+                List.of(
+                        aid,
+                        bid,
+                        aid))
+                .get(endpoint).then().statusCode(200)
+                .body("totalElements", equalTo(1)).body("items[0].articleId", equalTo(first))
+                .body("items[0].tags.size()", equalTo(3)).body("items[0].tags.tagId", hasItem(bid));
+        given().queryParam("month", month.plusMonths(1).toString()).queryParam("tag", bid)
+                .get(endpoint).then().statusCode(200).body("items", empty());
+        given().queryParam("tag", List.of(aid, UUID.randomUUID().toString()))
+                .get(endpoint).then().statusCode(200).body("items", empty());
+        given().queryParam("month", "2026-13").get(endpoint).then().statusCode(400);
+    }
+
+    @Test
+    @DisplayName("件数取得後に別接続でタグを外しても検索条件と返すタグは同じ時点になる")
+    void tagsStayConsistentDuringSearch() throws Exception {
+        final String article = createDraftArticle("照会中の訂正");
+        final String a = addTag(article, uniqueName("新作")).then().statusCode(201).extract().path("tagId");
+        final String b = addTag(article, uniqueName("催事")).then().statusCode(201).extract().path("tagId");
+        authorized().post("/api/v1/articles/" + article + "/publish").then().statusCode(200);
+        final String endpoint = "/api/v1/articles";
+        final var config = ConfigProvider.getConfig();
+        try (var db = DriverManager.getConnection(
+                config.getValue("quarkus.datasource.jdbc.url", String.class),
+                config.getValue("quarkus.datasource.username", String.class),
+                config.getValue("quarkus.datasource.password", String.class));
+                var statement = db.createStatement()) {
+            db.setAutoCommit(false);
+            // 件数とタグの間の催事照会だけを止める。
+            statement.execute("LOCK TABLE article_event_day IN ACCESS EXCLUSIVE MODE");
+            final var response = CompletableFuture.supplyAsync(
+                    () -> given().queryParam("tag", List.of(a, b)).get(endpoint));
+            awaitEventQuery(statement);
+            try (var remove = db.prepareStatement(
+                    "DELETE FROM article_tag_link WHERE article_tag_id IN "
+                            + "(SELECT article_tag_id FROM article_tag WHERE domain_id=?)")) {
+                remove.setString(1, b);
+                assertThat(remove.executeUpdate()).isOne();
+            }
+            db.commit();
+            response.get(10, TimeUnit.SECONDS).then().statusCode(200)
+                    .body("totalElements", equalTo(1)).body("items[0].tags.tagId", hasItem(a))
+                    .body("items[0].tags.tagId", hasItem(b));
+        }
+        given().queryParam("tag", List.of(a, b)).get(endpoint).then().statusCode(200)
+                .body("totalElements", equalTo(0)).body("items", empty());
+    }
+
+    private static void awaitEventQuery(Statement statement) throws SQLException {
+        final long start = System.nanoTime();
+        boolean waiting = false;
+        while (!waiting && System.nanoTime() - start < TimeUnit.SECONDS.toNanos(10)) {
+            statement.execute("SELECT pg_sleep(0.02)");
+            try (var rows = statement.executeQuery(
+                    "SELECT 1 FROM pg_locks WHERE relation='article_event_day'::regclass AND NOT granted "
+                            + "AND pg_backend_pid()=ANY(pg_blocking_pids(pid))")) {
+                waiting = rows.next();
+            }
+        }
+        assertThat(waiting).as("一覧の催事照会がロックを待っている").isTrue();
     }
 }

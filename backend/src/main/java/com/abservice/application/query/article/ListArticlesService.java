@@ -1,5 +1,7 @@
 package com.abservice.application.query.article;
 
+import com.abservice.application.query.Audience;
+import com.abservice.infrastructure.persistence.datasource.ArticleTagProjection;
 import com.abservice.infrastructure.persistence.datasource.ArticleEventProjection;
 import com.abservice.application.exception.Failure;
 import com.abservice.application.exception.FailureContract;
@@ -42,6 +44,12 @@ public class ListArticlesService implements QueryService<ListArticlesQuery, List
     @Override
     public Uni<ListArticlesResult> query(ListArticlesQuery query) {
         final var validated = query.asValidated();
+        return validated.audience() == Audience.PUBLIC
+                ? dataSource.inPublicSnapshot(() -> list(validated))
+                : list(validated);
+    }
+
+    private Uni<ListArticlesResult> list(ListArticlesQuery.ValidatedQuery validated) {
         final var page = validated.page();
         final var size = validated.size();
         final var panacheQuery = dataSource.pagedQuery(
@@ -50,7 +58,9 @@ public class ListArticlesService implements QueryService<ListArticlesQuery, List
                 AudienceVisibility.of(validated.audience()),
                 validated.sort(),
                 validated.albumId(),
-                validated.publicFlag());
+                validated.publicFlag(),
+                validated.filters());
+        final boolean includeTags = validated.audience() == Audience.PUBLIC;
         return panacheQuery.list()
                 .flatMap(
                         items -> panacheQuery.count()
@@ -61,12 +71,21 @@ public class ListArticlesService implements QueryService<ListArticlesQuery, List
                                                 PageCounts.totalPages(count, size))))
                 .flatMap(
                         tuple -> dataSource.eventDays(tuple.getItem1())
-                                .map(
-                                        rows -> withDays(
-                                                tuple,
-                                                page,
-                                                size,
-                                                rows)));
+                                .flatMap(
+                                        rows -> tags(tuple.getItem1(), includeTags)
+                                                .map(
+                                                        links -> withDays(
+                                                                tuple,
+                                                                page,
+                                                                size,
+                                                                rows,
+                                                                links))));
+    }
+
+    private Uni<List<ArticleTagProjection>> tags(List<ArticleTableRecord> articles, boolean includeTags) {
+        return includeTags
+                ? dataSource.fetchPageTags(articles)
+                : Uni.createFrom().item(List.of());
     }
 
     static ListArticlesResult toResult(
@@ -77,20 +96,21 @@ public class ListArticlesService implements QueryService<ListArticlesQuery, List
                 tuple,
                 page,
                 size,
+                List.of(),
                 List.of());
     }
+
     private static ListArticlesResult withDays(
             Tuple3<List<ArticleTableRecord>, Long, Integer> tuple,
             int page,
             int size,
-            List<ArticleEventProjection> rows) {
+            List<ArticleEventProjection> rows, List<ArticleTagProjection> links) {
         return new ListArticlesResult(
                 tuple.getItem1().stream().map(
-                        item -> ArticleViewMapper.withDays(
+                        item -> ArticleViewMapper.summary(
                                 item,
                                 rows,
-                                false,
-                                false))
+                                links))
                         .toList(),
                 page,
                 size,

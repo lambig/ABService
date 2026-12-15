@@ -85,7 +85,7 @@ test.describe('記事の一覧', () => {
     const card = page.getByRole('link').filter({ hasText: albumArticle.title });
     await expect(card).toBeVisible();
     await expect(card).toContainText(albumArticle.introShort);
-    const date = card.locator('time[datetime]');
+    const date = card.locator('time[datetime*="T"]');
     await expect(date).toBeVisible();
     const instant = await attributeOf(date, 'datetime');
     const label = await date.innerText();
@@ -98,7 +98,7 @@ test.describe('記事の一覧', () => {
     /* 種別は詳細に出さない（#346）。完全一致で見るのは、同じ語がフィクスチャのタイトルにも現れるため */
     await expect(page.getByText(ALBUM_TYPE_LABEL, { exact: true })).toHaveCount(0);
     /* 記事の見出しの中の日付を見る。参照先の作品も初出イベントの日付を持つため */
-    const published = page.locator('[data-article-header] time[datetime]');
+    const published = page.locator('[data-article-header] time[datetime*="T"]');
     await expect(published).toBeVisible();
     await expect(published).toHaveAttribute('datetime', instant);
     await expect(published).toHaveText(label);
@@ -107,6 +107,35 @@ test.describe('記事の一覧', () => {
     ).toBeVisible();
     await expect(page.getByText(albumArticle.body.lead)).toBeVisible();
     await capture(page, '10-article-detail');
+  });
+
+  test('公開月と2つのタグを選び、同じURLから絞り込み結果を開ける', async ({ page }) => {
+    await page.goto('/articles');
+    const month = page.getByLabel('公開月');
+    const first = page.getByRole('link').filter({ hasText: albumArticle.title });
+    const instant = await attributeOf(first.locator('time[datetime*="T"]'), 'datetime');
+    const key = new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'Asia/Tokyo',
+      year: 'numeric',
+      month: '2-digit',
+    }).format(new Date(instant));
+    await month.selectOption(key);
+    const a = page.getByRole('checkbox', { name: albumArticle.tags[0] });
+    const b = page.getByRole('checkbox', { name: albumArticle.tags[1] });
+    await a.check();
+    await b.check();
+    await page.getByRole('button', { name: '絞り込む' }).click();
+    await expect(page.getByRole('status')).toHaveText('1件');
+    const criteria = new URL(page.url()).searchParams;
+    expect(criteria.get('month')).toBe(key);
+    expect(criteria.getAll('tag')).toHaveLength(2);
+    await page.reload();
+    await expect(a).toBeChecked();
+    await expect(b).toBeChecked();
+    await expect(month).toHaveValue(key);
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText([albumArticle.title]);
+    await page.getByRole('link', { name: 'すべての記事' }).click();
+    await expect(page.getByRole('heading', { level: 2 })).toHaveCount(firstPageTitles.length);
   });
 
   test('1ページ目に、公開日の降順で20件が並ぶ', async ({ page }) => {

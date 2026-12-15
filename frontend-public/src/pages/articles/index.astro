@@ -1,4 +1,5 @@
 ---
+import ArticleSearch from '$components/ArticleSearch.astro';
 import ArticleList from '$components/ArticleList.astro';
 import Pagination from '$components/Pagination.astro';
 import SiteNav from '$components/SiteNav.astro';
@@ -10,7 +11,8 @@ import BaseLayout from '$layouts/BaseLayout.astro';
  * 公開中の記事はビルド時に取得して焼き込む（DECISIONS 24 / #125）。並び順は listArticles が決める。
  * 日付を軸にした導線とタグの絞り込みは #210。
  */
-const pages = paginate(await listArticles(), ARTICLES_PER_PAGE);
+const all = await listArticles();
+const pages = paginate(all, ARTICLES_PER_PAGE);
 
 /** 1ページ目は一覧の起点に置く。2ページ目以降は pages/[page] が受け持つ */
 const articles = pages[0] ?? [];
@@ -21,7 +23,26 @@ const articles = pages[0] ?? [];
 
   <h1 class="py-6 text-3xl font-semibold">記事</h1>
 
-  <ArticleList articles={articles} />
+  <ArticleSearch articles={all} />
+  <div data-article-pages>
+    <ArticleList articles={articles} searchable />
 
-  <Pagination currentPage={1} totalPages={pages.length} hrefOf={articlesPageHref} />
+    <Pagination currentPage={1} totalPages={pages.length} hrefOf={articlesPageHref} />
+  </div>
+  {
+    all.length > ARTICLES_PER_PAGE && (
+      <template data-other-articles>
+        <ArticleList articles={all.slice(ARTICLES_PER_PAGE)} searchable />
+      </template>
+    )
+  }
+  <div data-filter-results hidden>
+    <p role="status" class="mb-3 text-sm"></p>
+    <ul class="grid gap-4"></ul>
+    <nav class="grid grid-cols-3 items-center py-6 text-sm" aria-label="ページ送り" hidden>
+      <a rel="prev" class="underline underline-offset-4">前のページ</a>
+      <span class="col-start-2 justify-self-center tabular-nums"></span>
+      <a rel="next" class="col-start-3 justify-self-end underline underline-offset-4">次のページ</a>
+    </nav>
+  </div>
 </BaseLayout>

@@ -23,6 +23,8 @@ import org.eclipse.microprofile.openapi.annotations.media.SchemaProperty;
  *            一覧表示用のショート紹介文（空文字列は紹介文なし）
  * @param publishedAt
  *            公開日時（UTC。公開向けは公開中のものだけを返すため常に値を持つ）
+ * @param tags
+ *            公開記事に付いた検索用タグ
  * @param events
  *            記事で選択した催事の日程
  */
@@ -33,5 +35,6 @@ public record PublicPlainArticleResponse(
         String title,
         String introShort,
         Instant publishedAt,
-        List<ArticleEventSummary> events) implements PublicArticleResponse {
+        List<ArticleEventSummary> events,
+        List<PublicArticleTagResponse> tags) implements PublicArticleResponse {
 }

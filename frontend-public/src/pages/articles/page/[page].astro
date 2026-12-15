@@ -32,6 +32,9 @@ const { articles, currentPage, totalPages } = Astro.props;
 
   <h1 class="py-6 text-3xl font-semibold">記事</h1>
 
+  <a href="/articles" class="mb-4 inline-block text-sm underline underline-offset-4"
+    >記事一覧の先頭へ</a
+  >
   <ArticleList articles={articles} />
 
   <Pagination currentPage={currentPage} totalPages={totalPages} hrefOf={articlesPageHref} />
