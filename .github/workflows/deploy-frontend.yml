@@ -38,7 +38,7 @@ permissions:
 
 concurrency:
   # 通常配布はcallerがdeploy-productionを保持する。子が再取得するとdeadlockする。
-  # 手動操作だけ同じgroupを取得し、通常配布のpreflight〜frontend完了へ割り込まない。
+  # 手動操作と定期再生成は同じgroupを取得し、通常リリースへ割り込まない。
   group: ${{ inputs.normal_release != true && 'deploy-production' || format('deploy-frontend-{0}', github.run_id) }}
   cancel-in-progress: false
   queue: max
@@ -47,9 +47,12 @@ jobs:
   frontend:
     if: >-
       github.ref == 'refs/heads/main' && vars.AWS_FRONTEND_DEPLOY_ROLE_ARN != '' &&
-      github.event_name == 'workflow_dispatch' && (
+      ((github.event_name == 'workflow_dispatch' && (
         inputs.normal_release == true || inputs.action == 'rebuild-public' ||
-        inputs.action == 'rollback' || inputs.action == 'recover')
+        inputs.action == 'rollback' || inputs.action == 'recover')) ||
+      (github.event_name == 'schedule' && vars.PUBLIC_REBUILD_ENABLED == 'true' &&
+        inputs.normal_release == false && inputs.action == 'rebuild-public' &&
+        inputs.source_repository != '' && inputs.controller_sha != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -87,47 +90,67 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_FRONTEND_DEPLOY_ROLE_ARN }}
           aws-region: ap-northeast-1
+      - name: Wait for a stable unpublished generation
+        if: github.event_name == 'schedule'
+        id: observe
+        env:
+          QUIET_SECONDS: ${{ vars.PUBLIC_REBUILD_QUIET_SECONDS }}
+        run: node delivery/infra/release/frontend.mjs observe
       - name: Select released source
-        if: env.ACTION != 'rollback'
+        if: env.ACTION != 'rollback' && (github.event_name != 'schedule' || steps.observe.outputs.rebuild == 'true')
         id: source
         env:
           RELEASE_SHA: ${{ inputs.commit_sha }}
         run: node delivery/infra/release/frontend.mjs resolve "$ACTION"
       - name: Require selected source to belong to main
-        if: env.ACTION != 'rollback'
+        if: env.ACTION != 'rollback' && (github.event_name != 'schedule' || steps.observe.outputs.rebuild == 'true')
         working-directory: delivery
         env:
           SELECTED_SHA: ${{ steps.source.outputs.code_sha }}
         run: git merge-base --is-ancestor "$SELECTED_SHA" origin/main
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        if: env.ACTION != 'rollback'
+        if: env.ACTION != 'rollback' && (github.event_name != 'schedule' || steps.observe.outputs.rebuild == 'true')
         with:
           repository: ${{ inputs.source_repository || github.repository }}
           ref: ${{ steps.source.outputs.code_sha }}
           path: source
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: env.ACTION != 'rollback'
+        if: env.ACTION != 'rollback' && (github.event_name != 'schedule' || steps.observe.outputs.rebuild == 'true')
         with:
           node-version-file: delivery/.nvmrc
           cache: npm
           cache-dependency-path: source/package-lock.json
       - name: Use the declared npm version
-        if: env.ACTION != 'rollback'
+        if: env.ACTION != 'rollback' && (github.event_name != 'schedule' || steps.observe.outputs.rebuild == 'true')
         shell: bash
         working-directory: delivery
         run: npm install --global "npm@$(node -p "require('./package.json').engines.npm")" --registry=https://npm.flatt.tech/
+      - name: Install selected dependencies
+        if: env.ACTION != 'rollback' && (github.event_name != 'schedule' || steps.observe.outputs.rebuild == 'true')
+        working-directory: source
+        env:
+          ASTRO_TELEMETRY_DISABLED: "1"
+        run: npm ci
+      - name: Recheck the scheduled target immediately before SSG
+        if: github.event_name == 'schedule' && steps.observe.outputs.rebuild == 'true'
+        id: confirm
+        env:
+          RELEASE_SHA: ${{ steps.source.outputs.code_sha }}
+          OBSERVED_SHA: ${{ steps.observe.outputs.code_sha }}
+          OBSERVED_GENERATION: ${{ steps.observe.outputs.generation }}
+        run: node delivery/infra/release/frontend.mjs confirm
       - name: Build the selected code with current public data
-        if: env.ACTION != 'rollback'
+        if: env.ACTION != 'rollback' && (github.event_name != 'schedule' || steps.confirm.outputs.rebuild == 'true')
         working-directory: source
         env:
           RELEASE_SHA: ${{ steps.source.outputs.code_sha }}
           ASTRO_TELEMETRY_DISABLED: "1"
+          OBSERVED_GENERATION: ${{ steps.observe.outputs.generation }}
           # 管理画面のAPIは常に同一origin。公開SSGの取得先とは分ける。
           PUBLIC_API_BASE_URL: ""
           PUBLIC_ASSET_BASE_PATH: /assets
         run: |
-          npm ci
           node ../delivery/infra/release/build-public.mjs
           if [ "$ACTION" != rebuild-public ]; then
             npm run build:admin
@@ -135,7 +158,7 @@ jobs:
             node ../delivery/infra/release/listening-artifacts.mjs packages/offline-player/dist listening-release
           fi
       - name: Publish and wait for invalidation
-        if: env.ACTION != 'rollback'
+        if: env.ACTION != 'rollback' && (github.event_name != 'schedule' || steps.confirm.outputs.rebuild == 'true')
         env:
           RELEASE_SHA: ${{ steps.source.outputs.code_sha }}
         run: node delivery/infra/release/frontend.mjs publish "$ACTION"

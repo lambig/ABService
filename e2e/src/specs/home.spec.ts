@@ -64,5 +64,7 @@ test.describe('トップ', () => {
     const titles = await page.getByRole('heading', { level: 3 }).allInnerTexts();
 
     expect(titles).toEqual(homeArticleTitles);
+    const card = page.getByRole('link').filter({ hasText: albumArticle.title });
+    await expect(card.locator('time[datetime]')).toBeVisible();
   });
 });

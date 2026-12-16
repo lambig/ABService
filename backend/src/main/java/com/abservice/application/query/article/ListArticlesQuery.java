@@ -1,5 +1,7 @@
 package com.abservice.application.query.article;
 
+import com.abservice.application.query.ArticleFilters;
+import java.util.List;
 import com.abservice.application.query.Audience;
 import com.abservice.application.query.QueryService;
 import com.abservice.application.query.SortKeys;
@@ -31,6 +33,10 @@ import org.jspecify.annotations.Nullable;
  *            公開状態での絞り込み（nullable。未指定なら絞り込まない）。非公開化のカスケード対象は参照記事のうち公開中の
  *            ものに限るため、{@code albumId} と組み合わせてその集合を引く。公開向けのエンドポイントは公開中のものしか
  *            返さないためこの項目を受け取らない
+ * @param month
+ *            公開月（日本時間）
+ * @param tag
+ *            選択したタグのID
  */
 public record ListArticlesQuery(
         int page,
@@ -39,7 +45,23 @@ public record ListArticlesQuery(
         @Nullable String sort,
         @Nullable String direction,
         @Nullable String albumId,
-        @Nullable Boolean publicFlag) implements QueryService.Query {
+        @Nullable Boolean publicFlag,
+        @Nullable String month,
+        List<String> tag) implements QueryService.Query {
+    public ListArticlesQuery(int page, int size, Audience audience, @Nullable String sort, @Nullable String direction,
+            @Nullable String albumId, @Nullable Boolean publicFlag) {
+        this(
+                page,
+                size,
+                audience,
+                sort,
+                direction,
+                albumId,
+                publicFlag,
+                null,
+                List.of());
+    }
+
     private static final int DEFAULT_SIZE = 20;
     private static final int MAX_SIZE = 100;
 
@@ -55,7 +77,8 @@ public record ListArticlesQuery(
                         direction,
                         audience),
                 albumId,
-                publicFlag);
+                publicFlag,
+                ArticleFilters.of(month, tag));
     }
 
     record ValidatedQuery(
@@ -64,7 +87,8 @@ public record ListArticlesQuery(
             Audience audience,
             SortSpec sort,
             @Nullable String albumId,
-            @Nullable Boolean publicFlag) {
+            @Nullable Boolean publicFlag,
+            ArticleFilters filters) {
     }
 
     private static int clampPage(int page) {

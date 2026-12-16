@@ -12,6 +12,8 @@ import jakarta.inject.Inject;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.hibernate.reactive.mutiny.Mutiny;
+import org.hibernate.Hibernate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -44,10 +46,11 @@ class ArticleDataSourceTest {
     private static ArticleTableRecord newAlbumArticle(String title, String albumId) {
         final var entity = newArticle(title)
                 .setArticleType("ALBUM");
-        return entity.setAlbumReference(
-                new ArticleAlbumReferenceTableRecord()
-                        .setArticle(entity)
-                        .setAlbumId(albumId));
+        return entity.setAlbumReferences(
+                List.of(
+                        new ArticleAlbumReferenceTableRecord()
+                                .setArticle(entity)
+                                .setAlbumId(albumId)));
     }
 
     @Test
@@ -80,10 +83,12 @@ class ArticleDataSourceTest {
     void shouldFindPublicByDomainId(UniAsserter asserter) {
         final var entity = newArticle("Find Public By Domain Id").setIsPublic(true);
 
-        asserter.execute(() -> dataSource.persist(entity));
+        asserter.execute(() -> dataSource.persistAndFlush(entity));
+        asserter.execute(() -> dataSource.getSession().invoke(Mutiny.Session::clear));
 
         asserter.assertThat(() -> dataSource.findByDomainId(entity.getDomainId(), Visibility.PUBLIC_ONLY), found -> {
             assertThat(found).isNotNull();
+            assertThat(Hibernate.isInitialized(found.getDistributionIds())).isFalse();
             assertThat(found.getDomainId()).isEqualTo(entity.getDomainId());
             assertThat(found.getTitle()).isEqualTo("Find Public By Domain Id");
         });
@@ -214,6 +219,36 @@ class ArticleDataSourceTest {
     @Test
     @TestReactiveTransaction
     @RunOnVertxContext
+    void pagesBySecondAlbumWithoutDroppingFirst(UniAsserter asserter) {
+        final var first = UUID.randomUUID().toString();
+        final var second = UUID.randomUUID().toString();
+        final var entity = newArticle("Two albums").setArticleType("ALBUM");
+        entity.setAlbumReferences(
+                List.of(
+                        new ArticleAlbumReferenceTableRecord().setArticle(entity)
+                                .setAlbumId(first),
+                        new ArticleAlbumReferenceTableRecord().setArticle(entity)
+                                .setAlbumId(second)
+                                .setPosition(1)));
+        asserter.execute(() -> dataSource.persistAndFlush(entity));
+        asserter.execute(() -> dataSource.getSession().invoke(Mutiny.Session::clear));
+        asserter.assertThat(
+                () -> dataSource.pagedQuery(
+                        0,
+                        1,
+                        Visibility.ALL,
+                        SortSpec.defaultOrder(),
+                        second,
+                        null).list(),
+                rows -> assertThat(rows).singleElement().satisfies(
+                        row -> assertThat(row.getAlbumReferences())
+                                .extracting(ArticleAlbumReferenceTableRecord::getAlbumId)
+                                .containsExactly(first, second)));
+    }
+
+    @Test
+    @TestReactiveTransaction
+    @RunOnVertxContext
     void shouldPageResultsWithPagedQuery(UniAsserter asserter) {
         final var entity1 = newArticle("Paged Query Article 1");
         final var entity2 = newArticle("Paged Query Article 2");
@@ -252,7 +287,8 @@ class ArticleDataSourceTest {
         final var draftEntity = newArticle("Paged Public Query Draft Article");
 
         asserter.execute(() -> dataSource.persist(publicEntity));
-        asserter.execute(() -> dataSource.persist(draftEntity));
+        asserter.execute(() -> dataSource.persistAndFlush(draftEntity));
+        asserter.execute(() -> dataSource.getSession().invoke(Mutiny.Session::clear));
 
         asserter.assertThat(
                 () -> dataSource.pagedQuery(
@@ -263,6 +299,8 @@ class ArticleDataSourceTest {
                         null,
                         null).list(),
                 found -> {
+                    assertThat(found).allSatisfy(
+                            row -> assertThat(Hibernate.isInitialized(row.getDistributionIds())).isFalse());
                     assertThat(found.stream().anyMatch(a -> a.getDomainId().equals(publicEntity.getDomainId())))
                             .isTrue();
                     assertThat(found.stream().anyMatch(a -> a.getDomainId().equals(draftEntity.getDomainId())))

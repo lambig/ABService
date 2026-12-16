@@ -4,6 +4,7 @@ import com.abservice.presentation.rest.distribution.DistributionAdminQueryResour
 import com.abservice.presentation.rest.distribution.DistributionCommandResource;
 import com.abservice.presentation.rest.event.EventAdminQueryResource;
 import com.abservice.presentation.rest.event.EventCommandResource;
+import com.abservice.presentation.rest.event.UpcomingEventsQueryResource;
 import com.abservice.application.exception.Failure;
 import com.abservice.application.exception.FailureContract;
 import com.abservice.presentation.rest.security.AdminSessionResource;
@@ -12,6 +13,8 @@ import com.abservice.application.query.QueryService;
 import com.abservice.presentation.rest.album.AlbumAdminQueryResource;
 import com.abservice.presentation.rest.album.AlbumCommandResource;
 import com.abservice.presentation.rest.album.AlbumQueryResource;
+import com.abservice.presentation.rest.album.AlbumProfileAdminQueryResource;
+import com.abservice.presentation.rest.album.AlbumProfileCommandResource;
 import com.abservice.presentation.rest.article.ArticleAdminQueryResource;
 import com.abservice.presentation.rest.article.ArticleCommandResource;
 import com.abservice.presentation.rest.article.ArticleQueryResource;
@@ -71,12 +74,15 @@ public final class DeclaredEndpoints {
     public static final List<Class<?>> RESOURCES = List.of(
             EventAdminQueryResource.class,
             EventCommandResource.class,
+            UpcomingEventsQueryResource.class,
             DistributionAdminQueryResource.class,
             DistributionCommandResource.class,
             AdminSessionResource.class,
             AlbumAdminQueryResource.class,
             AlbumCommandResource.class,
             AlbumQueryResource.class,
+            AlbumProfileAdminQueryResource.class,
+            AlbumProfileCommandResource.class,
             ArticleAdminQueryResource.class,
             ArticleCommandResource.class,
             ArticleQueryResource.class,

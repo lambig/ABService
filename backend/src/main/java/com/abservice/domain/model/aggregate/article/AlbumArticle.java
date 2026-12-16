@@ -13,6 +13,7 @@ import com.abservice.domain.model.vo.article.AlbumReferenceLostReason;
 import com.abservice.domain.model.vo.article.ArticleType;
 import com.abservice.domain.model.vo.time.BusinessDateTime;
 import com.abservice.lib.ErrorResult;
+import com.abservice.lib.Result;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
@@ -57,7 +58,7 @@ public final class AlbumArticle implements Article {
     }
 
     @DomainFactory
-    private static @NonNull AlbumArticle factory(@Nullable ArticleCore core,
+    static @NonNull AlbumArticle factory(@Nullable ArticleCore core,
             @Nullable List<AlbumReference> albumReferences) {
         return Policy.<Stub>of(
                 self -> self.core() != null,
@@ -128,7 +129,7 @@ public final class AlbumArticle implements Article {
     }
 
     /**
-     * 単一参照の保存形式で表せない記事は、先頭だけを保存せず拒否します。
+     * 単一参照の呼び出し元には、複数件の先頭だけを返すことを拒否します。
      *
      * @return 参照、または参照なし
      */
@@ -137,14 +138,22 @@ public final class AlbumArticle implements Article {
     }
 
     private AlbumArticle requireSingleReference() {
+        return forSingleAlbumEdit().resolve(Policy::illegalArgument);
+    }
+
+    /**
+     * 単数欄しか持たない編集で、複数の参照を一括で失わないようにする。失効した参照も数える。
+     *
+     * @return 単数用の操作が可能な記事、または複数参照による拒否
+     */
+    public Result<AlbumArticle> forSingleAlbumEdit() {
         return Policy.<AlbumArticle>of(
                 article -> article.albumReferences().size() <= 1,
                 () -> new ErrorResult(
                         "albumReference",
                         "Expected at most one album",
                         "ARTICLE_MULTIPLE_ALBUMS"))
-                .verify(this, Function.identity())
-                .resolve(Policy::illegalArgument);
+                .verify(this, Function.identity());
     }
 
     /**

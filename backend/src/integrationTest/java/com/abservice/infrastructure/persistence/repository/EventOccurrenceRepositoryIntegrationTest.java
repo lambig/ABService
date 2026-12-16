@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.abservice.domain.model.aggregate.event.EventOccurrence;
 import com.abservice.domain.model.aggregate.event.EventDay;
 import com.abservice.domain.model.vo.event.EventName;
+import com.abservice.domain.model.vo.event.EventLocation;
 import com.abservice.domain.model.vo.event.DayParticipation;
 import com.abservice.domain.model.vo.event.DeclineReason;
 import com.abservice.domain.model.vo.time.BusinessDate;
@@ -39,6 +40,47 @@ class EventOccurrenceRepositoryIntegrationTest {
 
     @Test
     @RunOnVertxContext
+    void correctsAndClearsLocationWithoutChangingEventDays(UniAsserter asserter) {
+        final var domestic = new EventLocation(
+                "JP",
+                "北海道",
+                "釧路市");
+        final var overseas = new EventLocation(
+                "IE",
+                "County Clare",
+                "Ennis");
+        final var original = twoDays().changeLocation(domestic);
+        final var saved = new AtomicReference<Revisioned>();
+        final var corrected = original.changeLocation(overseas)
+                .rename(new EventName("Corrected"))
+                .addDay(null);
+        asserter.execute(
+                () -> repository.insert(original)
+                        .invoke(saved::set));
+        asserter.assertThat(
+                () -> repository.findByIdWithRevision(original.id()),
+                found -> assertThat(found.occurrence().location()).isEqualTo(domestic));
+        asserter.execute(() -> repository.update(corrected, saved.get().revision()));
+        asserter.assertFailedWith(
+                () -> repository.update(original.changeLocation(null), saved.get().revision()),
+                OptimisticLockException.class);
+        asserter.assertThat(
+                () -> repository.findByIdWithRevision(original.id()).invoke(saved::set),
+                found -> {
+                    assertThat(found.occurrence().location()).isEqualTo(overseas);
+                    assertThat(snapshot(found.occurrence())).isEqualTo(snapshot(corrected));
+                });
+        asserter.execute(() -> repository.update(corrected.changeLocation(null), saved.get().revision()));
+        asserter.assertThat(
+                () -> repository.findByIdWithRevision(original.id()),
+                found -> {
+                    assertThat(found.occurrence().location()).isNull();
+                    assertThat(snapshot(found.occurrence())).isEqualTo(snapshot(corrected));
+                });
+    }
+
+    @Test
+    @RunOnVertxContext
     void restoresAllStatesAndUnknownDatesInOrder(UniAsserter asserter) {
         final var states = List.of(
                 new DayParticipation.None(),
@@ -61,6 +103,7 @@ class EventOccurrenceRepositoryIntegrationTest {
         final var original = EventOccurrence.reconstruct(
                 EventOccurrence.Id.generate(),
                 new EventName("Synthetic event"),
+                null,
                 days);
         asserter.execute(() -> repository.insert(original));
         asserter.assertThat(
@@ -265,6 +308,7 @@ class EventOccurrenceRepositoryIntegrationTest {
         final var swapped = EventOccurrence.reconstruct(
                 original.id(),
                 original.name(),
+                null,
                 List.of(
                         EventDay.reconstruct(
                                 b.id(),
@@ -297,6 +341,7 @@ class EventOccurrenceRepositoryIntegrationTest {
         final var colliding = EventOccurrence.reconstruct(
                 original.id(),
                 new EventName("Must roll back"),
+                null,
                 List.of(
                         original.days()
                                 .getFirst(),
@@ -448,6 +493,7 @@ class EventOccurrenceRepositoryIntegrationTest {
         final var missingDays = EventOccurrence.reconstruct(
                 original.id(),
                 new EventName("Must remain unchanged"),
+                null,
                 omitAll
                         ? List.of()
                         : List.of(
@@ -485,6 +531,7 @@ class EventOccurrenceRepositoryIntegrationTest {
         final var missingDays = EventOccurrence.reconstruct(
                 original.id(),
                 new EventName("Must remain unchanged"),
+                null,
                 List.of());
         asserter.execute(() -> repository.insert(original).invoke(saved::set));
         asserter.assertEquals(

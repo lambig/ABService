@@ -16,6 +16,8 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
+import com.abservice.application.query.distribution.GetMenuService;
+import com.abservice.presentation.rest.distribution.response.MenuResponse;
 import lombok.AllArgsConstructor;
 /** Admin-only occasion queries. */
 @Path("/api/v1/admin/distributions")
@@ -23,6 +25,7 @@ import lombok.AllArgsConstructor;
 @AllArgsConstructor
 public class DistributionAdminQueryResource {
     private final GetDistributionService getService;
+    private final GetMenuService menus;
     private final ListDistributionsService listService;
     @GET
     @Path("/{id}")
@@ -39,5 +42,13 @@ public class DistributionAdminQueryResource {
             @QueryParam("size") @DefaultValue("20") int size) {
         return listService.query(new ListDistributionsQuery(page, size))
                 .map(DistributionResponses::list);
+    }
+    @GET
+    @Path("/{id}/menu")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Executes(GetMenuService.class)
+    public Uni<MenuResponse> menu(@PathParam("id") String id) {
+        return menus.query(new GetDistributionQuery(id))
+                .map(DistributionResponses::menu);
     }
 }

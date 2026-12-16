@@ -3,13 +3,21 @@ package com.abservice.infrastructure.persistence.entity;
 import com.abservice.infrastructure.persistence.AuditableTableRecord;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.JoinColumn;
+import java.util.HashSet;
+import java.util.Set;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
-import jakarta.persistence.OneToOne;
+import jakarta.persistence.OrderBy;
+import org.hibernate.annotations.BatchSize;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -48,18 +56,20 @@ public class ArticleTableRecord extends AuditableTableRecord<ArticleTableRecord>
     private String articleType;
 
     /**
-     * アルバムへの参照
-     * <p>
-     * ALBUM種別の記事だけが持つ。参照を持たない記事はnull。
-     * </p>
-     * <p>
-     * 単一値のため EAGER で取得する。ページング付きの一覧照会は JQL を組み立てず Panache の {@code findAll}
-     * 経由で発行されるため、{@code JOIN FETCH} を指定する場所がない。読み取り側の
-     * 速度はキャッシュ・全文検索など別の層で作る方針のため、ここでは常に取得する形を採る。
-     * </p>
+     * タグとの直積とページングの崩れを避け、記事を絞り込んでから別の照会で取得する。
      */
-    @OneToOne(mappedBy = "article", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
-    private ArticleAlbumReferenceTableRecord albumReference;
+    @OneToMany(mappedBy = "article", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @OrderBy("position ASC")
+    @BatchSize(size = 50)
+    private List<ArticleAlbumReferenceTableRecord> albumReferences = new ArrayList<>();
+
+    /** 頒布機会の条件や明細は複製しない。IDは複合主キーの一部で、変更は行の追加と削除だけ。 */
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(name = "article_distribution_reference", joinColumns = @JoinColumn(name = "article_id"))
+    @Column(name = "distribution_id", nullable = false)
+    @Fetch(FetchMode.SELECT)
+    @BatchSize(size = 50)
+    private Set<String> distributionIds = new HashSet<>();
 
     @Column(name = "title", nullable = false, length = 500)
     private String title;
@@ -84,4 +94,21 @@ public class ArticleTableRecord extends AuditableTableRecord<ArticleTableRecord>
 
     @OneToMany(mappedBy = "article", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<ArticleTagLinkTableRecord> articleTagLinks = new ArrayList<>();
+
+    /**
+     * 管理中の集合を置換せず、参照の差分だけ反映する。
+     *
+     * @param ids
+     *            保存する頒布機会のID
+     * @return この記事のレコード
+     */
+    public ArticleTableRecord setDistributionIds(Set<String> ids) {
+        distributionIds.retainAll(ids);
+        distributionIds.addAll(ids);
+        return this;
+    }
+
+    @ElementCollection
+    @CollectionTable(name = "article_event_day", joinColumns = @JoinColumn(name = "article_id"))
+    private Set<ArticleEventDayKey> eventDays = new HashSet<>();
 }

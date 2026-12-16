@@ -5,7 +5,8 @@
     getAlbum,
     removeArticleAlbum,
     searchAlbums,
-    setArticleAlbum,
+    appendArticleAlbum,
+    type ArticleAlbumReference,
     type AlbumCandidate,
     type ApiResult,
   } from '$lib/api/client';
@@ -29,8 +30,9 @@
     readonly session: AdminSession;
     /** 対象の記事。まだ作られていなければ null */
     readonly articleId: string | null;
-    /** いま参照している作品。無ければ null */
-    readonly albumId: string | null;
+    readonly albumReferences: readonly ArticleAlbumReference[];
+    readonly disabled: boolean;
+    readonly onBusy: (busy: boolean) => void;
     /**
      * 編集を始めた時点の記事の世代。まだ作られていなければ null。
      *
@@ -41,12 +43,12 @@
     /** 鍵が断られたときに画面全体へ渡す。鍵待ちへ戻すかはこの区画では決めない */
     readonly onUnauthorized: (message: string) => void;
     /**
-     * 参照の変更を画面全体へ渡す。外したときは albumId が null。
+     * 参照の変更を画面全体へ渡す。失効した参照も紹介順に保持する。
      *
      * 付け外し後の記事の世代も渡す。**GETで世代を取り直さない**——応答が返した値をそのまま次の条件にする
      * （#323）。
      */
-    readonly onChanged: (albumId: string | null, revision: number) => void;
+    readonly onChanged: (references: readonly ArticleAlbumReference[], revision: number) => void;
     /**
      * 付け外しが編集開始時点より後の保存によって断られた（stale revisionの409）ことを画面全体へ渡す。
      *
@@ -60,24 +62,14 @@
   const {
     session,
     articleId,
-    albumId,
+    albumReferences,
+    disabled,
+    onBusy,
     expectedRevision,
     onUnauthorized,
     onChanged,
     onConflict,
   }: Props = $props();
-
-  /**
-   * いま参照している作品の見えかた。
-   *
-   * 参照が無いことと、参照はあるが読めていないことを混ぜない。後者で「参照なし」と描くと、外していない
-   * ものを外したように見せる。
-   */
-  type Reference =
-    | { readonly kind: 'none' }
-    | { readonly kind: 'loading' }
-    | { readonly kind: 'ready'; readonly title: string; readonly catalogNumber: string | null }
-    | { readonly kind: 'unavailable'; readonly message: string };
 
   /** 探した結果。探していない状態と、探して0件だった状態を混ぜない */
   type Search =
@@ -93,8 +85,6 @@
     | { readonly kind: 'unlinking' }
     | { readonly kind: 'rejected'; readonly message: string };
 
-  /* 参照があれば、下の読み込みが最初の描画より先に `loading` へ移す */
-  let reference = $state<Reference>({ kind: 'none' });
   let search = $state<Search>({ kind: 'idle' });
   let operation = $state<Operation>({ kind: 'idle' });
   let keyword = $state('');
@@ -122,26 +112,20 @@
     failed: (): void => undefined,
   } satisfies Record<ApiResult<unknown>['kind'], (message: string) => void>;
 
-  /** 参照している作品を引く。名前を出さないと、どれを参照しているのか読めない */
-  const loadReference = async (id: string): Promise<void> => {
-    const requestSession = session;
-    reference = { kind: 'loading' };
+  const targetOf = (ref: ArticleAlbumReference): string | null => ref.albumId ?? ref.formerAlbumId;
+  const linked = (id: string): boolean => albumReferences.some((ref) => targetOf(ref) === id);
 
-    const result = await getAlbum(session, id);
-    return applySessionResult(requestSession, result, () => {
-      const message = result.kind === 'ok' ? '' : failureTextOf(result);
-      reference =
-        result.kind === 'ok'
-          ? { kind: 'ready', title: result.value.title, catalogNumber: result.value.catalogNumber }
-          : { kind: 'unavailable', message };
+  const describeAlbum = async (id: string): Promise<string> => {
+    const requestSession = session;
+    const result = await getAlbum(requestSession, id);
+    const message = result.kind === 'ok' ? '' : failureTextOf(result);
+    applySessionResult(requestSession, result, () => {
       ESCALATE[result.kind](message);
     });
+    return result.kind === 'ok'
+      ? [result.value.title, result.value.catalogNumber].filter(Boolean).join(' · ')
+      : id + ' — ' + message;
   };
-
-  const loadReferenceIfLinked = (): Promise<void> =>
-    albumId === null ? Promise.resolve() : loadReference(albumId);
-
-  void loadReferenceIfLinked();
 
   const searchWith = async (target: 'title' | 'catalogNumber', word: string): Promise<void> => {
     const requestSession = session;
@@ -159,7 +143,7 @@
   };
 
   /**
-   * 参照を差し替えた結果を反映する。
+   * 追加・解除した結果を反映する。
    *
    * <p>
    * 成功したときは、応答が返した世代を画面全体へ渡す。**世代を取り直すGETは挟まない**——別の操作が
@@ -174,22 +158,20 @@
    */
   const applyLink = (
     result: ApiResult<{ revision: number }>,
-    next: Reference,
-    nextAlbumId: string | null,
+    next: readonly ArticleAlbumReference[],
   ): void => {
     const message = result.kind === 'ok' ? '' : failureTextOf(result);
     const conflict = result.kind !== 'ok' && isStaleRevisionConflict(result);
     operation = [result.kind === 'ok', conflict].some(Boolean)
       ? { kind: 'idle' }
       : { kind: 'rejected', message };
-    reference = result.kind === 'ok' ? next : reference;
     search = result.kind === 'ok' ? { kind: 'idle' } : search;
     ESCALATE[result.kind](message);
 
     const notify =
       result.kind === 'ok'
         ? () => {
-            onChanged(nextAlbumId, result.value.revision);
+            onChanged(next, result.value.revision);
           }
         : conflict
           ? onConflict
@@ -205,23 +187,58 @@
     const requestSession = session;
     operation = { kind: 'linking' };
 
-    const result = await setArticleAlbum(session, id, candidate.albumId, revision);
+    onBusy(true);
+    const result = await appendArticleAlbum(session, id, candidate.albumId, revision);
+    onBusy(false);
     return applySessionResult(requestSession, result, () => {
+      const ref = {
+        albumId: candidate.albumId,
+        formerAlbumId: null,
+        albumReferenceLostAt: null,
+        albumReferenceLostReason: null,
+      };
       applyLink(
-        result,
-        { kind: 'ready', title: candidate.title, catalogNumber: candidate.catalogNumber },
-        candidate.albumId,
+        result.kind === 'ok' &&
+          (result.value as { albumId?: string } | null)?.albumId !== candidate.albumId
+          ? invalidResponse
+          : checked(result, id, revision),
+        [...albumReferences, ref],
       );
     });
   };
 
-  const unlinkWith = async (id: string, revision: number): Promise<void> => {
+  const invalidResponse = {
+    kind: 'failed',
+    reason: 'invalid-response',
+    message: '変更の結果を確認できません。記事を読み直してください。',
+  } as const;
+
+  const checked = (
+    result: ApiResult<{ articleId: string; revision: number }>,
+    id: string,
+    revision: number,
+  ): ApiResult<{ revision: number }> => {
+    const value: { articleId: string; revision: number } | null =
+      result.kind === 'ok' ? result.value : null;
+    const matches = [
+      value?.articleId === id,
+      Number.isSafeInteger(value?.revision),
+      (value?.revision ?? revision) > revision,
+    ].every(Boolean);
+    return result.kind !== 'ok' ? result : matches ? result : invalidResponse;
+  };
+
+  const unlinkWith = async (id: string, revision: number, target: string): Promise<void> => {
     const requestSession = session;
     operation = { kind: 'unlinking' };
-
-    const result = await removeArticleAlbum(session, id, revision);
+    onBusy(true);
+    const result = await removeArticleAlbum(session, id, target, revision);
+    onBusy(false);
     return applySessionResult(requestSession, result, () => {
-      applyLink(result, { kind: 'none' }, null);
+      applyLink(
+        checked(result, id, revision),
+        albumReferences.filter((ref) => targetOf(ref) !== target),
+      );
     });
   };
 
@@ -235,14 +252,16 @@
         : linkWith(id, revision, candidate));
   };
 
-  const unlink = (): void => {
+  const unlink = (target: string | null): void => {
     const id = articleId;
     const revision = expectedRevision;
     void (id === null
       ? Promise.resolve()
       : revision === null
         ? Promise.resolve()
-        : unlinkWith(id, revision));
+        : target === null
+          ? Promise.resolve()
+          : unlinkWith(id, revision, target));
   };
 
   const submitSearch = (event: SubmitEvent): void => {
@@ -254,13 +273,6 @@
    * NARROWING-IN-TEMPLATE: テンプレートの分岐は型の絞り込みを持ち越せないため、状態から取り出した
    * 値をここで用意する。
    */
-  const referenceTitle = $derived(reference.kind === 'ready' ? reference.title : null);
-  const referenceCatalogNumber = $derived(
-    reference.kind === 'ready' ? reference.catalogNumber : null,
-  );
-  const referenceLoading = $derived(reference.kind === 'loading');
-  const referenceMessage = $derived(reference.kind === 'unavailable' ? reference.message : null);
-
   const searchItems = $derived(search.kind === 'found' ? search.items : []);
   const searching = $derived(search.kind === 'searching');
   const searchMessage = $derived(search.kind === 'unavailable' ? search.message : null);
@@ -270,7 +282,9 @@
   const rejectedMessage = $derived(operation.kind === 'rejected' ? operation.message : null);
 
   /** 送信中は次の操作へ入らない */
-  const busy = $derived(['linking', 'unlinking'].some((kind) => kind === operation.kind));
+  const busy = $derived(
+    [disabled, operation.kind === 'linking', operation.kind === 'unlinking'].some(Boolean),
+  );
   const searchDisabled = $derived([busy, searching, keyword === ''].some(Boolean));
 </script>
 
@@ -283,23 +297,37 @@
   {#if articleId === null}
     <p class="text-muted-foreground text-sm">記事を作成すると、作品を参照できます。</p>
   {:else}
-    {#if referenceLoading}
-      <p class="text-muted-foreground text-sm">参照している作品を読み込んでいます。</p>
-    {:else if referenceMessage !== null}
-      <p class="text-destructive text-sm" role="alert">{referenceMessage}</p>
-    {:else if referenceTitle === null}
-      <p class="text-muted-foreground text-sm">作品を参照していません。</p>
-    {:else}
-      <div class="flex items-center gap-2" data-album="linked">
-        <Badge variant="secondary">{referenceTitle}</Badge>
-        {#if referenceCatalogNumber !== null}
-          <span class="text-muted-foreground text-sm">{referenceCatalogNumber}</span>
-        {/if}
-        <Button type="button" size="sm" variant="outline" disabled={busy} onclick={unlink}>
-          参照を外す
-        </Button>
-      </div>
-    {/if}
+    <ol class="space-y-2">
+      {#each albumReferences as ref, index (targetOf(ref))}
+        <li class="flex flex-wrap items-center gap-2" data-album="linked">
+          <span>{index + 1}.</span>
+          {#if ref.albumId === null}
+            <Badge variant="secondary">削除済み</Badge>
+            <span class="text-sm">{ref.formerAlbumId} · {ref.albumReferenceLostAt}</span>
+            <p class="text-sm">本文を確認し、この参照を外してから再公開してください。</p>
+          {:else}
+            {#await describeAlbum(ref.albumId)}
+              <span class="text-sm">読み込み中…</span>
+            {:then label}
+              <Badge variant="secondary">{label}</Badge>
+            {/await}
+          {/if}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onclick={() => {
+              unlink(targetOf(ref));
+            }}
+          >
+            参照を外す
+          </Button>
+        </li>
+      {:else}
+        <li class="text-muted-foreground text-sm">作品を参照していません。</li>
+      {/each}
+    </ol>
 
     <!--
       この区画は本体の保存のフォームの外に置かれる（画面全体がそう組んでいる）。したがってここで
@@ -345,12 +373,12 @@
               type="button"
               size="sm"
               variant="outline"
-              disabled={busy}
+              disabled={[busy, linked(candidate.albumId)].some(Boolean)}
               onclick={() => {
                 link(candidate);
               }}
             >
-              参照する
+              {linked(candidate.albumId) ? '参照中' : '参照する'}
             </Button>
           </li>
         {/each}

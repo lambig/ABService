@@ -430,6 +430,7 @@ export type AdminArticle = Schemas['AdminArticleResponse'];
  * </p>
  */
 export type AdminArticleDetail = Schemas['AdminArticleDetailResponse'];
+export type ArticleAlbumReference = Schemas['AdminArticleAlbumReferenceResponse'];
 
 /**
  * 作成・更新が送る項目。
@@ -663,7 +664,7 @@ export const searchAlbums = async (
 };
 
 /**
- * 記事が参照する作品を設定する。
+ * 記事が紹介する作品を末尾に追加する。
  *
  * <p>
  * 参照を持てるのは `ALBUM` 種別だけで、未存在・非公開などの判定はバックエンドが返す（DECISIONS 21）。
@@ -675,7 +676,7 @@ export const searchAlbums = async (
  * 409 が返る。応答は紐付け後の世代を返すため、GETで取り直さずそのまま次の条件にできる（#323）。
  * </p>
  */
-export const setArticleAlbum = (
+export const appendArticleAlbum = (
   session: AdminSession,
   articleId: string,
   albumId: string,
@@ -683,9 +684,8 @@ export const setArticleAlbum = (
 ): Promise<ApiResult<Schemas['SetArticleAlbumResponse']>> =>
   request<Schemas['SetArticleAlbumResponse']>(
     'PUT',
-    `/api/v1/articles/${encodeURIComponent(articleId)}/album`,
+    `/api/v1/articles/${encodeURIComponent(articleId)}/albums/${encodeURIComponent(albumId)}?expectedRevision=${String(expectedRevision)}`,
     session,
-    { albumId, expectedRevision },
   );
 
 /**
@@ -699,10 +699,40 @@ export const setArticleAlbum = (
 export const removeArticleAlbum = (
   session: AdminSession,
   articleId: string,
+  albumId: string,
   expectedRevision: number,
 ): Promise<ApiResult<Schemas['RemoveArticleAlbumResponse']>> =>
   request<Schemas['RemoveArticleAlbumResponse']>(
     'DELETE',
-    `/api/v1/articles/${encodeURIComponent(articleId)}/album?expectedRevision=${String(expectedRevision)}`,
+    `/api/v1/articles/${encodeURIComponent(articleId)}/albums/${encodeURIComponent(albumId)}?expectedRevision=${String(expectedRevision)}`,
     session,
+  );
+
+/** 機会の条件は変更せず、記事の編集世代を条件に参照だけを変更する。 */
+export const changeArticleDistribution = (
+  session: AdminSession,
+  articleId: string,
+  distributionId: string,
+  expectedRevision: number,
+  method: 'PUT' | 'DELETE',
+): Promise<ApiResult<Schemas['ChangeArticleDistributionResponse']>> =>
+  request<Schemas['ChangeArticleDistributionResponse']>(
+    method,
+    `/api/v1/articles/${encodeURIComponent(articleId)}/distributions/${encodeURIComponent(distributionId)}?expectedRevision=${String(expectedRevision)}`,
+    session,
+  );
+
+/** 空配列は日程の掲載を全て解除する。 */
+export const selectArticleDays = (
+  session: AdminSession,
+  articleId: string,
+  distributionId: string,
+  expectedRevision: number,
+  dayIds: readonly string[],
+): Promise<ApiResult<Schemas['ChangeArticleDistributionResponse']>> =>
+  request<Schemas['ChangeArticleDistributionResponse']>(
+    'PUT',
+    `/api/v1/articles/${encodeURIComponent(articleId)}/distributions/${encodeURIComponent(distributionId)}/days`,
+    session,
+    { expectedRevision, dayIds: [...dayIds] } satisfies Schemas['SelectArticleDaysRequest'],
   );

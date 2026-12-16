@@ -396,6 +396,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/albums/{id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AlbumProfileResponse"];
+                    };
+                };
+                /** @description 入力の検証に失敗した */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 認証されていない */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 権限が足りない */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 対象が存在しない */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 想定外の失敗 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/article-tags": {
         parameters: {
             query?: never;
@@ -713,6 +796,89 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["DistributionDetailResponse"];
+                    };
+                };
+                /** @description 入力の検証に失敗した */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 認証されていない */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 権限が足りない */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 対象が存在しない */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 想定外の失敗 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/distributions/{id}/menu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Menu */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MenuResponse"];
                     };
                 };
                 /** @description 入力の検証に失敗した */
@@ -2326,6 +2492,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/albums/{id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetAlbumProfileRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SetAlbumProfileResponse"];
+                    };
+                };
+                /** @description 入力の検証に失敗した */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 認証されていない */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 権限が足りない */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 対象が存在しない */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 業務ルールに反する、または他の操作と競合した */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 想定外の失敗 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/albums/{id}/publish": {
         parameters: {
             query?: never;
@@ -2513,9 +2775,11 @@ export interface paths {
             parameters: {
                 query?: {
                     direction?: string;
+                    month?: string;
                     page?: number;
                     size?: number;
                     sort?: string;
+                    tag?: string[];
                 };
                 header?: never;
                 path?: never;
@@ -3172,6 +3436,451 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/{id}/albums/{albumId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Append Album */
+        put: {
+            parameters: {
+                query: {
+                    expectedRevision: number;
+                };
+                header?: never;
+                path: {
+                    albumId: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SetArticleAlbumResponse"];
+                    };
+                };
+                /** @description 入力の検証に失敗した */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 認証されていない */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 権限が足りない */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 対象が存在しない */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 業務ルールに反する、または他の操作と競合した */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 想定外の失敗 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Detach Album */
+        delete: {
+            parameters: {
+                query: {
+                    expectedRevision: number;
+                };
+                header?: never;
+                path: {
+                    albumId: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RemoveArticleAlbumResponse"];
+                    };
+                };
+                /** @description 入力の検証に失敗した */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 認証されていない */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 権限が足りない */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 対象が存在しない */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 業務ルールに反する、または他の操作と競合した */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 想定外の失敗 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/{id}/distributions/{distributionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Add Distribution */
+        put: {
+            parameters: {
+                query: {
+                    expectedRevision: number;
+                };
+                header?: never;
+                path: {
+                    distributionId: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChangeArticleDistributionResponse"];
+                    };
+                };
+                /** @description 入力の検証に失敗した */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 認証されていない */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 権限が足りない */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 対象が存在しない */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 業務ルールに反する、または他の操作と競合した */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 想定外の失敗 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Remove Distribution */
+        delete: {
+            parameters: {
+                query: {
+                    expectedRevision: number;
+                };
+                header?: never;
+                path: {
+                    distributionId: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChangeArticleDistributionResponse"];
+                    };
+                };
+                /** @description 入力の検証に失敗した */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 認証されていない */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 権限が足りない */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 対象が存在しない */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 業務ルールに反する、または他の操作と競合した */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 想定外の失敗 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/{id}/distributions/{distributionId}/days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Select Days */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    distributionId: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SelectArticleDaysRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChangeArticleDistributionResponse"];
+                    };
+                };
+                /** @description 入力の検証に失敗した */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 認証されていない */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 権限が足りない */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 対象が存在しない */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 業務ルールに反する、または他の操作と競合した */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 想定外の失敗 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4436,6 +5145,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/events/upcoming": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UpcomingEventsResponse"];
+                    };
+                };
+                /** @description 想定外の失敗 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events/{id}/days": {
         parameters: {
             query?: never;
@@ -4624,6 +5378,180 @@ export interface paths {
         };
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}/location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Location */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetEventLocationRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EventDetailResponse"];
+                    };
+                };
+                /** @description 入力の検証に失敗した */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 認証されていない */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 権限が足りない */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 対象が存在しない */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 業務ルールに反する、または他の操作と競合した */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 想定外の失敗 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Clear Location */
+        delete: {
+            parameters: {
+                query: {
+                    expectedRevision: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EventDetailResponse"];
+                    };
+                };
+                /** @description 入力の検証に失敗した */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 認証されていない */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 権限が足りない */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 対象が存在しない */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 業務ルールに反する、または他の操作と競合した */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 想定外の失敗 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -5604,7 +6532,11 @@ export interface components {
             formerAlbumId: string | null;
             albumReferenceLostAt: components["schemas"]["Instant"] | null;
             albumReferenceLostReason: string | null;
+            albumReferences: components["schemas"]["AdminArticleAlbumReferenceResponse"][];
+            distributionIds: string[];
             tags: components["schemas"]["AdminArticleTagResponse"][];
+            events: components["schemas"]["ArticleEventSelection"][];
+            eventDetails: components["schemas"]["ArticleEventDetail"][];
         };
         AdminAlbumDetailResponse: {
             albumId: string;
@@ -5658,6 +6590,12 @@ export interface components {
             eventNote: string | null;
             publishedAt: components["schemas"]["Instant"] | null;
             coverImageUrl: string | null;
+        };
+        AdminArticleAlbumReferenceResponse: {
+            albumId: string | null;
+            formerAlbumId: string | null;
+            albumReferenceLostAt: components["schemas"]["Instant"] | null;
+            albumReferenceLostReason: string | null;
         };
         AdminArticleDetailResponse: components["schemas"]["AdminAlbumArticleDetailResponse"] | components["schemas"]["AdminPlainArticleDetailResponse"];
         AdminArticleListResponse: {
@@ -5713,7 +6651,10 @@ export interface components {
             publishedAt: components["schemas"]["Instant"] | null;
             updatedAtBusiness: components["schemas"]["Instant"] | null;
             publicFlag: boolean;
+            distributionIds: string[];
             tags: components["schemas"]["AdminArticleTagResponse"][];
+            events: components["schemas"]["ArticleEventSelection"][];
+            eventDetails: components["schemas"]["ArticleEventDetail"][];
         };
         AdminSessionResponse: {
             token: string;
@@ -5728,6 +6669,10 @@ export interface components {
             artistSortKey: string | null;
             tunes: components["schemas"]["TrackTuneResponse"][];
             displayTitle: string;
+        };
+        AlbumClassificationResponse: {
+            kind: string;
+            source: string | null;
         };
         AlbumCrossfadeResponse: {
             albumId: string;
@@ -5744,8 +6689,32 @@ export interface components {
             deletion: components["schemas"]["AlbumDeletionPreconditionsResponse"] | null;
             unpublication: components["schemas"]["AlbumUnpublicationPreconditionsResponse"] | null;
         };
+        AlbumProfileResponse: {
+            /** Format: int32 */
+            revision: number;
+            title: string;
+            caption: string;
+            classifications: components["schemas"]["AlbumClassificationResponse"][];
+            sources: string[];
+        };
         AlbumUnpublicationPreconditionsResponse: {
             articlesBecomingUnpublished: components["schemas"]["CascadeUnpublishedArticle"][];
+        };
+        ArticleEventDetail: {
+            name: string;
+            country: string | null;
+            region: string | null;
+            locality: string | null;
+            days: components["schemas"]["DateAndSpace"][];
+        };
+        ArticleEventSelection: {
+            distributionId: string;
+            dayId: string;
+            visible: boolean;
+        };
+        ArticleEventSummary: {
+            name: string;
+            dates: string[];
         };
         AssetUploadUrlResponse: {
             assetKey: string;
@@ -5797,6 +6766,12 @@ export interface components {
             articleId: string;
             title: string;
         };
+        ChangeArticleDistributionResponse: {
+            articleId: string;
+            /** Format: int32 */
+            revision: number;
+            distributionIds: string[];
+        };
         ChangeDistributionContextRequest: {
             /** Format: int32 */
             expectedRevision?: number;
@@ -5806,6 +6781,10 @@ export interface components {
             region?: string;
             startsOn?: string | null;
             endsOn?: string | null;
+        };
+        ClassificationRequest: {
+            kind?: string;
+            source?: string;
         };
         ConfirmAssetUploadResponse: {
             assetKey: string;
@@ -5889,6 +6868,10 @@ export interface components {
             tuneId: string;
             title: string;
             tuneKind: string;
+        };
+        DateAndSpace: {
+            date: string;
+            spaceNumber: string | null;
         };
         DecideListeningAuthorizationRequest: {
             approve?: boolean;
@@ -5983,6 +6966,10 @@ export interface components {
             /** Format: int32 */
             revision: number;
             name: string;
+            country: string | null;
+            region: string | null;
+            locality: string | null;
+            timeZone: string | null;
             days: components["schemas"]["EventDayResponse"][];
         };
         EventListResponse: {
@@ -6151,6 +7138,54 @@ export interface components {
          * @example 2022-03-10
          */
         LocalDate: string;
+        MenuClassificationResponse: {
+            kind: string;
+            source: string | null;
+        };
+        MenuDayResponse: {
+            id: string;
+            occursOn: string | null;
+            spaceNumber: string;
+        };
+        MenuIntroResponse: {
+            articleId: string;
+            /** Format: int32 */
+            revision: number;
+            title: string;
+            introShort: string;
+        };
+        MenuLineResponse: {
+            id: string;
+            albumId: string;
+            title: string;
+            /** Format: int32 */
+            albumRevision: number;
+            caption: string;
+            classifications: components["schemas"]["MenuClassificationResponse"][];
+            coverImageUrl: string | null;
+            coverSha256: string | null;
+            /** Format: int32 */
+            amount: number | null;
+            currencyCode: string | null;
+            /** Format: int32 */
+            fractionDigits: number | null;
+            acquisitionMethod: string | null;
+            intros: components["schemas"]["MenuIntroResponse"][];
+        };
+        MenuResponse: {
+            id: string;
+            /** Format: int32 */
+            revision: number;
+            status: string;
+            name: string;
+            distributor: string;
+            eventId: string | null;
+            /** Format: int32 */
+            eventRevision: number | null;
+            eventName: string | null;
+            days: components["schemas"]["MenuDayResponse"][];
+            lines: components["schemas"]["MenuLineResponse"][];
+        };
         PollListeningAuthorizationRequest: {
             requestId?: string;
             proof?: string;
@@ -6187,7 +7222,9 @@ export interface components {
             bodyFormat: string;
             publishedAt: components["schemas"]["Instant"];
             albumId: string | null;
+            albumIds: string[];
             tags: string[];
+            events: components["schemas"]["ArticleEventDetail"][];
         };
         PublicAlbumArticleResponse: {
             /**
@@ -6200,6 +7237,9 @@ export interface components {
             introShort: string;
             publishedAt: components["schemas"]["Instant"];
             albumId: string | null;
+            albumIds: string[];
+            events: components["schemas"]["ArticleEventSummary"][];
+            tags: components["schemas"]["PublicArticleTagResponse"][];
         };
         PublicAlbumDetailResponse: {
             albumId: string;
@@ -6263,6 +7303,10 @@ export interface components {
             totalPages: number;
         };
         PublicArticleResponse: components["schemas"]["PublicAlbumArticleResponse"] | components["schemas"]["PublicPlainArticleResponse"];
+        PublicArticleTagResponse: {
+            tagId: string;
+            name: string;
+        };
         PublicBasePriceResponse: {
             /** Format: int32 */
             amount: number;
@@ -6288,6 +7332,7 @@ export interface components {
             bodyFormat: string;
             publishedAt: components["schemas"]["Instant"];
             tags: string[];
+            events: components["schemas"]["ArticleEventDetail"][];
         };
         PublicPlainArticleResponse: {
             /**
@@ -6299,6 +7344,8 @@ export interface components {
             title: string;
             introShort: string;
             publishedAt: components["schemas"]["Instant"];
+            events: components["schemas"]["ArticleEventSummary"][];
+            tags: components["schemas"]["PublicArticleTagResponse"][];
         };
         PublicTrackResponse: {
             /** Format: int32 */
@@ -6356,10 +7403,25 @@ export interface components {
         ResolveListeningAuthorizationRequest: {
             code?: string;
         };
+        SelectArticleDaysRequest: {
+            /** Format: int32 */
+            expectedRevision?: number;
+            dayIds?: string[];
+        };
         SetAlbumCrossfadeRequest: {
             audioId?: string;
             /** Format: int32 */
             expectedRevision?: number;
+        };
+        SetAlbumProfileRequest: {
+            /** Format: int32 */
+            expectedRevision?: number;
+            caption?: string;
+            classifications?: components["schemas"]["ClassificationRequest"][];
+        };
+        SetAlbumProfileResponse: {
+            /** Format: int32 */
+            revision: number;
         };
         SetArticleAlbumRequest: {
             albumId?: string;
@@ -6373,6 +7435,14 @@ export interface components {
             articleType: string;
             albumId: string;
             title: string;
+        };
+        SetEventLocationRequest: {
+            /** Format: int32 */
+            expectedRevision?: number;
+            country?: string;
+            region?: string;
+            locality?: string;
+            timeZone?: string;
         };
         SiteContentListResponse: {
             items: components["schemas"]["SiteContentResponse"][];
@@ -6449,6 +7519,23 @@ export interface components {
             articleType: string;
             title: string;
             publicFlag: boolean;
+        };
+        UpcomingEventDayResponse: {
+            date: string;
+            status: string;
+            spaceNumber: string | null;
+        };
+        UpcomingEventResponse: {
+            name: string;
+            country: string;
+            region: string;
+            locality: string;
+            timeZone: string;
+            expiresAt: string;
+            days: components["schemas"]["UpcomingEventDayResponse"][];
+        };
+        UpcomingEventsResponse: {
+            items: components["schemas"]["UpcomingEventResponse"][];
         };
         UpdateAlbumRequest: {
             /** Format: int32 */

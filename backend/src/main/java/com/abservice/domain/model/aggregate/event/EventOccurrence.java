@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.abservice.domain.model.aggregate.Aggregate;
 import com.abservice.domain.model.vo.event.EventName;
+import com.abservice.domain.model.vo.event.EventLocation;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -34,6 +35,8 @@ public final class EventOccurrence implements Aggregate<EventOccurrence, EventOc
     private final Id id;
     /** 訂正可能な催事名。 */
     private final EventName name;
+    /** 開催地。登録前は未指定。 */
+    private final @Nullable EventLocation location;
     /** 開催日ごとの参加記録。 */
     private final List<EventDay> days;
 
@@ -41,9 +44,11 @@ public final class EventOccurrence implements Aggregate<EventOccurrence, EventOc
     private EventOccurrence(
             Id id,
             EventName name,
+            @Nullable EventLocation location,
             List<EventDay> days) {
         this.id = id;
         this.name = name;
+        this.location = location;
         this.days = List.copyOf(days);
     }
 
@@ -51,6 +56,7 @@ public final class EventOccurrence implements Aggregate<EventOccurrence, EventOc
     private static EventOccurrence factory(
             Id id,
             EventName name,
+            @Nullable EventLocation location,
             List<EventDay> days) {
         return Policy.<Stub>all(
                 Policy.of(
@@ -79,6 +85,7 @@ public final class EventOccurrence implements Aggregate<EventOccurrence, EventOc
                         new Stub(
                                 id,
                                 name,
+                                location,
                                 days),
                         Function.identity())
                 .flatMap(
@@ -118,6 +125,7 @@ public final class EventOccurrence implements Aggregate<EventOccurrence, EventOc
     private record Stub(
             Id id,
             EventName name,
+            @Nullable EventLocation location,
             List<EventDay> days) {
         @AggregateFactory
         @NonNull
@@ -125,6 +133,7 @@ public final class EventOccurrence implements Aggregate<EventOccurrence, EventOc
             return new EventOccurrence(
                     Objects.requireNonNull(id),
                     Objects.requireNonNull(name),
+                    location,
                     Objects.requireNonNull(days));
         }
     }
@@ -141,6 +150,7 @@ public final class EventOccurrence implements Aggregate<EventOccurrence, EventOc
         return factory(
                 Id.generate(),
                 name,
+                null,
                 List.of());
     }
 
@@ -151,6 +161,8 @@ public final class EventOccurrence implements Aggregate<EventOccurrence, EventOc
      *            開催回ID
      * @param name
      *            催事名
+     * @param location
+     *            開催地。未登録ならnull
      * @param days
      *            日程ごとの参加
      * @return 開催回
@@ -159,10 +171,12 @@ public final class EventOccurrence implements Aggregate<EventOccurrence, EventOc
     public static EventOccurrence reconstruct(
             Id id,
             EventName name,
+            @Nullable EventLocation location,
             List<EventDay> days) {
         return factory(
                 id,
                 name,
+                location,
                 days);
     }
 
@@ -177,6 +191,22 @@ public final class EventOccurrence implements Aggregate<EventOccurrence, EventOc
         return factory(
                 id,
                 newName,
+                location,
+                days);
+    }
+
+    /**
+     * 開催地を登録・訂正する。未登録に戻しても日程ごとの掲載意思は保持する。
+     *
+     * @param newLocation
+     *            新しい開催地。解除時はnull
+     * @return 訂正後の開催回
+     */
+    public EventOccurrence changeLocation(@Nullable EventLocation newLocation) {
+        return factory(
+                id,
+                name,
+                newLocation,
                 days);
     }
 
@@ -191,6 +221,7 @@ public final class EventOccurrence implements Aggregate<EventOccurrence, EventOc
         return factory(
                 id,
                 name,
+                location,
                 Stream.concat(days.stream(), Stream.of(EventDay.create(date)))
                         .toList());
     }
@@ -225,6 +256,7 @@ public final class EventOccurrence implements Aggregate<EventOccurrence, EventOc
                         occurrence -> factory(
                                 occurrence.id,
                                 occurrence.name,
+                                occurrence.location,
                                 occurrence.days.stream()
                                         .map(
                                                 day -> day.correctIfMatches(

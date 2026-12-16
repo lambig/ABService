@@ -1,8 +1,11 @@
 package com.abservice.application.query.article;
 
+import com.abservice.infrastructure.persistence.datasource.ArticleEventProjection;
+import com.abservice.infrastructure.persistence.datasource.ArticleTagProjection;
+import com.abservice.application.query.article.model.ArticleEventView;
+import com.abservice.application.query.article.model.ArticleAlbumReferenceView;
 import com.abservice.application.query.article.model.ArticleTagView;
 import com.abservice.application.query.article.model.ArticleView;
-import com.abservice.infrastructure.persistence.entity.ArticleAlbumReferenceTableRecord;
 import com.abservice.infrastructure.persistence.entity.ArticleTableRecord;
 import com.abservice.infrastructure.persistence.entity.ArticleTagLinkTableRecord;
 import java.util.Comparator;
@@ -18,8 +21,7 @@ import java.util.Optional;
  * </p>
  *
  * <p>
- * タグを詰めるのは詳細照会（{@link #toDetailView}）だけです。一覧照会はタグを JOIN FETCH しないため、
- * 一覧用の変換（{@link #toView}）でタグに触れると未初期化のコレクションを触ることになります。
+ * 公開一覧では別途取得したタグを使い、詳細照会だけでエンティティのタグに触れます。
  * </p>
  */
 final class ArticleViewMapper {
@@ -35,7 +37,10 @@ final class ArticleViewMapper {
      * @return 記事の Read Model
      */
     static ArticleView toView(ArticleTableRecord entity) {
-        return toView(entity, List.of());
+        return toView(
+                entity,
+                List.of(),
+                List.of());
     }
 
     /**
@@ -46,17 +51,47 @@ final class ArticleViewMapper {
      * @return 記事の Read Model
      */
     static ArticleView toDetailView(ArticleTableRecord entity) {
-        return toView(entity, toTagViews(entity));
+        return toView(
+                entity,
+                toTagViews(entity),
+                List.of());
     }
 
-    private static ArticleView toView(ArticleTableRecord entity, List<ArticleTagView> tags) {
-        final var reference = Optional.ofNullable(entity.getAlbumReference());
+    static ArticleView toAdminDetailView(ArticleTableRecord entity) {
+        return toView(
+                entity,
+                toTagViews(entity),
+                entity.getDistributionIds().stream().sorted().toList());
+    }
+
+    private static ArticleView toView(
+            ArticleTableRecord entity,
+            List<ArticleTagView> tags,
+            List<String> distributionIds) {
+        return mapped(
+                entity,
+                tags,
+                distributionIds,
+                List.of());
+    }
+
+    private static ArticleView mapped(
+            ArticleTableRecord entity,
+            List<ArticleTagView> tags,
+            List<String> distributionIds,
+            List<ArticleEventView> eventDays) {
         return new ArticleView(
                 entity.getDomainId(),
                 entity.getVersion(),
                 entity.getArticleType(),
-                reference.map(ArticleAlbumReferenceTableRecord::getAlbumId)
-                        .orElse(null),
+                entity.getAlbumReferences().stream()
+                        .map(
+                                ref -> new ArticleAlbumReferenceView(
+                                        ref.getAlbumId(),
+                                        ref.getFormerAlbumId(),
+                                        ref.getAlbumReferenceLostAt(),
+                                        ref.getAlbumReferenceLostReason()))
+                        .toList(),
                 entity.getTitle(),
                 // NULL-MEANS-EMPTY: 本文はnullを持たない。列がNULLの既存行は空として扱う（V36 以降はNULLを持たない）
                 Optional.ofNullable(entity.getBody())
@@ -69,13 +104,9 @@ final class ArticleViewMapper {
                 entity.getUpdatedAtBusiness(),
                 Optional.ofNullable(entity.getIsPublic())
                         .orElse(false),
-                reference.map(ArticleAlbumReferenceTableRecord::getFormerAlbumId)
-                        .orElse(null),
-                reference.map(ArticleAlbumReferenceTableRecord::getAlbumReferenceLostAt)
-                        .orElse(null),
-                reference.map(ArticleAlbumReferenceTableRecord::getAlbumReferenceLostReason)
-                        .orElse(null),
-                tags);
+                distributionIds,
+                tags,
+                eventDays);
     }
 
     /*
@@ -87,5 +118,76 @@ final class ArticleViewMapper {
                 .map(tag -> new ArticleTagView(tag.getDomainId(), tag.getName()))
                 .sorted(Comparator.comparing(ArticleTagView::name))
                 .toList();
+    }
+
+    static ArticleView withDays(
+            ArticleTableRecord entity,
+            List<ArticleEventProjection> rows,
+            boolean detail,
+            boolean admin) {
+        return withTags(
+                entity,
+                rows,
+                detail
+                        ? toTagViews(entity)
+                        : List.of(),
+                admin);
+    }
+
+    static ArticleView summary(
+            ArticleTableRecord entity,
+            List<ArticleEventProjection> rows,
+            List<ArticleTagProjection> tags) {
+        return withTags(
+                entity,
+                rows,
+                tags.stream()
+                        .filter(tag -> tag.articleId().equals(entity.getDomainId()))
+                        .filter(tag -> tag.revision().equals(entity.getVersion()))
+                        .map(tag -> new ArticleTagView(tag.id(), tag.name()))
+                        .toList(),
+                false);
+    }
+
+    private static ArticleView withTags(
+            ArticleTableRecord entity,
+            List<ArticleEventProjection> rows,
+            List<ArticleTagView> tags,
+            boolean admin) {
+        return mapped(
+                entity,
+                tags,
+                admin
+                        ? entity.getDistributionIds().stream().sorted().toList()
+                        : List.of(),
+                rows.stream().filter(row -> row.articleId().equals(entity.getDomainId()))
+                        .filter(row -> row.revision().equals(entity.getVersion()))
+                        .filter(
+                                row -> admin
+                                        ? true
+                                        : publishedDay(row))
+                        .map(ArticleViewMapper::eventView).toList());
+    }
+
+    private static boolean publishedDay(ArticleEventProjection row) {
+        return row.published()
+                ? row.visible()
+                : false;
+    }
+
+    private static ArticleEventView eventView(ArticleEventProjection row) {
+        return new ArticleEventView(
+                row.distributionId(),
+                row.dayId(),
+                row.occurrenceId(),
+                row.name(),
+                row.country(),
+                row.region(),
+                row.locality(),
+                Optional.ofNullable(row.date())
+                        .map(Object::toString)
+                        .orElse(null),
+                row.spaceNumber(),
+                row.visible());
     }
 }

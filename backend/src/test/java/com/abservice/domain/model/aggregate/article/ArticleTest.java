@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.List;
+import com.abservice.domain.model.aggregate.distribution.DistributionOccasion;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -22,6 +23,37 @@ import com.abservice.lib.Result;
 
 @DisplayName("Article集約のテスト")
 class ArticleTest {
+
+    @Test
+    @DisplayName("記事種別や本文が変わっても、言及した機会を個別に外すまで保持する")
+    void keepsDistributionReferencesAcrossChanges() {
+        final var now = BusinessDateTime.of(Instant.now());
+        final var first = DistributionOccasion.Id.generate();
+        final var second = DistributionOccasion.Id.generate();
+        final var original = Article.create(
+                ArticleType.NOTE,
+                null,
+                ArticleTitle.of("お知らせ"),
+                null,
+                null,
+                now);
+        final var both = original.addDistribution(first, now)
+                .addDistribution(second, now);
+        final var edited = both.changeArticleType(ArticleType.EVENT, now)
+                .changeTitle(ArticleTitle.of("参加予定"), now)
+                .changeBody(MarkupContent.markdown("変更"), now)
+                .changeIntroShort(IntroShort.of("短文"), now)
+                .publish(now)
+                .unpublish(now);
+        final var remaining = edited.removeDistribution(first, now);
+        assertThat(original.distributionIds()).isEmpty();
+        assertThat(both.addDistribution(first, now)).isSameAs(both);
+        assertThat(edited.distributionIds()).containsExactlyInAnyOrder(first, second);
+        assertThat(remaining.distributionIds()).containsExactly(second);
+        assertThat(remaining.removeDistribution(first, now)).isSameAs(remaining);
+        assertThatThrownBy(() -> remaining.distributionIds().clear())
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
 
     @Nested
     @DisplayName("生成テスト")

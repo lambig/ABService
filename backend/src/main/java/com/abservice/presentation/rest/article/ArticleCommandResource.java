@@ -1,5 +1,8 @@
 package com.abservice.presentation.rest.article;
 
+import com.abservice.application.service.article.SelectArticleDaysService;
+import com.abservice.application.service.article.SelectArticleDaysInput;
+import com.abservice.presentation.rest.article.request.SelectArticleDaysRequest;
 import com.abservice.application.service.article.CreateArticleInput;
 import com.abservice.application.service.article.CreateArticleOutput;
 import com.abservice.application.service.article.CreateArticleService;
@@ -44,7 +47,13 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import java.util.Optional;
+import com.abservice.application.service.article.ChangeArticleDistributionInput;
+import com.abservice.application.service.article.ChangeArticleDistributionOutput;
+import com.abservice.application.service.article.ChangeArticleDistributionService;
+import com.abservice.presentation.rest.article.response.ChangeArticleDistributionResponse;
 import jakarta.ws.rs.core.MediaType;
+import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.jboss.resteasy.reactive.RestResponse;
 
 /**
@@ -52,10 +61,11 @@ import org.jboss.resteasy.reactive.RestResponse;
  *
  * <p>
  * 記事の作成（POST）・更新（PUT、全項目置換）・削除（DELETE、べき等）・公開（POST .../publish）・非公開化（POST
- * .../unpublish）・アルバム紐付け（PUT .../album）・紐付け解除（DELETE .../album、べき等）を
- * 受け付ける。検証・永続化は アプリケーション層に委譲し、 検証失敗・対象不在は {@code DomainException} 経由で
- * {@code DomainExceptionMapper} が RFC 9457 Problem Details
- * に変換する（アルバム記事の公開時、参照先アルバムが非公開の場合や、ALBUM種別以外の記事への アルバム紐付けは
+ * .../unpublish）・アルバム紐付け（PUT .../album）・紐付け解除（DELETE
+ * .../album、べき等）・作品ごとの追加と解除（PUT・DELETE
+ * .../albums/{albumId}）・頒布機会の参照変更を受け付ける。検証・永続化は アプリケーション層に委譲し、 検証失敗・対象不在は
+ * {@code DomainException} 経由で {@code DomainExceptionMapper} が RFC 9457 Problem
+ * Details に変換する（アルバム記事の公開時、参照先アルバムが非公開の場合や、ALBUM種別以外の記事への アルバム紐付けは
  * {@code BusinessRuleViolationException} 経由で 409）。全操作は管理者ロール
  * （{@code Authorization: Bearer <APIキー>}）を要求する。
  * </p>
@@ -73,6 +83,8 @@ public class ArticleCommandResource {
     private final PublishArticleService publishArticleService;
     private final UnpublishArticleService unpublishArticleService;
     private final SetArticleAlbumService setArticleAlbumService;
+    private final SelectArticleDaysService selectArticleDaysService;
+    private final ChangeArticleDistributionService changeArticleDistributionService;
     private final RemoveArticleAlbumService removeArticleAlbumService;
 
     /**
@@ -90,6 +102,10 @@ public class ArticleCommandResource {
      *            記事へのAlbum参照設定ユースケース
      * @param removeArticleAlbumService
      *            記事のAlbum参照解除ユースケース
+     * @param selectArticleDaysService
+     *            記事に載せる日程の変更
+     * @param changeArticleDistributionService
+     *            頒布機会への参照変更
      */
     public ArticleCommandResource(
             CreateArticleService createArticleService,
@@ -98,7 +114,11 @@ public class ArticleCommandResource {
             PublishArticleService publishArticleService,
             UnpublishArticleService unpublishArticleService,
             SetArticleAlbumService setArticleAlbumService,
-            RemoveArticleAlbumService removeArticleAlbumService) {
+            RemoveArticleAlbumService removeArticleAlbumService,
+            ChangeArticleDistributionService changeArticleDistributionService,
+            SelectArticleDaysService selectArticleDaysService) {
+        this.selectArticleDaysService = selectArticleDaysService;
+        this.changeArticleDistributionService = changeArticleDistributionService;
         this.createArticleService = createArticleService;
         this.updateArticleService = updateArticleService;
         this.deleteArticleService = deleteArticleService;
@@ -252,7 +272,7 @@ public class ArticleCommandResource {
     }
 
     /**
-     * 記事にアルバムを紐付けます（ALBUM種別の記事のみ。参照先アルバムの公開状態は問いません）。
+     * 記事にアルバムを紐付けます（ALBUM種別の記事のみ。公開中の記事には公開済み作品のみ）。
      *
      * <p>
      * 紐付けは記事の世代を進めるため、更新（PUT /articles/{id}）と同じ楽観ロック契約を適用します。
@@ -304,6 +324,61 @@ public class ArticleCommandResource {
                 .map(ArticleCommandResource::toResponse);
     }
 
+    /**
+     * 紹介する作品を末尾に追加します。登録済みなら順序を保ちます。
+     *
+     * @param id
+     *            記事ID
+     * @param albumId
+     *            対象の作品ID
+     * @param expectedRevision
+     *            編集を始めた時点の記事の世代（必須）
+     * @return 追加後の世代を含む結果
+     */
+    @PUT
+    @Path("/{id}/albums/{albumId}")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Executes(SetArticleAlbumService.class)
+    public Uni<SetArticleAlbumResponse> appendAlbum(
+            @PathParam("id") String id,
+            @PathParam("albumId") String albumId,
+            @Parameter(required = true) @QueryParam("expectedRevision") Integer expectedRevision) {
+        return setArticleAlbumService.execute(
+                new SetArticleAlbumInput(
+                        id,
+                        albumId,
+                        SetArticleAlbumInput.Operation.APPEND,
+                        expectedRevision))
+                .map(ArticleCommandResource::toResponse);
+    }
+
+    /**
+     * 指定した作品だけを外します。失効した参照には削除前の作品IDを指定します。
+     *
+     * @param id
+     *            記事ID
+     * @param albumId
+     *            対象の作品ID
+     * @param expectedRevision
+     *            編集を始めた時点の記事の世代（必須）
+     * @return 解除後の世代を含む結果
+     */
+    @DELETE
+    @Path("/{id}/albums/{albumId}")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Executes(RemoveArticleAlbumService.class)
+    public Uni<RemoveArticleAlbumResponse> detachAlbum(
+            @PathParam("id") String id,
+            @PathParam("albumId") String albumId,
+            @Parameter(required = true) @QueryParam("expectedRevision") Integer expectedRevision) {
+        return removeArticleAlbumService.execute(
+                new RemoveArticleAlbumInput(
+                        id,
+                        Optional.of(albumId),
+                        expectedRevision))
+                .map(ArticleCommandResource::toResponse);
+    }
+
     private static SetArticleAlbumResponse toResponse(SetArticleAlbumOutput output) {
         return new SetArticleAlbumResponse(
                 output.articleId(),
@@ -319,5 +394,85 @@ public class ArticleCommandResource {
                 output.revision(),
                 output.articleType(),
                 output.title());
+    }
+
+    /**
+     * 記事から指定した頒布機会への参照を追加します。
+     *
+     * @param id
+     *            記事ID
+     * @param distributionId
+     *            頒布機会ID
+     * @param expectedRevision
+     *            編集を始めた時点の記事の世代
+     * @return 操作後の参照と記事の世代
+     */
+    @PUT
+    @Path("/{id}/distributions/{distributionId}")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Executes(ChangeArticleDistributionService.class)
+    public Uni<ChangeArticleDistributionResponse> addDistribution(
+            @PathParam("id") String id,
+            @PathParam("distributionId") String distributionId,
+            @Parameter(required = true) @QueryParam("expectedRevision") Integer expectedRevision) {
+        return changeArticleDistributionService.execute(
+                new ChangeArticleDistributionInput(
+                        id,
+                        distributionId,
+                        ChangeArticleDistributionInput.Operation.ADD,
+                        expectedRevision))
+                .map(ArticleCommandResource::toResponse);
+    }
+
+    /**
+     * 記事から指定した頒布機会への参照を外します。
+     *
+     * @param id
+     *            記事ID
+     * @param distributionId
+     *            頒布機会ID
+     * @param expectedRevision
+     *            編集を始めた時点の記事の世代
+     * @return 操作後の参照と記事の世代
+     */
+    @DELETE
+    @Path("/{id}/distributions/{distributionId}")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Executes(ChangeArticleDistributionService.class)
+    public Uni<ChangeArticleDistributionResponse> removeDistribution(
+            @PathParam("id") String id,
+            @PathParam("distributionId") String distributionId,
+            @Parameter(required = true) @QueryParam("expectedRevision") Integer expectedRevision) {
+        return changeArticleDistributionService.execute(
+                new ChangeArticleDistributionInput(
+                        id,
+                        distributionId,
+                        ChangeArticleDistributionInput.Operation.REMOVE,
+                        expectedRevision))
+                .map(ArticleCommandResource::toResponse);
+    }
+
+    private static ChangeArticleDistributionResponse toResponse(ChangeArticleDistributionOutput output) {
+        return new ChangeArticleDistributionResponse(
+                output.articleId(),
+                output.revision(),
+                output.distributionIds());
+    }
+
+    /** 記事で参照中の1件の頒布機会について、掲載する日程をまとめて置換する。 */
+    @PUT
+    @Path("/{id}/distributions/{distributionId}/days")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Executes(SelectArticleDaysService.class)
+    public Uni<ChangeArticleDistributionResponse> selectDays(@PathParam("id") String id,
+            @PathParam("distributionId") String distributionId, SelectArticleDaysRequest request) {
+        return selectArticleDaysService.execute(
+                new SelectArticleDaysInput(
+                        id,
+                        distributionId,
+                        request.expectedRevision(),
+                        request.dayIds()))
+                .map(ArticleCommandResource::toResponse);
     }
 }

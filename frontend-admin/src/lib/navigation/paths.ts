@@ -74,3 +74,10 @@ export const editEventPath = (id: string): string =>
 export const NEW_DISTRIBUTION_PATH = `${BASE}/distributions/new`;
 export const editDistributionPath = (id: string): string =>
   `${BASE}/distributions/edit?distributionId=${encodeURIComponent(id)}`;
+/** 選択内容はURLやストレージに残さない。 */
+export const menuPath = (id: string): string =>
+  `${BASE}/distributions/menu?distributionId=${encodeURIComponent(id)}`;
+
+/** アルバムの分類・ひとことを編集する。 */
+export const albumProfilePath = (albumId: string): string =>
+  `${BASE}/albums/profile/?albumId=${encodeURIComponent(albumId)}`;

@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
  * 管理向けアルバム紹介記事の詳細レスポンス（REST の公開出力契約）
  *
  * <p>
- * アルバムへの参照に関わる4項目を持つ唯一の種別。参照の状態（なし・有効・失効）は値の組み合わせで表す。
+ * 従来の単数4項目は1件のときだけ設定する。複数件から代表作を選ばない。
  * </p>
  *
  * @param articleId
@@ -34,15 +34,23 @@ import org.jspecify.annotations.Nullable;
  * @param publicFlag
  *            公開フラグ
  * @param albumId
- *            参照先アルバムのID（nullable。参照を持たない、または失効している場合）
+ *            単一の有効な参照先のID（それ以外はnull）
  * @param formerAlbumId
  *            失効した参照先アルバムのID（nullable。参照が失効している場合のみ）
  * @param albumReferenceLostAt
  *            アルバム参照が失効した日時（nullable。UTC）
  * @param albumReferenceLostReason
  *            失効の理由コード（nullable。表示文言はクライアントが決める）
+ * @param albumReferences
+ *            失効したものを含む紹介順の参照（参照なしなら空）
+ * @param distributionIds
+ *            記事が言及する頒布機会のID（管理用、昇順）
  * @param tags
  *            記事に付いたタグの一覧（名前の昇順）
+ * @param eventDetails
+ *            公開プレビュー用の補足
+ * @param events
+ *            記事で選択した催事の日程
  */
 @Schema(properties = @SchemaProperty(name = "articleType", enumeration = "ALBUM"))
 public record AdminAlbumArticleDetailResponse(
@@ -60,5 +68,9 @@ public record AdminAlbumArticleDetailResponse(
         @Nullable String formerAlbumId,
         @Nullable Instant albumReferenceLostAt,
         @Nullable String albumReferenceLostReason,
-        List<AdminArticleTagResponse> tags) implements AdminArticleDetailResponse {
+        List<AdminArticleAlbumReferenceResponse> albumReferences,
+        List<String> distributionIds,
+        List<AdminArticleTagResponse> tags,
+        List<ArticleEventSelection> events,
+        List<ArticleEventDetail> eventDetails) implements AdminArticleDetailResponse {
 }

@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
-import { renameArticleOutsideTheScreen } from '../support/admin-api.ts';
+import { deleteAlbum, renameArticleOutsideTheScreen } from '../support/admin-api.ts';
+import { deleteScratchAlbums, seedScratchAlbumDetail } from '../support/scratch-albums.ts';
 import { revokeBrowserSession } from '../support/admin-sessions.ts';
 import { albumArticle, showcase } from '../support/build-fixtures.ts';
 import { stack } from '../support/config.ts';
@@ -161,6 +162,54 @@ const openWithKey = async (page: Page, url: string): Promise<void> => {
 
 /* 検査の中で作った記事を残さない。残ると次回の組み立てに混ざり、公開サイトの母集団の前提を壊す */
 test.afterEach(deleteScratchArticles);
+
+test('頒布機会の参照は本文と別に反映し、競合時は入力と参照を保つ', async ({ page }) => {
+  const article = await seedScratchArticle('頒布参照');
+  const name = `通販 ${article.articleId}`;
+  await openWithKey(page, `${stack.adminBaseUrl}/distributions`);
+  await page.getByRole('link', { name: '頒布機会を登録', exact: true }).click();
+  await page.getByLabel('頒布機会名', { exact: true }).fill(name);
+  await page.getByLabel('経路', { exact: true }).fill('通販');
+  await page.getByRole('button', { name: '草案を登録', exact: true }).click();
+  await expect(page).toHaveURL(/distributionId=/u);
+
+  await page.goto(`${EDIT_ARTICLE_URL}?articleId=${article.articleId}`);
+  const title = page.getByLabel(TITLE_LABEL);
+  const linked = page.getByRole('list', { name: '参照中の頒布機会' });
+  const remove = linked.getByRole('button', { name: '参照を外す' });
+  const alternate = `${article.title} 別の操作`;
+  await title.fill('入力中');
+  await page.getByRole('button', { name: '頒布機会を探す' }).click();
+  await page
+    .getByRole('list', { name: '頒布機会の候補' })
+    .getByRole('listitem')
+    .filter({ hasText: name })
+    .getByRole('button', { name: 'この記事で参照する' })
+    .click();
+  await expect(linked).toContainText(name);
+  await expect(title).toHaveValue('入力中');
+  await page.reload();
+  await expect(title).toHaveValue(article.title);
+  await page.getByRole('button', { name: '退避した入力を復元する' }).click();
+  await expect(title).toHaveValue('入力中');
+  await expect(linked).toContainText(name);
+  await title.fill('未保存');
+  await renameArticleOutsideTheScreen(article.articleId, alternate);
+  await remove.click();
+  await expect(page.getByText(CONFLICT_HEADING)).toBeVisible();
+  await expect(title).toHaveValue('未保存');
+  await expect(linked).toContainText(name);
+  await page.getByRole('button', { name: RELOAD_LABEL }).click();
+  await expect(title).toHaveValue(alternate);
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+  await title.fill(article.title);
+  await page.getByRole('button', { name: SAVE_LABEL }).click();
+  await expect(page.getByText(SAVED_NOTICE)).toBeVisible();
+  await page.reload();
+  await expect(title).toHaveValue(article.title);
+  await expect(linked.getByRole('listitem')).toHaveCount(0);
+});
 
 test.describe('管理画面の記事の編集', () => {
   test('一覧から編集を開くと、登録されている値が入っている', async ({ page }) => {
@@ -520,6 +569,72 @@ test.describe('管理画面の記事のタグ', () => {
  * 押した時点で反映される。
  */
 test.describe('管理画面の記事の作品参照', () => {
+  test.afterEach(deleteScratchAlbums);
+
+  test('3作品の中央を削除した後に失効した参照だけを外し、残りを紹介順で表示する', async ({
+    page,
+  }) => {
+    const article = await seedScratchArticle('複数参照');
+    const a = await seedScratchAlbumDetail('最初');
+    const b = await seedScratchAlbumDetail('中央');
+    const c = await seedScratchAlbumDetail('最後');
+    await openAlbumArticle(page, article.articleId);
+    const link = async (title: string): Promise<void> => {
+      await page.getByLabel(ALBUM_SEARCH_KEYWORD_LABEL).fill(title);
+      await page.getByRole('button', { name: ALBUM_SEARCH_LABEL, exact: true }).click();
+      await albumCandidatesOf(page).getByRole('button', { name: ALBUM_LINK_LABEL }).click();
+      await expect(linkedAlbumOf(page).filter({ hasText: title })).toBeVisible();
+    };
+    await link(a.title);
+    await link(b.title);
+    await link(c.title);
+    const works = page
+      .frameLocator('iframe[title="公開記事のプレビュー"]')
+      .locator('[data-public-album]');
+    await expect(works).toContainText([a.title, b.title, c.title]);
+    const body = page.getByLabel(BODY_LABEL, { exact: true });
+    await body.fill('未保存の紹介文');
+    await deleteAlbum(b.albumId);
+    await page.getByRole('button', { name: '関連情報を更新' }).click();
+    await expect(works).toHaveCount(2);
+    await expect(works).toContainText([a.title, c.title]);
+    await expect(page.getByRole('alert').filter({ hasText: b.albumId })).toBeVisible();
+    const previewBody = page
+      .frameLocator('iframe[title="公開記事のプレビュー"]')
+      .locator('[data-article-body]');
+    await expect(previewBody).toContainText('未保存の紹介文');
+    await body.fill('続きを編集中');
+    await expect(previewBody).toContainText('続きを編集中');
+    await page.getByRole('button', { name: SAVE_LABEL }).click();
+    await expect(page.getByText(CONFLICT_HEADING)).toBeVisible();
+    await expect(body).toHaveValue('続きを編集中');
+    await page.getByRole('button', { name: RELOAD_LABEL }).click();
+    const lost = linkedAlbumOf(page).filter({ hasText: '削除済み' });
+    await expect(lost).toContainText(b.albumId);
+    await lost.getByRole('button', { name: ALBUM_UNLINK_LABEL }).click();
+    await expect(linkedAlbumOf(page)).toHaveCount(2);
+    await page.reload();
+    await expect(linkedAlbumOf(page)).toContainText([a.title, c.title]);
+    await expect(works).toHaveCount(2);
+    await expect(works).toContainText([a.title, c.title]);
+    await page.getByLabel(TYPE_LABEL).selectOption('NOTE');
+    await page.getByRole('button', { name: SAVE_LABEL }).click();
+    await expect(page.getByText(/複数の作品を参照しています/u)).toBeVisible();
+    await page.getByLabel(TYPE_LABEL).selectOption('ALBUM');
+    await page.getByLabel(TITLE_LABEL).fill(`${article.title} 未保存`);
+    await renameArticleOutsideTheScreen(article.articleId, `${article.title} 別の保存`);
+    await linkedAlbumOf(page)
+      .filter({ hasText: a.title })
+      .getByRole('button', { name: ALBUM_UNLINK_LABEL })
+      .click();
+    await expect(page.getByText(CONFLICT_HEADING)).toBeVisible();
+    await expect(page.getByLabel(TITLE_LABEL)).toHaveValue(`${article.title} 未保存`);
+    await expect(linkedAlbumOf(page)).toHaveCount(2);
+    await page.getByRole('button', { name: RELOAD_LABEL }).click();
+    await expect(page.getByLabel(TITLE_LABEL)).toHaveValue(`${article.title} 別の保存`);
+    await expect(linkedAlbumOf(page)).toContainText([a.title, c.title]);
+  });
+
   test('作品を検索して参照し、外せる', async ({ page }) => {
     const article = await seedScratchArticle('作品参照');
 
@@ -528,7 +643,7 @@ test.describe('管理画面の記事の作品参照', () => {
 
     /* 探すのはタイトルの部分一致。判定はバックエンドが持ち、画面は返った候補を並べるだけ */
     await page.getByLabel(ALBUM_SEARCH_KEYWORD_LABEL).fill(showcase.title);
-    await page.getByRole('button', { name: ALBUM_SEARCH_LABEL }).click();
+    await page.getByRole('button', { name: ALBUM_SEARCH_LABEL, exact: true }).click();
 
     await clickWithEvidence(
       page,
@@ -579,7 +694,7 @@ test.describe('管理画面の記事の作品参照', () => {
 
     /* 古い世代のまま（タブB相当）、作品参照を試みる */
     await page.getByLabel(ALBUM_SEARCH_KEYWORD_LABEL).fill(showcase.title);
-    await page.getByRole('button', { name: ALBUM_SEARCH_LABEL }).click();
+    await page.getByRole('button', { name: ALBUM_SEARCH_LABEL, exact: true }).click();
     await albumCandidatesOf(page).getByRole('button', { name: ALBUM_LINK_LABEL }).first().click();
 
     /*
@@ -605,7 +720,7 @@ test.describe('管理画面の記事の作品参照', () => {
 
     await page.getByLabel(ALBUM_SEARCH_BY_LABEL).selectOption('catalogNumber');
     await page.getByLabel(ALBUM_SEARCH_KEYWORD_LABEL).fill(showcase.catalogNumber);
-    await page.getByRole('button', { name: ALBUM_SEARCH_LABEL }).click();
+    await page.getByRole('button', { name: ALBUM_SEARCH_LABEL, exact: true }).click();
 
     await expect(albumCandidatesOf(page)).toContainText(showcase.title);
   });
@@ -615,7 +730,7 @@ test.describe('管理画面の記事の作品参照', () => {
 
     await openAlbumArticle(page, article.articleId);
     await page.getByLabel(ALBUM_SEARCH_KEYWORD_LABEL).fill(showcase.title);
-    await page.getByRole('button', { name: ALBUM_SEARCH_LABEL }).click();
+    await page.getByRole('button', { name: ALBUM_SEARCH_LABEL, exact: true }).click();
     await albumCandidatesOf(page).getByRole('button', { name: ALBUM_LINK_LABEL }).first().click();
     await expect(linkedAlbumOf(page)).toContainText(showcase.title);
 

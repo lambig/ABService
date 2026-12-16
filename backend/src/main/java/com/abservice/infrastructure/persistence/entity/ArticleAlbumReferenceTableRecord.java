@@ -6,8 +6,9 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.MapsId;
-import jakarta.persistence.OneToOne;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -36,12 +37,15 @@ import java.time.Instant;
 public class ArticleAlbumReferenceTableRecord extends AuditableTableRecord<ArticleAlbumReferenceTableRecord> {
 
     @Id
-    @Column(name = "article_id")
-    private Long articleId;
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "reference_id")
+    private Long referenceId;
 
-    @OneToOne(fetch = FetchType.LAZY)
-    @MapsId
-    @JoinColumn(name = "article_id")
+    @Column(name = "position", nullable = false)
+    private int position;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "article_id", nullable = false)
     private ArticleTableRecord article;
 
     @Column(name = "album_id")

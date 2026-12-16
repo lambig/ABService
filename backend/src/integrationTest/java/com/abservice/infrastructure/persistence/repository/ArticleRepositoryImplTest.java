@@ -1,7 +1,15 @@
 package com.abservice.infrastructure.persistence.repository;
 
 import com.abservice.domain.model.aggregate.album.Album;
+import com.abservice.domain.model.aggregate.distribution.DistributionOccasion;
+import com.abservice.domain.model.vo.distribution.DistributionContext;
+import com.abservice.domain.repository.distribution.DistributionOccasionRepository;
 import com.abservice.domain.model.aggregate.article.Article;
+import com.abservice.domain.model.aggregate.article.AlbumArticle;
+import com.abservice.domain.model.vo.article.AlbumReference;
+import com.abservice.domain.model.vo.article.AlbumReferenceLostReason;
+import com.abservice.domain.repository.article.ArticleRepository.Revisioned;
+import java.util.concurrent.atomic.AtomicReference;
 import com.abservice.domain.model.entity.article.ArticleTag;
 import com.abservice.domain.model.vo.album.AlbumTitle;
 import com.abservice.domain.model.vo.article.ArticleTitle;
@@ -38,6 +46,9 @@ class ArticleRepositoryImplTest {
 
     @Inject
     private AlbumRepositoryImpl albumRepository;
+
+    @Inject
+    private DistributionOccasionRepository distributions;
 
     @Inject
     private Mutiny.SessionFactory sessionFactory;
@@ -492,6 +503,118 @@ class ArticleRepositoryImplTest {
         asserter.assertThat(() -> repository.existsById(null), exists -> assertThat(exists).isFalse());
 
         asserter.execute(() -> repository.deleteById(null));
+    }
+
+    @Test
+    @TestReactiveTransaction
+    @RunOnVertxContext
+    void preservesOrderedReferencesAndAdvancesRevisionAtSameBusinessTime(UniAsserter asserter) {
+        final var a = Album.Id.generate();
+        final var b = Album.Id.generate();
+        final var c = Album.Id.generate();
+        final var now = businessNow();
+        final var single = Article.create(
+                ArticleType.ALBUM,
+                a,
+                new ArticleTitle("Three works"),
+                MarkupContent.plainText("A, B and C"),
+                null,
+                now)
+                .addTag(ArticleTag.create("Rock"))
+                .addTag(ArticleTag.create("Live"));
+        final var triple = AlbumArticle.from(single).orElseThrow()
+                .appendAlbum(b, now)
+                .appendAlbum(c, now);
+        final var saved = new AtomicReference<Revisioned>();
+        asserter.execute(() -> repository.saveWithRevision(triple).invoke(saved::set));
+        asserter.execute(this::clearSession);
+        asserter.assertThat(
+                () -> repository.findByAlbumId(b),
+                found -> assertThat(found).singleElement().satisfies(article -> {
+                    assertThat(article.getTags()).hasSize(2);
+                    assertThat(AlbumArticle.from(article).orElseThrow().albumReferences())
+                            .isEqualTo(triple.albumReferences());
+                }));
+
+        final var changed = triple.loseAlbumReference(b, now);
+        asserter.execute(
+                () -> repository.saveWithRevision(changed)
+                        .invoke(
+                                result -> assertThat(result.revision().value())
+                                        .isGreaterThan(saved.get().revision().value())));
+        asserter.execute(this::clearSession);
+        asserter.assertThat(() -> repository.findByAlbumId(b), found -> assertThat(found).isEmpty());
+        asserter.assertThat(
+                () -> repository.findByAlbumId(c),
+                found -> assertThat(found).singleElement().satisfies(article -> {
+                    assertThat(article.body()).isEqualTo(triple.body());
+                    assertThat(AlbumArticle.from(article).orElseThrow().albumReferences()).containsExactly(
+                            AlbumReference.of(a),
+                            new AlbumReference.Lost(
+                                    b,
+                                    now,
+                                    AlbumReferenceLostReason.ALBUM_DELETED),
+                            AlbumReference.of(c));
+                }));
+        asserter.execute(() -> repository.save(changed.detachAlbum(b, now)));
+        asserter.execute(this::clearSession);
+        asserter.assertThat(
+                () -> repository.findById(triple.id()),
+                article -> assertThat(AlbumArticle.from(article).orElseThrow().albumReferences())
+                        .containsExactly(AlbumReference.of(a), AlbumReference.of(c)));
+        asserter.execute(() -> repository.deleteById(triple.id()));
+        asserter.assertThat(() -> countRows("article_album_reference"), count -> assertThat(count).isZero());
+    }
+
+    @Test
+    @TestReactiveTransaction
+    @RunOnVertxContext
+    void advancesRevisionForDistributionOnlyAtSameBusinessTime(UniAsserter asserter) {
+        final var occasion = DistributionOccasion.create(
+                new DistributionContext(
+                        "Synthetic occasion",
+                        "Online",
+                        "",
+                        ""));
+        final var now = businessNow();
+        final var original = Article.create(
+                ArticleType.EVENT,
+                null,
+                new ArticleTitle("Event"),
+                null,
+                null,
+                now);
+        final var initial = new AtomicReference<Revisioned>();
+        final var linked = new AtomicReference<Revisioned>();
+        asserter.execute(() -> distributions.insert(occasion));
+        asserter.execute(() -> repository.saveWithRevision(original).invoke(initial::set));
+        asserter.execute(this::clearSession);
+        asserter.execute(
+                () -> repository.saveWithRevision(original.addDistribution(occasion.id(), now))
+                        .invoke(linked::set));
+        asserter.execute(this::clearSession);
+        asserter.assertThat(
+                () -> repository.findByIdWithRevision(original.id()),
+                found -> {
+                    assertThat(found.revision().value()).isGreaterThan(initial.get().revision().value());
+                    assertThat(found.revision()).isEqualTo(linked.get().revision());
+                    assertThat(found.article().distributionIds()).containsExactly(occasion.id());
+                });
+        asserter.execute(() -> repository.saveWithRevision(original));
+        asserter.execute(this::clearSession);
+        asserter.assertThat(
+                () -> repository.findByIdWithRevision(original.id()),
+                found -> {
+                    assertThat(found.revision().value()).isGreaterThan(linked.get().revision().value());
+                    assertThat(found.article().distributionIds()).isEmpty();
+                });
+    }
+
+    private Uni<Void> clearSession() {
+        return sessionFactory.withSession(session -> {
+            session.clear();
+            return Uni.createFrom().voidItem();
+        });
     }
 
     private static BusinessDateTime businessNow() {

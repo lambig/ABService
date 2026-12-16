@@ -17,6 +17,17 @@ const detail = {
   formerAlbumId: null,
   albumReferenceLostAt: null,
   albumReferenceLostReason: null,
+  albumReferences: [
+    {
+      albumId: 'album-1',
+      formerAlbumId: null,
+      albumReferenceLostAt: null,
+      albumReferenceLostReason: null,
+    },
+  ],
+  distributionIds: [],
+  events: [],
+  eventDetails: [],
   tags: [],
 } satisfies AdminArticleDetail;
 

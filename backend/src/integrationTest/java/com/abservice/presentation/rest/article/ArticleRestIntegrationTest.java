@@ -157,6 +157,7 @@ class ArticleRestIntegrationTest {
 
         given().when().get("/api/v1/articles/" + articleId).then().statusCode(200)
                 .body("articleType", equalTo("NOTE"))
+                .body("$", not(hasKey("albumIds")))
                 .body("$", not(hasKey("albumId")))
                 .body("$", not(hasKey("formerAlbumId")))
                 .body("$", not(hasKey("albumReferenceLostAt")))
@@ -168,7 +169,7 @@ class ArticleRestIntegrationTest {
 
     @Test
     @DisplayName("アルバム記事の公開向け詳細は参照先への導線だけを持ち、失効に関わる項目名は持たない")
-    void publicAlbumArticleDetailKeepsOnlyAlbumId() {
+    void publicAlbumArticleDetailKeepsOnlyActiveLinks() {
         final String articleId = authorized().contentType(ContentType.JSON)
                 .body("{\"articleType\":\"ALBUM\",\"title\":\"キー保持確認記事\"}").when().post("/api/v1/articles").then()
                 .statusCode(201).extract().path("articleId");
@@ -179,6 +180,7 @@ class ArticleRestIntegrationTest {
                 .body("articleType", equalTo("ALBUM"))
                 // 参照を持たないことは値が無いこととして表すため、キーは出す
                 .body("$", hasKey("albumId"))
+                .body("albumIds", empty())
                 .body("albumId", nullValue())
                 // 公開中の記事の参照は失効し得ない（非公開化してから失効する）ため、項目名自体を出さない
                 .body("$", not(hasKey("formerAlbumId")))
@@ -273,9 +275,7 @@ class ArticleRestIntegrationTest {
     }
 
     /*
-     * REGRESSION: アルバム参照は article_album_reference の子行として持ち、子は @MapsId で親とIDを共有する。
-     * ALBUM から別種別へ変えると参照は落ちるため、子行が orphanRemoval で実際に削除されることを実DBで固定する
-     * （インスタンスの差し替えでは採番済みIDのまま insert が走る問題を踏んだ経路の裏返し）。
+     * REGRESSION: ALBUM から別種別へ変えると参照の子行が orphanRemoval で実際に削除されることを実DBで固定する。
      */
     @Test
     @DisplayName("ALBUM種別から他の種別へ変更するとアルバム参照が落ち、参照先からの検索対象から外れる")
@@ -296,6 +296,7 @@ class ArticleRestIntegrationTest {
 
         given().when().get("/api/v1/articles/" + articleId).then().statusCode(200)
                 .body("articleType", equalTo("ALBUM"))
+                .body("albumIds", equalTo(List.of(albumId)))
                 .body("albumId", equalTo(albumId));
 
         /* 参照の設定と公開で記事本体が変わっているため、編集の世代は読み直して送る（DECISIONS 30） */

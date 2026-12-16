@@ -1,12 +1,14 @@
 ---
+import { formatCalendarDate } from 'abservice-public-presentation';
+import { formatPublishedDate } from '$lib/presentation/format';
 import { cardCover } from '$lib/api/card-cover';
 import type { PublicArticle } from '$lib/api/client';
 
 /**
  * 記事1件のカード。
  *
- * トップと記事一覧が同じ描画を使う（#197。一覧がトップを参照する形は作らない）。出すのはタイトルと
- * ショート紹介文、そして ALBUM 種別のときだけ参照先アルバムのカバー画像。
+ * トップと記事一覧が同じ描画を使う（#197。一覧がトップを参照する形は作らない）。出すのは公開日と
+ * タイトル、掲載する催事名と日付、ショート紹介文、そして ALBUM 種別のときだけ参照先アルバムのカバー画像。
  */
 interface Props {
   readonly article: PublicArticle;
@@ -43,10 +45,32 @@ const Heading = headingLevel;
   }
 
   <div class="min-w-0 space-y-1">
-    <Heading class="font-medium">{article.title}</Heading>
+    {
+      article.publishedAt === null ? null : (
+        <time class="text-muted-foreground block text-sm" datetime={article.publishedAt}>
+          {formatPublishedDate(article.publishedAt)}
+        </time>
+      )
+    }
+    <Heading class="font-medium wrap-anywhere">{article.title}</Heading>
+    {
+      (article.events ?? []).map((event) => (
+        <p class="text-sm wrap-anywhere">
+          <strong class="me-2">{event.name}</strong>
+          {event.dates.map((date, index, dates) => (
+            <time class="inline-block" datetime={date}>
+              {index === 0 ? '' : '・'}
+              {dates[index - 1]?.slice(0, 7) === date.slice(0, 7)
+                ? formatCalendarDate(date).split('月').at(-1)
+                : formatCalendarDate(date)}
+            </time>
+          ))}
+        </p>
+      ))
+    }
     {
       article.introShort === '' ? null : (
-        <p class="text-muted-foreground line-clamp-2 text-sm">{article.introShort}</p>
+        <p class="text-muted-foreground line-clamp-2 text-sm wrap-anywhere">{article.introShort}</p>
       )
     }
   </div>

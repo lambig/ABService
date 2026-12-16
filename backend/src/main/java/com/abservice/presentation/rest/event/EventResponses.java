@@ -16,6 +16,10 @@ final class EventResponses {
         return new EventDetailResponse(value.id(),
                 value.revision(),
                 value.name(),
+                value.country(),
+                value.region(),
+                value.locality(),
+                value.timeZone(),
                 value.days()
                         .stream()
                         .map(EventResponses::day)

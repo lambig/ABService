@@ -4,8 +4,11 @@ import com.abservice.application.exception.ConflictingEditException;
 import com.abservice.application.exception.Failure;
 import com.abservice.application.exception.FailureContract;
 import com.abservice.application.service.CommandService;
+import com.abservice.domain.exception.BusinessRuleViolationException;
 import com.abservice.domain.exception.EntityNotFoundException;
+import com.abservice.domain.model.aggregate.article.AlbumArticle;
 import com.abservice.domain.model.aggregate.article.Article;
+import com.abservice.domain.model.vo.article.ArticleType;
 import com.abservice.domain.model.vo.time.BusinessDateTime;
 import com.abservice.domain.repository.article.ArticleRepository;
 import com.abservice.domain.service.BusinessDateTimeProvider;
@@ -95,10 +98,21 @@ public class UpdateArticleService implements CommandService<UpdateArticleInput, 
             BusinessDateTime now) {
         return input.bodyValues()
                 .map(
-                        values -> existing.changeArticleType(values.type(), now)
+                        values -> beforeTypeChange(existing, values.type())
+                                .changeArticleType(values.type(), now)
                                 .changeTitle(values.title(), now)
                                 .changeBody(values.body(), now)
                                 .changeIntroShort(values.introShort(), now));
+    }
+
+    // LEGACY-API: 旧フォームは複数件を認識できない。ALBUM のまま本文を編集する場合は全参照を維持できる。
+    private static Article beforeTypeChange(Article existing, ArticleType next) {
+        return AlbumArticle.from(existing)
+                .filter(article -> article.articleType() != next)
+                .<Article>map(
+                        article -> article.forSingleAlbumEdit()
+                                .resolve(BusinessRuleViolationException::fromErrors))
+                .orElse(existing);
     }
 
     private static UpdateArticleOutput toOutput(ArticleRepository.Revisioned saved) {

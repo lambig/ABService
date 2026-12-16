@@ -40,6 +40,10 @@ public class GetEventService implements QueryService<GetEventQuery, EventDetailV
         return new EventDetailView(value.getDomainId(),
                 value.getVersion(),
                 value.getName(),
+                value.getCountry(),
+                value.getRegion(),
+                value.getLocality(),
+                value.getTimeZone(),
 
                 value.getDays()
                         .stream()

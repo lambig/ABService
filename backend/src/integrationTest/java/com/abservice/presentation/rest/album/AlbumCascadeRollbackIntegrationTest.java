@@ -3,6 +3,11 @@ package com.abservice.presentation.rest.album;
 import static com.abservice.presentation.rest.AdminAuth.authorized;
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 
 import com.abservice.test.CleanDatabase;
 import io.quarkus.test.junit.QuarkusTest;
@@ -30,6 +35,7 @@ import io.restassured.http.ContentType;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.eclipse.microprofile.config.ConfigProvider;
@@ -237,6 +243,353 @@ class AlbumCascadeRollbackIntegrationTest {
         assertThat(distributionAfter.lost()).isEqualTo(operation.equals("delete"));
         assertThat(distributionAfter.revision() > distributionBefore.revision())
                 .isEqualTo(operation.equals("delete"));
+    }
+
+    @Test
+    @DisplayName("中央の参照の失効に失敗すると作品・頒布・記事が戻り、再実行で中央だけが失効する")
+    void rollsBackMiddleReferenceAndRetries() throws SQLException {
+        final var a = createPublishedAlbum();
+        final var b = createPublishedAlbum();
+        final var c = createPublishedAlbum();
+        final var articleId = createPublishedArticle(a);
+        appendReference(articleId, b);
+        appendReference(articleId, c);
+        final var lineId = createDistribution(b);
+        final var before = distributionState(lineId);
+        final var article = articleState(articleId);
+        final var album = albumState(b);
+        assertThat(article.get("albumId")).isNull();
+        assertPublicReferences(
+                articleId,
+                List.of(
+                        a,
+                        b,
+                        c));
+        final var references = referenceState(articleId);
+        final var previous = generation();
+        try (var connection = connection(); var statement = connection.createStatement()) {
+            statement.execute(
+                    "ALTER TABLE article_album_reference ADD CONSTRAINT test_reject_loss "
+                            + "CHECK (former_album_id IS NULL) NOT VALID");
+            try {
+                assertThat(execute("delete", b)).isEqualTo(500);
+                assertThat(albumState(b)).isEqualTo(album);
+                assertThat(distributionState(lineId)).isEqualTo(before);
+                assertThat(articleState(articleId)).isEqualTo(article);
+                assertThat(referenceState(articleId)).isEqualTo(references);
+                assertThat(generation()).isEqualTo(previous);
+            } finally {
+                statement.execute("ALTER TABLE article_album_reference DROP CONSTRAINT test_reject_loss");
+            }
+        }
+        assertThat(execute("delete", b)).isEqualTo(200);
+        assertThat(distributionState(lineId).lost()).isTrue();
+        assertThat(articleState(articleId).get("publicFlag")).isEqualTo(false);
+        authorized().contentType(ContentType.JSON)
+                .body("""
+                        {"expectedRevision":%s,"articleType":"NOTE","title":"Stale",
+                        "body":"stale","bodyFormat":"MARKDOWN"}
+                        """.formatted(article.get("revision")))
+                .put("/api/v1/articles/" + articleId).then().statusCode(409);
+        assertThat(referenceState(articleId)).isEqualTo(a + ",lost:" + b + "," + c);
+        given().get("/api/v1/articles/" + articleId).then().statusCode(404);
+        authorized().get("/api/v1/admin/articles/" + articleId).then().statusCode(200)
+                .body("albumId", nullValue())
+                .body("formerAlbumId", nullValue())
+                .body("albumReferences.size()", equalTo(3))
+                .body("albumReferences[0].albumId", equalTo(a))
+                .body("albumReferences[1].albumId", nullValue())
+                .body("albumReferences[1].formerAlbumId", equalTo(b))
+                .body("albumReferences[1].albumReferenceLostAt", notNullValue())
+                .body("albumReferences[1].albumReferenceLostReason", equalTo("ALBUM_DELETED"))
+                .body("albumReferences[2].albumId", equalTo(c));
+        authorized().post("/api/v1/articles/" + articleId + "/publish").then().statusCode(409);
+        final var lost = articleState(articleId);
+        authorized().queryParam("expectedRevision", article.get("revision"))
+                .delete(referencePath(articleId, b)).then().statusCode(409);
+        assertThat(articleState(articleId)).isEqualTo(lost);
+        authorized().queryParam("expectedRevision", lost.get("revision"))
+                .delete(referencePath(articleId, b)).then().statusCode(200)
+                .body("revision", equalTo(articleState(articleId).get("revision")));
+        assertThat(referenceState(articleId)).isEqualTo(a + "," + c);
+        assertThat(articleState(articleId).get("publicFlag")).isEqualTo(false);
+        assertThat(articleState(articleId).get("body")).isEqualTo("fixture");
+        authorized().post("/api/v1/articles/" + articleId + "/publish").then().statusCode(200);
+        assertPublicReferences(articleId, List.of(a, c));
+    }
+
+    @Test
+    @DisplayName("同じ作品を逆順に紹介する2記事を並行公開しても両方の紹介順を保つ")
+    void publishesOppositeOrdersConcurrently() throws Exception {
+        final var a = createPublishedAlbum();
+        final var b = createPublishedAlbum();
+        final var first = createPublishedArticle(a);
+        final var second = createPublishedArticle(b);
+        unpublishArticle(first);
+        unpublishArticle(second);
+        appendReference(first, b);
+        appendReference(second, a);
+        final var left = publishAsync(first);
+        final var right = publishAsync(second);
+        assertThat(left.get(20, TimeUnit.SECONDS)).isEqualTo(200);
+        assertThat(right.get(20, TimeUnit.SECONDS)).isEqualTo(200);
+        assertThat(articleState(first).get("publicFlag")).isEqualTo(true);
+        assertThat(articleState(second).get("publicFlag")).isEqualTo(true);
+        assertThat(referenceState(first)).isEqualTo(a + "," + b);
+        assertThat(referenceState(second)).isEqualTo(b + "," + a);
+    }
+
+    @Test
+    @DisplayName("複数参照を扱えない種別変更を拒否し、本文と紹介順を残す")
+    void rejectsLegacyTypeChange() throws SQLException {
+        final var id = createPublishedArticle(createPublishedAlbum());
+        appendReference(id, createPublishedAlbum());
+        final var before = articleState(id);
+        assertThat(
+                editArticle(
+                        id,
+                        before.get("revision"),
+                        "NOTE",
+                        "changed"))
+                .isEqualTo(409);
+        assertThat(articleState(id)).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("単数用の置換と解除は複数参照を上書きしない")
+    void rejectsLegacyAlbumChanges() throws SQLException {
+        final var id = createPublishedArticle(createPublishedAlbum());
+        appendReference(id, createPublishedAlbum());
+        final var before = articleState(id);
+        final var path = "/api/v1/articles/" + id + "/album";
+        final var replacement = authorized().contentType(ContentType.JSON)
+                .body(
+                        Map.of(
+                                "albumId",
+                                createPublishedAlbum(),
+                                "expectedRevision",
+                                before.get("revision")))
+                .put(path).statusCode();
+        final var removal = authorized().queryParam("expectedRevision", before.get("revision"))
+                .delete(path).statusCode();
+        assertThat(List.of(replacement, removal)).containsExactly(409, 409);
+        assertThat(articleState(id)).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("複数作品を紹介する同じ記事の同一世代からの二重更新は片方だけを保存する")
+    void editsSameArticleConcurrently() throws Exception {
+        final var id = createPublishedArticle(createPublishedAlbum());
+        appendReference(id, createPublishedAlbum());
+        final var before = articleState(id);
+        final var revision = before.get("revision");
+        final var left = CompletableFuture.supplyAsync(
+                () -> editArticle(
+                        id,
+                        revision,
+                        "ALBUM",
+                        "left"));
+        final var right = CompletableFuture.supplyAsync(
+                () -> editArticle(
+                        id,
+                        revision,
+                        "ALBUM",
+                        "right"));
+        final var first = left.get(20, TimeUnit.SECONDS);
+        assertThat(List.of(first, right.get(20, TimeUnit.SECONDS))).containsExactlyInAnyOrder(200, 409);
+        final var after = articleState(id);
+        assertThat(after.get("title")).isEqualTo(
+                first == 200
+                        ? "left"
+                        : "right");
+        assertThat(after.get("revision")).isNotEqualTo(revision);
+        assertThat(after.get("albumReferences")).isEqualTo(before.get("albumReferences"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("有効1件と失効1件の順序に関わらず単数操作を拒み、失効記録と本文を保つ")
+    void preservesMixedReferences(boolean lostFirst) throws SQLException {
+        final var a = createPublishedAlbum();
+        final var b = createPublishedAlbum();
+        final var id = createPublishedArticle(a);
+        appendReference(id, b);
+        final var removed = lostFirst
+                ? a
+                : b;
+        assertThat(execute("delete", removed)).isEqualTo(200);
+        final var before = articleState(id);
+        final var lost = lostFirst
+                ? "albumReferences[0]"
+                : "albumReferences[1]";
+        authorized().get("/api/v1/admin/articles/" + id).then().statusCode(200)
+                .body(lost + ".formerAlbumId", equalTo(removed))
+                .body(lost + ".albumReferenceLostAt", notNullValue())
+                .body(lost + ".albumReferenceLostReason", equalTo("ALBUM_DELETED"));
+        assertThat(referenceState(id)).isEqualTo(
+                lostFirst
+                        ? "lost:" + a + "," + b
+                        : a + ",lost:" + b);
+        assertThat(
+                editArticle(
+                        id,
+                        before.get("revision"),
+                        "NOTE",
+                        "changed"))
+                .isEqualTo(409);
+        assertThat(articleState(id)).isEqualTo(before);
+        final var path = "/api/v1/articles/" + id + "/album";
+        authorized().contentType(ContentType.JSON)
+                .body(
+                        Map.of(
+                                "albumId",
+                                createPublishedAlbum(),
+                                "expectedRevision",
+                                before.get("revision")))
+                .put(path).then().statusCode(409);
+        assertThat(articleState(id)).isEqualTo(before);
+        authorized().queryParam("expectedRevision", before.get("revision"))
+                .delete(path).then().statusCode(409);
+        assertThat(articleState(id)).isEqualTo(before);
+        authorized().post("/api/v1/articles/" + id + "/publish").then().statusCode(409);
+    }
+
+    @Test
+    @DisplayName("個別追加は重複せず、未公開の作品・世代なし・古い世代では紹介順を変更しない")
+    void guardsAppends() throws SQLException {
+        final var a = createPublishedAlbum();
+        final var b = createPublishedAlbum();
+        final var id = createPublishedArticle(a);
+        final var initial = articleState(id);
+        appendReference(id, b);
+        appendReference(id, a);
+        assertThat(referenceState(id)).isEqualTo(a + "," + b);
+        final var draft = createPublishedAlbum();
+        assertThat(execute("unpublish", draft)).isEqualTo(200);
+        final var before = articleState(id);
+        authorized().queryParam("expectedRevision", before.get("revision"))
+                .put(referencePath(id, draft)).then().statusCode(409);
+        authorized().queryParam("expectedRevision", initial.get("revision"))
+                .put(referencePath(id, createPublishedAlbum())).then().statusCode(409);
+        authorized().put(referencePath(id, a)).then().statusCode(400);
+        authorized().delete(referencePath(id, b)).then().statusCode(400);
+        assertThat(articleState(id)).isEqualTo(before);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("個別の追加・解除と同一世代の本文編集は片方だけを保存する")
+    void editsReferenceConcurrently(boolean adding) throws Exception {
+        final var a = createPublishedAlbum();
+        final var b = createPublishedAlbum();
+        final var id = createPublishedArticle(a);
+        appendReference(id, b);
+        final var c = createPublishedAlbum();
+        final var before = articleState(id);
+        final var revision = before.get("revision");
+        final var edit = CompletableFuture.supplyAsync(
+                () -> editArticle(
+                        id,
+                        revision,
+                        "ALBUM",
+                        "edited"));
+        final var change = changeReference(
+                id,
+                revision,
+                adding,
+                a,
+                c);
+        assertThat(List.of(change, edit.get(20, TimeUnit.SECONDS))).containsExactlyInAnyOrder(200, 409);
+        final var after = articleState(id);
+        assertThat(after.get("revision")).isNotEqualTo(revision);
+        assertThat(after.get("title")).isEqualTo(
+                change == 200
+                        ? before.get("title")
+                        : "edited");
+        final var changed = adding
+                ? List.of(
+                        a,
+                        b,
+                        c)
+                : List.of(b);
+        final var expected = change == 200
+                ? changed
+                : List.of(a, b);
+        assertThat(referenceState(id)).isEqualTo(String.join(",", expected));
+    }
+
+    private static int changeReference(
+            String id,
+            Object revision,
+            boolean adding,
+            String first,
+            String last) {
+        final var command = authorized().queryParam("expectedRevision", revision);
+        return adding
+                ? command.put(referencePath(id, last)).statusCode()
+                : command.delete(referencePath(id, first)).statusCode();
+    }
+
+    private static int editArticle(
+            String id,
+            Object revision,
+            String type,
+            String title) {
+        return authorized().contentType(ContentType.JSON)
+                .body(
+                        """
+                                {"expectedRevision":%s,"articleType":"%s","title":"%s",
+                                "body":"fixture","bodyFormat":"MARKDOWN"}
+                                """.formatted(
+                                revision,
+                                type,
+                                title))
+                .put("/api/v1/articles/" + id).statusCode();
+    }
+
+    private static void assertPublicReferences(String articleId, List<String> expected) {
+        given().get("/api/v1/articles/" + articleId).then().statusCode(200)
+                .body("albumIds", equalTo(expected))
+                .body("albumId", nullValue())
+                .body("$", not(hasKey("albumReferences")));
+        final var item = "items.find { it.articleId == '" + articleId + "' }";
+        given().get("/api/v1/articles").then().statusCode(200)
+                .body(item + ".albumIds", equalTo(expected))
+                .body(item + ".albumId", nullValue())
+                .body(item, not(hasKey("albumReferences")));
+    }
+
+    private static void unpublishArticle(String id) {
+        authorized().post("/api/v1/articles/" + id + "/unpublish").then().statusCode(200);
+    }
+
+    private static CompletableFuture<Integer> publishAsync(String id) {
+        return CompletableFuture
+                .supplyAsync(() -> authorized().post("/api/v1/articles/" + id + "/publish").statusCode());
+    }
+
+    private static void appendReference(String articleId, String albumId) {
+        authorized().queryParam("expectedRevision", articleState(articleId).get("revision"))
+                .put(referencePath(articleId, albumId)).then().statusCode(200)
+                .body("albumId", equalTo(albumId))
+                .body("revision", equalTo(articleState(articleId).get("revision")));
+    }
+
+    private static String referencePath(String articleId, String albumId) {
+        return "/api/v1/articles/" + articleId + "/albums/" + albumId;
+    }
+
+    private static String referenceState(String articleId) throws SQLException {
+        try (var connection = connection(); var statement = connection.prepareStatement("""
+                SELECT string_agg(coalesce(album_id, 'lost:' || former_album_id), ',' ORDER BY position)
+                FROM article_album_reference JOIN article USING (article_id) WHERE domain_id = ?
+                """)) {
+            statement.setString(1, articleId);
+            try (var result = statement.executeQuery()) {
+                assertThat(result.next()).isTrue();
+                return result.getString(1);
+            }
+        }
     }
 
     private static int execute(String operation, String albumId) {

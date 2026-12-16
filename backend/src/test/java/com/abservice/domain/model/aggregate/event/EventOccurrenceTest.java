@@ -337,6 +337,7 @@ class EventOccurrenceTest {
                 () -> EventOccurrence.reconstruct(
                         original.id(),
                         NAME,
+                        null,
                         List.of(day, day)))
                 .isInstanceOf(IllegalArgumentException.class);
         final var duplicateDate = EventDay
@@ -349,23 +350,27 @@ class EventOccurrenceTest {
                 () -> EventOccurrence.reconstruct(
                         original.id(),
                         NAME,
+                        null,
                         List.of(day, duplicateDate)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(
                 () -> EventOccurrence.reconstruct(
                         original.id(),
                         NAME,
+                        null,
                         Arrays.asList(day, null)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(
                 () -> EventOccurrence.reconstruct(
                         null,
                         NAME,
+                        null,
                         List.of(day)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(
                 () -> EventOccurrence.reconstruct(
                         original.id(),
+                        null,
                         null,
                         List.of(day)))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -373,6 +378,7 @@ class EventOccurrenceTest {
                 () -> EventOccurrence.reconstruct(
                         original.id(),
                         NAME,
+                        null,
                         null))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(
@@ -407,6 +413,7 @@ class EventOccurrenceTest {
         final var occurrence = EventOccurrence.reconstruct(
                 EventOccurrence.Id.generate(),
                 NAME,
+                null,
                 source);
         source.clear();
         assertThat(occurrence.days())

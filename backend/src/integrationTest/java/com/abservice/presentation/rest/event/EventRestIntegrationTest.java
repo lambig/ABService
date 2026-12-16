@@ -49,6 +49,109 @@ class EventRestIntegrationTest {
         return authorized().contentType(ContentType.JSON).body("{\"expectedRevision\":" + revision + "," + fields + "}")
                 .put(COMMANDS + "/" + id + "/days/" + day).then().statusCode(status);
     }
+    @ParameterizedTest
+    @ValueSource(strings = {"region", "locality"})
+    void rejectsEmbeddedNullWithoutChangingLocationOrRevision(String field) {
+        final String id = create("Synthetic event");
+        final String path = COMMANDS + "/" + id + "/location";
+        authorized().contentType(ContentType.JSON)
+                .body(
+                        Map.of(
+                                "expectedRevision",
+                                revision(id),
+                                "country",
+                                "JP",
+                                "region",
+                                "北海道",
+                                "locality",
+                                "釧路市"))
+                .put(path).then().statusCode(200);
+        final int saved = revision(id);
+        authorized().contentType(ContentType.JSON)
+                .body(
+                        Map.of(
+                                "expectedRevision",
+                                saved,
+                                "country",
+                                "JP",
+                                "region",
+                                "region".equals(field)
+                                        ? "北\0海道"
+                                        : "北海道",
+                                "locality",
+                                "locality".equals(field)
+                                        ? "釧\0路市"
+                                        : "釧路市"))
+                .put(path).then().statusCode(400);
+        authorized().get(ADMIN + "/" + id).then().statusCode(200)
+                .body("revision", equalTo(saved))
+                .body("country", equalTo("JP"))
+                .body("region", equalTo("北海道"))
+                .body("locality", equalTo("釧路市"));
+    }
+
+    @Test
+    void registerCorrectAndClearLocation() {
+        final String id = create("Synthetic event");
+        final String path = COMMANDS + "/" + id + "/location";
+        final int first = revision(id);
+        authorized().contentType(ContentType.JSON)
+                .body(
+                        Map.of(
+                                "expectedRevision",
+                                first,
+                                "country",
+                                "JP",
+                                "region",
+                                "北海道",
+                                "locality",
+                                "釧路市"))
+                .put(path).then().statusCode(200)
+                .body("country", equalTo("JP"))
+                .body("region", equalTo("北海道"))
+                .body("locality", equalTo("釧路市"));
+        final int second = revision(id);
+        authorized().get(ADMIN + "/" + id).then().statusCode(200).body("timeZone", equalTo("Asia/Tokyo"));
+        authorized().contentType(ContentType.JSON).body("""
+                {"expectedRevision":%d,"country":"IE","region":"County Clare","locality":"Ennis",
+                "timeZone":"Unknown/Nowhere"}
+                """.formatted(second)).put(path).then().statusCode(400);
+        authorized().contentType(ContentType.JSON)
+                .body(
+                        Map.of(
+                                "expectedRevision",
+                                second,
+                                "country",
+                                "IE",
+                                "region",
+                                "County Clare"))
+                .put(path).then().statusCode(400);
+        authorized().contentType(ContentType.JSON)
+                .body(
+                        Map.of(
+                                "expectedRevision",
+                                second,
+                                "country",
+                                "IE",
+                                "region",
+                                "County Clare",
+                                "locality",
+                                "Ennis",
+                                "timeZone",
+                                "Europe/Dublin"))
+                .put(path).then().statusCode(200);
+        authorized().delete(path + "?expectedRevision=" + second).then().statusCode(409);
+        authorized().get(ADMIN + "/" + id).then().statusCode(200)
+                .body("country", equalTo("IE"))
+                .body("region", equalTo("County Clare"))
+                .body("locality", equalTo("Ennis"))
+                .body("timeZone", equalTo("Europe/Dublin"));
+        authorized().delete(path + "?expectedRevision=" + revision(id)).then().statusCode(200)
+                .body("country", nullValue())
+                .body("region", nullValue())
+                .body("locality", nullValue()).body("timeZone", nullValue());
+    }
+
     @Test
     void authenticationAtEveryEntrance() {
         final String id = UUID.randomUUID().toString();
@@ -59,6 +162,8 @@ class EventRestIntegrationTest {
         given().contentType(ContentType.JSON).body("{}").post(COMMANDS + "/" + id + "/days").then().statusCode(401);
         given().contentType(ContentType.JSON).body("{}").put(COMMANDS + "/" + id + "/days/" + id).then()
                 .statusCode(401);
+        given().contentType(ContentType.JSON).body("{}").put(COMMANDS + "/" + id + "/location").then().statusCode(401);
+        given().delete(COMMANDS + "/" + id + "/location?expectedRevision=0").then().statusCode(401);
         given().get(COMMANDS).then().statusCode(405);
     }
     @Test
@@ -274,5 +379,68 @@ class EventRestIntegrationTest {
                 date,
                 400);
         authorized().get(ADMIN + "/" + id).then().body("days.size()", equalTo(0));
+    }
+
+    @Test
+    void upcomingGroupsOnlyListedAttendanceWithoutWorks() {
+        final String path = "/api/v1/events/upcoming";
+        final String id = create("Spring fair");
+        final String later = add(
+                id,
+                revision(id),
+                "\"2099-03-15\"",
+                200).extract().path("days[0].id");
+        final String early = add(
+                id,
+                revision(id),
+                "\"2099-03-14\"",
+                200).extract().path("days[1].id");
+        correct(
+                id,
+                later,
+                revision(id),
+                "\"date\":\"2099-03-15\",\"status\":\"CONFIRMED\",\"spaceNumber\":\"A-01\",\"listingRequested\":true",
+                200);
+        correct(
+                id,
+                early,
+                revision(id),
+                "\"date\":\"2099-03-14\",\"status\":\"APPLIED\",\"listingRequested\":true",
+                200);
+        given().get(path).then().statusCode(200).body("items.size()", equalTo(0));
+        authorized().contentType(ContentType.JSON)
+                .body(
+                        Map.of(
+                                "expectedRevision",
+                                revision(id),
+                                "country",
+                                "JP",
+                                "region",
+                                "Tokyo",
+                                "locality",
+                                "City"))
+                .put(COMMANDS + "/" + id + "/location").then().statusCode(200);
+        given().get(path).then().statusCode(200).body("items.size()", equalTo(1))
+                .body("items[0].days.size()", equalTo(2))
+                .body("items[0].expiresAt", equalTo("2099-03-16T15:00:00Z"))
+                .body("items[0].days[0].status", equalTo("APPLIED"))
+                .body("items[0].days[0].spaceNumber", nullValue())
+                .body("items[0].days[1].spaceNumber", equalTo("A-01"));
+        correct(
+                id,
+                later,
+                revision(id),
+                "\"date\":\"2099-03-15\",\"status\":\"DECLINED\","
+                        + "\"declineReason\":\"CANCELLED_BY_USER\",\"listingRequested\":true",
+                200);
+        given().get(path).then().statusCode(200).body("items[0].days.size()", equalTo(1))
+                .body("items[0].expiresAt", equalTo("2099-03-15T15:00:00Z"));
+        correct(
+                id,
+                early,
+                revision(id),
+                "\"date\":\"2099-03-14\",\"status\":\"APPLIED\",\"listingRequested\":false",
+                200);
+        given().get(path).then().statusCode(200).body("items.size()", equalTo(0));
     }
 }

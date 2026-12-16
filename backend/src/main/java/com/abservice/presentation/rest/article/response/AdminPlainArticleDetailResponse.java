@@ -34,8 +34,14 @@ import org.jspecify.annotations.Nullable;
  *            業務上の更新日時（nullable。UTC）
  * @param publicFlag
  *            公開フラグ
+ * @param distributionIds
+ *            記事が言及する頒布機会のID（管理用、昇順）
  * @param tags
  *            記事に付いたタグの一覧（名前の昇順）
+ * @param eventDetails
+ *            公開プレビュー用の補足
+ * @param events
+ *            記事で選択した催事の日程
  */
 @Schema(properties = @SchemaProperty(name = "articleType", enumeration = {"NOTE", "NEWS", "EVENT", "OTHER"}))
 public record AdminPlainArticleDetailResponse(
@@ -49,5 +55,8 @@ public record AdminPlainArticleDetailResponse(
         @Nullable Instant publishedAt,
         @Nullable Instant updatedAtBusiness,
         boolean publicFlag,
-        List<AdminArticleTagResponse> tags) implements AdminArticleDetailResponse {
+        List<String> distributionIds,
+        List<AdminArticleTagResponse> tags,
+        List<ArticleEventSelection> events,
+        List<ArticleEventDetail> eventDetails) implements AdminArticleDetailResponse {
 }

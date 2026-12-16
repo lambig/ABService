@@ -107,4 +107,8 @@ public class AlbumTableRecord extends AuditableTableRecord<AlbumTableRecord> {
 
     @OneToMany(mappedBy = "album", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<AlbumExternalAudioTableRecord> externalAudios = new ArrayList<>();
+
+    /** 分類行は作品に従属し、原作の語彙は共有する。 */
+    @OneToMany(mappedBy = "album", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private List<AlbumClassificationTableRecord> classifications = new ArrayList<>();
 }
