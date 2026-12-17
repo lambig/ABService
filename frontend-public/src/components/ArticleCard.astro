@@ -1,5 +1,5 @@
 ---
-import { formatCalendarDate } from 'abservice-public-presentation';
+import { formatCalendarDate, renderArticleCategory } from 'abservice-public-presentation';
 import { formatPublishedDate } from '$lib/presentation/format';
 import { cardCover } from '$lib/api/card-cover';
 import type { PublicArticle } from '$lib/api/client';
@@ -7,7 +7,7 @@ import type { PublicArticle } from '$lib/api/client';
 /**
  * 記事1件のカード。
  *
- * トップと記事一覧が同じ描画を使う（#197。一覧がトップを参照する形は作らない）。出すのは公開日と
+ * トップと記事一覧が同じ描画を使う（#197。一覧がトップを参照する形は作らない）。出すのは公開日と種別、
  * タイトル、掲載する催事名と日付、ショート紹介文、そして ALBUM 種別のときだけ参照先アルバムのカバー画像。
  */
 interface Props {
@@ -45,13 +45,17 @@ const Heading = headingLevel;
   }
 
   <div class="min-w-0 space-y-1">
-    {
-      article.publishedAt === null ? null : (
-        <time class="text-muted-foreground block text-sm" datetime={article.publishedAt}>
-          {formatPublishedDate(article.publishedAt)}
-        </time>
-      )
-    }
+    <div class="text-muted-foreground flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+      {
+        article.publishedAt === null ? null : (
+          <time datetime={article.publishedAt}>{formatPublishedDate(article.publishedAt)}</time>
+        )
+      }
+      <span
+        class="text-primary text-xs font-medium tracking-wide wrap-anywhere italic"
+        set:html={renderArticleCategory(article.articleType)}
+      />
+    </div>
     <Heading class="font-medium wrap-anywhere">{article.title}</Heading>
     {
       (article.events ?? []).map((event) => (

@@ -28,8 +28,8 @@ import { expect, test } from '../support/fixtures.ts';
 const WORK_MARK = 'Work';
 const ARTICLE_MARK = 'Article';
 
-/** 記事の詳細に出してはいけない種別の文言（#346） */
-const ALBUM_TYPE_LABEL = '作品紹介';
+/** 記事だけはページの種類に続けて登録した種別まで示す（#462） */
+const ALBUM_TYPE_LABEL = 'Article – Album';
 
 const albumPathOf = async (catalogNumber: string): Promise<string> => {
   const album = await findAlbumByCatalogNumber(catalogNumber);
@@ -114,11 +114,10 @@ test.describe('作品のページと記事のページの見分け', () => {
     await expect(pageBodyOf(page)).toContainText(ARTICLE_MARK);
     await expect(pageBodyOf(page)).not.toContainText(WORK_MARK);
 
-    /*
-     * 出すのはページの種類であって、記事の種別ではない（#346 が落としたのは後者）。分類名が戻って
-     * いないことを、同じ画面で見る。
-     */
-    await expect(page.getByText(ALBUM_TYPE_LABEL, { exact: true })).toHaveCount(0);
+    const category = pageBodyOf(page).locator('[data-article-category]');
+    await expect(category.getByText(ALBUM_TYPE_LABEL, { exact: true })).toBeVisible();
+    await expect(category).toHaveCSS('writing-mode', 'vertical-rl');
+    await expect(category).toMatchAriaSnapshot('- paragraph: 記事の種類は作品紹介です');
 
     await captureWhole(page, '10c-article-detail-kind');
   });
@@ -152,15 +151,17 @@ test.describe('作品のページと記事のページの見分け', () => {
     expect(mark.y).toBeGreaterThanOrEqual(heading.y + heading.height);
   });
 
-  test('一覧のカードには、印を置かない', async ({ page }) => {
+  test('記事のカードには横書きで種別を示し、作品カードには印を置かない', async ({ page }) => {
     await page.goto('/albums');
     await expect(page.getByRole('link').filter({ hasText: quiet.title })).not.toContainText(
       WORK_MARK,
     );
 
     await page.goto('/articles');
-    await expect(page.getByRole('link').filter({ hasText: albumArticle.title })).not.toContainText(
-      ARTICLE_MARK,
+    const card = page.getByRole('link').filter({ hasText: albumArticle.title });
+    await expect(card.getByText(ALBUM_TYPE_LABEL, { exact: true })).toHaveCSS(
+      'writing-mode',
+      'horizontal-tb',
     );
   });
 });

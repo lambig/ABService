@@ -3,6 +3,7 @@
   import { PUBLIC_ASSET_BASE_PATH } from 'astro:env/client';
   import {
     renderArticle,
+    renderArticleCategory,
     renderArticleHeader,
     renderArticleBody,
     renderArticleBodyParts,
@@ -176,10 +177,11 @@
       /* eslint-enable functional/immutable-data -- 全体のDOM反映はここまで。 */
     });
   });
-  /** 見出し・本文だけを更新し、同じ作品のプレイヤーとスクロール位置を保持する。 */
+  /** 種別・見出し・本文だけを更新し、同じ作品のプレイヤーとスクロール位置を保持する。 */
   $effect(() => {
     const parts = renderArticleBodyParts(draft, PUBLIC_ASSET_BASE_PATH);
     const regions = [
+      ['[data-article-category]', renderArticleCategory(draft.articleType)],
       [
         '[data-article-header]',
         renderArticleHeader({

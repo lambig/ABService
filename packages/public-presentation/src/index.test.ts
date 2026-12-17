@@ -9,6 +9,7 @@ import {
 } from "./index";
 
 const article: ArticlePresentation = {
+  articleType: "NOTE",
   title: "<script>title</script>",
   body: "<img src=x onerror=alert(1)>",
   bodyFormat: "PLAIN_TEXT",
@@ -41,6 +42,25 @@ const album: AlbumPresentation = {
 };
 
 describe("公開記事の描画", () => {
+  it.each([
+    ["ALBUM", "Album", "作品紹介"],
+    ["NOTE", "Note", "読み物"],
+    ["NEWS", "News", "ニュース"],
+    ["EVENT", "Event", "催事"],
+    ["OTHER", "Other", "その他"],
+  ])("タイトルと独立して %s の階層を表示する", (articleType, label, description) => {
+    const html = renderArticle({ ...article, articleType, title: "News" }, "/assets");
+    expect(html).toContain(`lang="en">Article – ${label}</span>`);
+    expect(html).toContain(`class="sr-only">記事の種類は${description}です</span>`);
+    expect(html).toContain(">News</h1>");
+  });
+
+  it("未知の種別は親カテゴリだけを示す", () => {
+    const html = renderArticle({ ...article, articleType: "<script>" }, "/assets");
+    expect(html).toContain('lang="en">Article</span>');
+    expect(html).not.toContain("<script>");
+  });
+
   it("未公開の日時は作らず、タイトル・タグ・平文をエスケープする", () => {
     const html = renderArticle(article, "/assets");
     expect(html).toContain("&lt;script&gt;title&lt;/script&gt;");

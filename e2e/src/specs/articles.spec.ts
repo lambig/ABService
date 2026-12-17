@@ -25,8 +25,8 @@ import { DEFAULT_PREVIEW_IMAGE } from '../support/site-marks.ts';
  * 決める文言のため、シナリオ側に置く。
  */
 
-/** 詳細には出さないことを確かめるための種別ラベル（#346） */
-const ALBUM_TYPE_LABEL = '作品紹介';
+/** カードから詳細へ移動しても同じ種別を示す（#462） */
+const ALBUM_TYPE_LABEL = 'Article – Album';
 
 /** ページ送りの導線と、その区画。文言は画面の実装が持つ */
 const NEXT_PAGE_LINK = '次のページ';
@@ -85,6 +85,7 @@ test.describe('記事の一覧', () => {
     const card = page.getByRole('link').filter({ hasText: albumArticle.title });
     await expect(card).toBeVisible();
     await expect(card).toContainText(albumArticle.introShort);
+    await expect(card.getByText(ALBUM_TYPE_LABEL, { exact: true })).toBeVisible();
     const date = card.locator('time[datetime*="T"]');
     await expect(date).toBeVisible();
     const instant = await attributeOf(date, 'datetime');
@@ -95,8 +96,7 @@ test.describe('記事の一覧', () => {
 
     await expect(page.getByRole('heading', { level: 1, name: albumArticle.title })).toBeVisible();
 
-    /* 種別は詳細に出さない（#346）。完全一致で見るのは、同じ語がフィクスチャのタイトルにも現れるため */
-    await expect(page.getByText(ALBUM_TYPE_LABEL, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(ALBUM_TYPE_LABEL, { exact: true })).toBeVisible();
     /* 記事の見出しの中の日付を見る。参照先の作品も初出イベントの日付を持つため */
     const published = page.locator('[data-article-header] time[datetime*="T"]');
     await expect(published).toBeVisible();

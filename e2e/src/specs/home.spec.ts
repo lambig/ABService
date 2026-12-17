@@ -66,5 +66,6 @@ test.describe('トップ', () => {
     expect(titles).toEqual(homeArticleTitles);
     const card = page.getByRole('link').filter({ hasText: albumArticle.title });
     await expect(card.locator('time[datetime]')).toBeVisible();
+    await expect(card.getByText('Article – Album', { exact: true })).toBeVisible();
   });
 });
