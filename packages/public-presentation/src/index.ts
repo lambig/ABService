@@ -32,8 +32,25 @@ const renderEvents = (events: readonly ArticleEvent[]): string =>
     ? ""
     : `<ul aria-label="催事" class="space-y-2 text-sm wrap-anywhere">${events.map(eventRow).join("")}</ul>`;
 
+const articleTypes = new Map<string, readonly [string, string]>([
+  ["ALBUM", ["Album", "作品紹介"]],
+  ["NOTE", ["Note", "読み物"]],
+  ["NEWS", ["News", "ニュース"]],
+  ["EVENT", ["Event", "催事"]],
+  ["OTHER", ["Other", "その他"]],
+]);
+
+/** 見出しや関連作品から推測せず、登録した記事種別を使う。 */
+export const renderArticleCategory = (articleType: string): string => {
+  const label = articleTypes.get(articleType);
+  const visible = label ? `Article – ${label[0]}` : "Article";
+  const description = label ? `記事の種類は${label[1]}です` : "記事";
+  return `<span class="sr-only">${description}</span><span aria-hidden="true" lang="en">${visible}</span>`;
+};
+
 /** 記事の表示値。参照作品も詳細を共有し、管理用の認証情報は描画しない。 */
 export type ArticlePresentation = Readonly<{
+  articleType: string;
   title: string;
   body: string;
   bodyFormat: string;
@@ -89,7 +106,7 @@ export const renderArticle = (
     }),
   ).join("");
   const content = multiple ? lead + works + details : article.albums.length === 0 ? body : works;
-  return `<article class="flex gap-3 py-6"><div class="border-primary shrink-0 border-r-2 pt-12"><p class="text-primary rotate-180 text-xs leading-none font-medium tracking-widest italic [writing-mode:vertical-rl]">Article</p></div><div class="min-w-0 flex-1 space-y-8"><header data-article-header class="space-y-2">${renderArticleHeader(article)}</header>${content}</div></article>`;
+  return `<article class="flex gap-3 py-6"><div class="border-primary shrink-0 border-r-2 pt-12"><p data-article-category class="text-primary rotate-180 whitespace-nowrap text-xs leading-none font-medium tracking-widest italic [writing-mode:vertical-rl]">${renderArticleCategory(article.articleType)}</p></div><div class="min-w-0 flex-1 space-y-8"><header data-article-header class="space-y-2">${renderArticleHeader(article)}</header>${content}</div></article>`;
 };
 
 /** 公開サイト共通の主要導線。プレビュー側では親画面がリンク移動だけを止める。 */
