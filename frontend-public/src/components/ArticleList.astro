@@ -7,16 +7,17 @@ import { referencedAlbumIds } from '$lib/presentation/article';
 /**
  * 記事カードの並び。
  *
- * トップと記事一覧が同じ見えかたになるよう、カードの取り回しはここへ置く。
+ * トップで選んだ新譜・新刊の告知だけを強調する。記事一覧には指定を渡さない。
  */
 interface Props {
   readonly searchable?: boolean;
+  readonly featuredId?: string | undefined;
   readonly articles: readonly PublicArticle[];
   /** カードのタイトルの見出しレベル。文書構造は置く側が知っているため、そのまま通す */
   readonly headingLevel?: 'h2' | 'h3';
 }
 
-const { articles, headingLevel, searchable = false } = Astro.props;
+const { articles, headingLevel, featuredId, searchable = false } = Astro.props;
 
 /*
  * 1作品を紹介するカードは参照先アルバムのカバー画像を出す（#197）。アルバムの情報は記事の一覧検索では
@@ -48,6 +49,7 @@ const coverImages = new Map(
         >
           <ArticleCard
             article={article}
+            featured={article.articleId === featuredId}
             coverImageUrl={coverImages.get(article.articleId)}
             headingLevel={headingLevel}
           />

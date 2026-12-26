@@ -15,7 +15,7 @@ const readManifest = (): object => {
 };
 
 /** Missing derivatives fail rendering instead of silently loading the original image. */
-export const cardCover = (source: string, request: Request) => {
+export const cardCover = (source: string, request: Request, featured = false) => {
   const manifest = manifestsByRequest.get(request) ?? readManifest();
   manifestsByRequest.set(request, manifest);
   const prefix: unknown = Object.hasOwn(manifest, source)
@@ -26,10 +26,18 @@ export const cardCover = (source: string, request: Request) => {
       ? prefix
       : missingCover();
   const assetPrefix = validPrefix.replace(/^\/_astro/u, '/assets/_public');
-  return {
-    src: `${assetPrefix}/96.webp`,
-    srcset: `${assetPrefix}/96.webp 1x, ${assetPrefix}/192.webp 2x, ${assetPrefix}/288.webp 3x`,
-    width: 96,
-    height: 96,
-  };
+  /** 大きいカードにも既存の派生画像を使い、原寸画像の読み込みを避ける。 */
+  return featured
+    ? {
+        src: `${assetPrefix}/192.webp`,
+        srcset: `${assetPrefix}/192.webp 1x, ${assetPrefix}/288.webp 2x`,
+        width: 160,
+        height: 160,
+      }
+    : {
+        src: `${assetPrefix}/96.webp`,
+        srcset: `${assetPrefix}/96.webp 1x, ${assetPrefix}/192.webp 2x, ${assetPrefix}/288.webp 3x`,
+        width: 96,
+        height: 96,
+      };
 };

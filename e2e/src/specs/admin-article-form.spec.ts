@@ -88,13 +88,18 @@ const CANCEL_LABEL = 'やめる';
 const linkedAlbumOf = (page: Page): Locator => page.locator('[data-album="linked"]');
 const albumCandidatesOf = (page: Page): Locator => page.locator('[data-album="candidates"]');
 
-/** ALBUM 種別にして保存した記事を開いた状態にする。参照の区画はこの種別でだけ出る */
+const chooseNewWork = async (page: Page): Promise<void> => {
+  await page.getByLabel(TYPE_LABEL).selectOption('EVENT');
+  await page.getByLabel('新譜・新刊あり', { exact: true }).check();
+};
+
+/** 新譜・新刊ありで保存してから作品の参照を編集する。 */
 const openAlbumArticle = async (page: Page, articleId: string): Promise<void> => {
   await page.goto(`${EDIT_ARTICLE_URL}?articleId=${articleId}`);
   await page.getByLabel(API_KEY_LABEL).fill(stack.adminApiKey);
   await page.getByRole('button', { name: OPEN_LABEL }).click();
 
-  await page.getByLabel(TYPE_LABEL).selectOption('ALBUM');
+  await chooseNewWork(page);
   await page.getByRole('button', { name: SAVE_LABEL }).click();
   await expect(page.getByText(SAVED_NOTICE)).toBeVisible();
 };
@@ -620,7 +625,7 @@ test.describe('管理画面の記事の作品参照', () => {
     await page.getByLabel(TYPE_LABEL).selectOption('NOTE');
     await page.getByRole('button', { name: SAVE_LABEL }).click();
     await expect(page.getByText(/複数の作品を参照しています/u)).toBeVisible();
-    await page.getByLabel(TYPE_LABEL).selectOption('ALBUM');
+    await chooseNewWork(page);
     await page.getByLabel(TITLE_LABEL).fill(`${article.title} 未保存`);
     await renameArticleOutsideTheScreen(article.articleId, `${article.title} 別の保存`);
     await linkedAlbumOf(page)
@@ -657,6 +662,16 @@ test.describe('管理画面の記事の作品参照', () => {
 
     /* 保存を挟まずに反映されている。読み直しても参照したまま */
     await page.reload();
+    await expect(linkedAlbumOf(page)).toContainText(showcase.title);
+    await expect(page.getByLabel(TYPE_LABEL)).toHaveValue('EVENT');
+    const newWork = page.getByLabel('新譜・新刊あり', { exact: true });
+    await expect(newWork).toBeChecked();
+    await newWork.uncheck();
+    await page.getByRole('button', { name: SAVE_LABEL }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(ALBUM_DROP_TITLE);
+    await dialog.getByRole('button', { name: CANCEL_LABEL }).click();
+    await newWork.check();
     await expect(linkedAlbumOf(page)).toContainText(showcase.title);
 
     await linkedAlbumOf(page).getByRole('button', { name: ALBUM_UNLINK_LABEL }).click();
@@ -751,15 +766,16 @@ test.describe('管理画面の記事の作品参照', () => {
     await dialog.getByRole('button', { name: ALBUM_DROP_CONFIRM_LABEL }).click();
     await expect(page.getByText(SAVED_NOTICE)).toBeVisible();
 
-    /* 種別を戻すと区画は出るが、参照は落ちている（残っているように見せない） */
-    await page.getByLabel(TYPE_LABEL).selectOption('ALBUM');
+    /* 新譜・新刊ありに戻しても、外した参照を残っているように見せない。 */
+    await chooseNewWork(page);
+    await page.getByRole('button', { name: SAVE_LABEL }).click();
     await expect(page.getByText(NO_ALBUM_TEXT)).toBeVisible();
   });
 
   test('まだ作られていない記事には作品を参照できない', async ({ page }) => {
     await openWithKey(page, NEW_ARTICLE_URL);
 
-    await page.getByLabel(TYPE_LABEL).selectOption('ALBUM');
+    await chooseNewWork(page);
 
     await expect(page.getByText(ALBUM_NEEDS_ARTICLE_TEXT)).toBeVisible();
     await expect(page.getByLabel(ALBUM_SEARCH_KEYWORD_LABEL)).toHaveCount(0);

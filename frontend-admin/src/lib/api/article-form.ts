@@ -31,14 +31,10 @@ export type ArticleFieldPath = (typeof ARTICLE_FIELD_PATHS)[number];
 export type ArticleDraft = Readonly<Record<ArticleFieldPath, string>>;
 
 /**
- * 記事の種別。
- *
- * <p>
- * `ALBUM` だけが作品への参照を持てる（DECISIONS 21）。参照そのものを扱うのは別スライスで、ここでは
- * 種別を選べるところまでを持つ。
- * </p>
+ * 記事の種別。イベント参加の新譜・新刊の有無は別のチェック欄で選ぶ。
+ * 下書きは保存用の値を保持し、既存記事の作品参照と復元中の入力を保つ。
  */
-export const ARTICLE_TYPES = ['ALBUM', 'NOTE', 'NEWS', 'EVENT', 'OTHER'] as const;
+export const ARTICLE_TYPES = ['NOTE', 'NEWS', 'EVENT', 'OTHER'] as const;
 
 /** 本文のマークアップ形式。`body` を指定するときだけ意味を持つ */
 export const BODY_FORMATS = ['PLAIN_TEXT', 'MARKDOWN'] as const;

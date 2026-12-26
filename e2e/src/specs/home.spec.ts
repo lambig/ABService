@@ -66,6 +66,13 @@ test.describe('トップ', () => {
     expect(titles).toEqual(homeArticleTitles);
     const card = page.getByRole('link').filter({ hasText: albumArticle.title });
     await expect(card.locator('time[datetime]')).toBeVisible();
-    await expect(card.getByText('Article – Album', { exact: true })).toBeVisible();
+    await expect(page.locator('main [data-featured]')).toHaveCount(1);
+    await expect(card).toHaveAttribute('data-featured');
+    await expect(card.locator('img')).toHaveCSS('width', '160px');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(card.locator('img')).toHaveCSS('width', '128px');
+    const older = page.getByRole('link').filter({ hasText: quietArticle.title });
+    await expect(older.locator('img')).toHaveCSS('width', '96px');
+    await expect(card.getByText('Article – Event', { exact: true })).toBeVisible();
   });
 });

@@ -22,7 +22,7 @@ const imageTransfers = (page: Page) =>
   );
 
 for (const density of [1, 2, 3]) {
-  test(`card covers select only DPR ${String(density)} and reuse the same URL across pages`, async ({
+  test(`featured and regular covers select DPR ${String(density)} and reuse the same URL across pages`, async ({
     browser,
   }, testInfo) => {
     /* Page routing disables browser caching, so the shared font/network routing fixture cannot prove reuse. */
@@ -37,10 +37,15 @@ for (const density of [1, 2, 3]) {
         response.url().includes('/assets/_public/card-v1/'),
       );
       await page.goto('/', { waitUntil: 'domcontentloaded' });
-      await expect(images(page).first()).toHaveJSProperty('naturalWidth', 96);
-      const selected = await images(page)
-        .first()
-        .evaluate((element: HTMLImageElement) => element.currentSrc);
+      const large = page.locator('[data-featured] img');
+      await expect(large).toHaveJSProperty('naturalWidth', density === 1 ? 192 : 144);
+      const featured = await large.evaluate((element: HTMLImageElement) => element.currentSrc);
+      expect(featured).toMatch(density === 1 ? /\/192\.webp$/u : /\/288\.webp$/u);
+      const regular = page.locator(
+        'main a:not([data-featured]) img[src^="/assets/_public/card-v1/"]',
+      );
+      await expect(regular).toHaveJSProperty('naturalWidth', 96);
+      const selected = await regular.evaluate((element: HTMLImageElement) => element.currentSrc);
       expect(selected).toMatch(
         new RegExp(`/card-v1/[a-f0-9]{64}/${String(density * 96)}\\.webp$`, 'u'),
       );
@@ -49,7 +54,7 @@ for (const density of [1, 2, 3]) {
       expect(response.headers()['content-type']).toBe('image/webp');
       const cold = await imageTransfers(page);
       expect(cold.length).toBeGreaterThan(0);
-      expect(cold.every((entry) => entry.url.endsWith(`/${String(density * 96)}.webp`))).toBe(true);
+      expect(new Set(cold.map((entry) => entry.url))).toEqual(new Set([featured, selected]));
       expect(cold.some((entry) => entry.transfer > 0)).toBe(true);
 
       await page.locator('a[href="/articles"]').first().click();

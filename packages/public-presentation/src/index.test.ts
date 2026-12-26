@@ -43,10 +43,10 @@ const album: AlbumPresentation = {
 
 describe("公開記事の描画", () => {
   it.each([
-    ["ALBUM", "Album", "作品紹介"],
+    ["ALBUM", "Event", "イベント参加"],
     ["NOTE", "Note", "読み物"],
     ["NEWS", "News", "ニュース"],
-    ["EVENT", "Event", "催事"],
+    ["EVENT", "Event", "イベント参加"],
     ["OTHER", "Other", "その他"],
   ])("タイトルと独立して %s の階層を表示する", (articleType, label, description) => {
     const html = renderArticle({ ...article, articleType, title: "News" }, "/assets");

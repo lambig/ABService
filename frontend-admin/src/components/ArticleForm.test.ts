@@ -110,6 +110,49 @@ beforeEach(() => {
 });
 
 describe('記事の保存と入力状態', () => {
+  it('イベント参加の新譜・新刊は見出しに依存せず、保存済みの指定を維持できる', async () => {
+    getArticle.mockResolvedValueOnce({
+      kind: 'ok',
+      value: { ...detail, articleType: 'ALBUM', albumReferences: [] },
+    });
+    updateArticle.mockResolvedValueOnce({ kind: 'ok', value: { revision: 4 } });
+    render(ArticleForm, { mode: 'edit' });
+    const type = await screen.findByLabelText('種別');
+    expect(type).toHaveProperty('value', 'EVENT');
+    expect(screen.queryByRole('option', { name: '作品紹介' })).toBeNull();
+    expect(screen.getByLabelText('新譜・新刊あり')).toHaveProperty('checked', true);
+    await userEvent.type(screen.getByLabelText('タイトル'), '改');
+    await userEvent.click(screen.getByRole('button', { name: '保存する' }));
+    expect(updateArticle).toHaveBeenCalledWith(
+      expect.anything(),
+      ARTICLE_ID,
+      expect.objectContaining({ articleType: 'ALBUM', title: '記事改' }),
+      3,
+    );
+  });
+  it('通常のイベント参加から新譜・新刊ありに切り替え、保存後に作品を選べる', async () => {
+    getArticle.mockResolvedValueOnce({
+      kind: 'ok',
+      value: { ...detail, articleType: 'EVENT', title: '新刊' },
+    });
+    updateArticle.mockResolvedValueOnce({ kind: 'ok', value: { revision: 4 } });
+    render(ArticleForm, { mode: 'edit' });
+    const toggle = await screen.findByLabelText('新譜・新刊あり');
+    expect(toggle).toHaveProperty('checked', false);
+    await userEvent.click(toggle);
+    expect(screen.queryByLabelText('探す語')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: '保存する' }));
+    await screen.findByLabelText('探す語');
+    await userEvent.click(toggle);
+    updateArticle.mockResolvedValueOnce({ kind: 'ok', value: { revision: 5 } });
+    await userEvent.click(screen.getByRole('button', { name: '保存する' }));
+    expect(updateArticle).toHaveBeenLastCalledWith(
+      expect.anything(),
+      ARTICLE_ID,
+      expect.objectContaining({ articleType: 'EVENT' }),
+      4,
+    );
+  });
   const occasion = {
     id: 'sale',
     revision: 1,
@@ -164,7 +207,8 @@ describe('記事の保存と入力状態', () => {
     await screen.findByTitle('公開記事のプレビュー');
     expect(title).toHaveProperty('value', '記事入力中');
     getArticle.mockResolvedValueOnce({ kind: 'ok', value: { ...detail, revision: 4 } });
-    await userEvent.selectOptions(screen.getByLabelText('種別'), 'ALBUM');
+    await userEvent.selectOptions(screen.getByLabelText('種別'), 'EVENT');
+    await userEvent.click(screen.getByLabelText('新譜・新刊あり'));
     await screen.findByText(/記事の版が変わった/);
     expect(getArticle).toHaveBeenCalledTimes(3);
     await screen.findByTitle('公開記事のプレビュー');

@@ -29,7 +29,7 @@ const WORK_MARK = 'Work';
 const ARTICLE_MARK = 'Article';
 
 /** 記事だけはページの種類に続けて登録した種別まで示す（#462） */
-const ALBUM_TYPE_LABEL = 'Article – Album';
+const EVENT_TYPE_LABEL = 'Article – Event';
 
 const albumPathOf = async (catalogNumber: string): Promise<string> => {
   const album = await findAlbumByCatalogNumber(catalogNumber);
@@ -115,9 +115,9 @@ test.describe('作品のページと記事のページの見分け', () => {
     await expect(pageBodyOf(page)).not.toContainText(WORK_MARK);
 
     const category = pageBodyOf(page).locator('[data-article-category]');
-    await expect(category.getByText(ALBUM_TYPE_LABEL, { exact: true })).toBeVisible();
+    await expect(category.getByText(EVENT_TYPE_LABEL, { exact: true })).toBeVisible();
     await expect(category).toHaveCSS('writing-mode', 'vertical-rl');
-    await expect(category).toMatchAriaSnapshot('- paragraph: 記事の種類は作品紹介です');
+    await expect(category).toMatchAriaSnapshot('- paragraph: 記事の種類はイベント参加です');
 
     await captureWhole(page, '10c-article-detail-kind');
   });
@@ -159,7 +159,7 @@ test.describe('作品のページと記事のページの見分け', () => {
 
     await page.goto('/articles');
     const card = page.getByRole('link').filter({ hasText: albumArticle.title });
-    await expect(card.getByText(ALBUM_TYPE_LABEL, { exact: true })).toHaveCSS(
+    await expect(card.getByText(EVENT_TYPE_LABEL, { exact: true })).toHaveCSS(
       'writing-mode',
       'horizontal-tb',
     );

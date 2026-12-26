@@ -12,6 +12,7 @@ import type { PublicArticle } from '$lib/api/client';
  */
 interface Props {
   readonly article: PublicArticle;
+  readonly featured?: boolean;
   /** 参照先アルバムのカバー画像。ALBUM 種別で参照と画像の両方があるときだけ渡る */
   readonly coverImageUrl?: string | null;
   /**
@@ -23,20 +24,27 @@ interface Props {
   readonly headingLevel?: 'h2' | 'h3';
 }
 
-const { article, coverImageUrl = null, headingLevel = 'h2' } = Astro.props;
+const { article, featured = false, coverImageUrl = null, headingLevel = 'h2' } = Astro.props;
 
 const Heading = headingLevel;
 ---
 
 <a
-  class="border-border hover:bg-muted/50 flex gap-4 rounded-md border p-4 transition-colors"
+  class:list={[
+    'border-border hover:bg-muted/50 flex rounded-md border transition-colors',
+    featured ? 'flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-5 sm:p-5' : 'gap-4 p-4',
+  ]}
+  data-featured={featured ? 'true' : undefined}
   href={`/articles/${article.articleId}`}
 >
   {
     coverImageUrl === null ? null : (
       <img
-        class="size-24 shrink-0 rounded object-cover"
-        {...cardCover(coverImageUrl, Astro.request)}
+        class:list={[
+          'shrink-0 rounded object-cover',
+          featured ? 'size-32 self-center sm:size-40' : 'size-24',
+        ]}
+        {...cardCover(coverImageUrl, Astro.request, featured)}
         alt=""
         loading="lazy"
         decoding="async"
@@ -56,7 +64,12 @@ const Heading = headingLevel;
         set:html={renderArticleCategory(article.articleType)}
       />
     </div>
-    <Heading class="font-medium wrap-anywhere">{article.title}</Heading>
+    <Heading
+      class:list={[
+        'wrap-anywhere',
+        featured ? 'text-xl leading-snug font-semibold sm:text-2xl' : 'font-medium',
+      ]}>{article.title}</Heading
+    >
     {
       (article.events ?? []).map((event) => (
         <p class="text-sm wrap-anywhere">
