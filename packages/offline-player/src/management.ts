@@ -359,7 +359,14 @@ export const management = () => {
       ? close
       : () => undefined)();
   });
-  for (const event of ["pointerdown", "click", "keydown", "input", "scroll"]) {
+  for (const event of [
+    "pointerdown",
+    "click",
+    "keydown",
+    "input",
+    "wheel",
+    "touchmove",
+  ]) {
     panel.addEventListener(
       event,
       () => {

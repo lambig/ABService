@@ -78,7 +78,10 @@ test("管理欄の最終操作から5分でロックし、再生画面の操作�
   await panel.locator("#exhibition-menu > summary").click();
   await page.clock.fastForward(240000);
   await expect(panel).toBeVisible();
-  await panel.dispatchEvent("scroll");
+  await panel.dispatchEvent("wheel", { deltaY: 100 });
+  await page.clock.fastForward(240000);
+  await expect(panel).toBeVisible();
+  await panel.dispatchEvent("touchmove");
   await page.clock.fastForward(240000);
   await expect(panel).toBeVisible();
   await panel.locator("#space-name").fill("A");
@@ -86,6 +89,7 @@ test("管理欄の最終操作から5分でロックし、再生画面の操作�
   await expect(panel).toBeVisible();
   await page.keyboard.press("ArrowLeft");
   await page.clock.fastForward(240000);
+  await panel.dispatchEvent("scroll");
   await page.locator("#play").dispatchEvent("pointerdown");
   await page.clock.fastForward(59999);
   await expect(panel).toBeVisible();
@@ -116,6 +120,7 @@ test("解析中に5分が経過したときは終了時点で再ロックする"
   });
   await page.clock.fastForward(300000);
   await expect(panel).toBeVisible();
+  await panel.dispatchEvent("scroll");
   await panel.evaluate((el) => {
     el.dataset["analysisBusy"] = "false";
   });
