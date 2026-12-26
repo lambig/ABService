@@ -9,9 +9,9 @@
 
 /** 記事種別の表示。管理APIが返す列挙子名を鍵にする */
 export const ARTICLE_TYPE_LABELS: Readonly<Record<string, string>> = {
-  ALBUM: '作品紹介',
+  ALBUM: 'イベント参加（新譜・新刊あり）',
   NOTE: '記事',
   NEWS: 'ニュース',
-  EVENT: 'イベント',
+  EVENT: 'イベント参加',
   OTHER: 'その他',
 };

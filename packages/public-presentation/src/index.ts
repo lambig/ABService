@@ -33,16 +33,22 @@ const renderEvents = (events: readonly ArticleEvent[]): string =>
     : `<ul aria-label="催事" class="space-y-2 text-sm wrap-anywhere">${events.map(eventRow).join("")}</ul>`;
 
 const articleTypes = new Map<string, readonly [string, string]>([
-  ["ALBUM", ["Album", "作品紹介"]],
   ["NOTE", ["Note", "読み物"]],
   ["NEWS", ["News", "ニュース"]],
-  ["EVENT", ["Event", "催事"]],
+  ["EVENT", ["Event", "イベント参加"]],
   ["OTHER", ["Other", "その他"]],
 ]);
 
+/** 既存の保存形式で、作品を紹介するイベント参加記事を区別する。 */
+export const hasNewWork = (articleType: string): boolean => articleType === "ALBUM";
+
+/** 記事の種別は新譜・新刊の有無によらず「イベント参加」にまとめる。 */
+export const articleCategory = (articleType: string): string =>
+  hasNewWork(articleType) ? "EVENT" : articleType;
+
 /** 見出しや関連作品から推測せず、登録した記事種別を使う。 */
 export const renderArticleCategory = (articleType: string): string => {
-  const label = articleTypes.get(articleType);
+  const label = articleTypes.get(articleCategory(articleType));
   const visible = label ? `Article – ${label[0]}` : "Article";
   const description = label ? `記事の種類は${label[1]}です` : "記事";
   return `<span class="sr-only">${description}</span><span aria-hidden="true" lang="en">${visible}</span>`;

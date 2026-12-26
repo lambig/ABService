@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { articleCategory, hasNewWork } from 'abservice-public-presentation';
   import { sameSelections, validSupplement } from '$lib/api/article-events';
   import ArticleLayoutPreview from '$components/ArticleLayoutPreview.svelte';
   import EditorRecovery from '$components/EditorRecovery.svelte';
@@ -65,8 +66,7 @@
    * </p>
    *
    * <p>
-   * タグと作品への参照は持たない（#309 の別スライス）。種別は選べるが、`ALBUM` を選んでも参照を
-   * 付ける操作はまだ無い。
+   * イベント参加のうち新譜・新刊がある記事は、保存後に作品を紐づけられる。
    * </p>
    */
   type Props = {
@@ -151,7 +151,12 @@
    * しまう。
    * </p>
    */
-  type Target = Readonly<{ articleId: string; revision: number; publishedAt: string | null }>;
+  type Target = Readonly<{
+    articleId: string;
+    revision: number;
+    publishedAt: string | null;
+    articleType: string;
+  }>;
 
   type Supplement = Pick<AdminArticleDetail, 'events' | 'eventDetails'>;
 
@@ -318,7 +323,12 @@
       ? validSupplement(result.value, articleId)
         ? editing(
             session,
-            { articleId, revision: result.value.revision, publishedAt: result.value.publishedAt },
+            {
+              articleId,
+              revision: result.value.revision,
+              publishedAt: result.value.publishedAt,
+              articleType: result.value.articleType,
+            },
             draftOf(result.value),
             result.value.tags,
             albumReferencesOf(result.value),
@@ -519,6 +529,7 @@
             articleId,
             revision: result.value.revision,
             publishedAt: result.value.publishedAt,
+            articleType: result.value.articleType,
           },
         }
       : result;
@@ -613,7 +624,7 @@
       ? {
           kind: 'ok',
           value: {
-            target: { ...target, revision: result.value.revision },
+            target: { ...target, revision: result.value.revision, articleType: draft.articleType },
             createdArticleId: null,
             detachedReason: null,
           },
@@ -762,7 +773,7 @@
   const albumAfterSave = (
     current: Extract<View, { readonly kind: 'editing' }>,
   ): readonly ArticleAlbumReference[] =>
-    current.draft.articleType === 'ALBUM' ? current.albumReferences : [];
+    hasNewWork(current.draft.articleType) ? current.albumReferences : [];
 
   const viewAfterSave = (saved: Saved): View => {
     const current = view;
@@ -832,7 +843,7 @@
           withSubmission({
             kind: 'refused',
             message:
-              '複数の作品を参照しています。作品紹介に戻し、個別に参照を外してから種別を変更してください。',
+              '複数の作品を参照しています。イベント参加で「新譜・新刊あり」に戻し、個別に参照を外してください。',
           });
         })
       : dropsAlbum(current)
@@ -928,7 +939,8 @@
   const albumReferences = $derived(view.kind === 'editing' ? view.albumReferences : []);
 
   /** 参照の区画を出すか。参照を持てるのは `ALBUM` 種別だけ（DECISIONS 21） */
-  const albumReferable = $derived(draft.articleType === 'ALBUM');
+  const albumReferable = $derived(hasNewWork(draft.articleType));
+  const category = $derived(articleCategory(draft.articleType));
   const previewIds = $derived(
     albumReferable
       ? albumReferences.flatMap((ref) => (ref.albumId === null ? [] : [ref.albumId]))
@@ -1034,7 +1046,7 @@
                 <select
                   id={idOf(field.path)}
                   class="border-input bg-background w-full rounded-md border px-3 py-2"
-                  value={draft[field.path]}
+                  value={field.path === 'articleType' ? category : draft[field.path]}
                   aria-invalid={messagesOf(field.path).length > 0}
                   onchange={(event) => {
                     update(field.path, event.currentTarget.value);
@@ -1044,6 +1056,21 @@
                     <option value={choice}>{CHOICE_LABELS[choice] ?? choice}</option>
                   {/each}
                 </select>
+                {#if field.path === 'articleType' && category === 'EVENT'}
+                  <label class="flex items-center gap-2 pt-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={albumReferable}
+                      onchange={(event) => {
+                        update('articleType', event.currentTarget.checked ? 'ALBUM' : 'EVENT');
+                      }}
+                    />
+                    新譜・新刊あり
+                  </label>
+                  <p class="text-muted-foreground text-sm">
+                    トップの最新5件に含まれる場合、チェックのある記事のうち最新の1件を大きく表示します。
+                  </p>
+                {/if}
               {:else if field.path === 'body'}
                 <MarkupInput
                   id={idOf(field.path)}
@@ -1178,7 +1205,11 @@
               onConflict={referenceOperationConflicted}
             />
           {/if}
-          {#if albumReferable}
+          {#if albumReferable && target !== null && target.articleType !== 'ALBUM'}
+            <p class="text-muted-foreground text-sm">
+              「新譜・新刊あり」を保存すると、作品を参照できます。
+            </p>
+          {:else if albumReferable}
             <ArticleAlbumEditor
               {session}
               {albumReferences}
@@ -1241,7 +1272,7 @@
     <ConfirmDialog
       open={true}
       title="この記事は作品を参照しています"
-      description="この種別のまま保存すると、参照は失効します。参照を残すなら、種別を作品紹介へ戻してください。"
+      description="このまま保存すると作品への参照が外れます。残す場合はイベント参加で「新譜・新刊あり」に戻してください。"
       confirmLabel="このまま保存する"
       confirmDisabled={false}
       cancelDisabled={false}

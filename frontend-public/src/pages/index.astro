@@ -3,12 +3,10 @@ import UpcomingEvents from '$components/UpcomingEvents.astro';
 import ArticleList from '$components/ArticleList.astro';
 import SiteNav from '$components/SiteNav.astro';
 import { listArticles } from '$lib/api/client';
+import { homeArticles } from '$lib/presentation/home-articles';
 import { renderBody } from '$lib/presentation/markup';
 import { homeIntroduction } from '$lib/site/site';
 import BaseLayout from '$layouts/BaseLayout.astro';
-
-/** トップに並べる記事の件数（#197。全体を辿るのは記事一覧の役割） */
-const ARTICLE_COUNT = 5;
 
 const introduction = await homeIntroduction(Astro.request);
 
@@ -19,7 +17,7 @@ const introduction = await homeIntroduction(Astro.request);
 const introductionHtml =
   introduction?.contentFormat === 'MARKDOWN' ? renderBody(introduction.content) : null;
 
-const articles = (await listArticles()).slice(0, ARTICLE_COUNT);
+const { articles, featuredId } = homeArticles(await listArticles());
 
 /*
  * このページ自身の見出しは置かない。トップの主題はサイトそのもので、ヘッダーのサイト名がその見出しに
@@ -42,6 +40,6 @@ const articles = (await listArticles()).slice(0, ARTICLE_COUNT);
 
   <section class="space-y-4 py-6">
     <h2 class="text-lg font-medium">記事</h2>
-    <ArticleList articles={articles} headingLevel="h3" />
+    <ArticleList {articles} {featuredId} headingLevel="h3" />
   </section>
 </BaseLayout>
