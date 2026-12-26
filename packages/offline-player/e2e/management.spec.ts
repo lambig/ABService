@@ -65,6 +65,68 @@ test("数字キーはPINを入力欄やDOMへ出さず、桁数制限と取消�
   await expect(page.locator("#management-panel")).toBeHidden();
 });
 
+test("管理欄の最終操作から5分でロックし、再生画面の操作では延長しない", async ({
+  page,
+}) => {
+  const panel = page.locator("#management-panel");
+  const start = new Date("2026-01-01T00:00:00Z");
+  await page.clock.install({ time: start });
+  await openManagement(page);
+  await page.clock.pauseAt(new Date(start.getTime() + 10000));
+  await page.clock.fastForward(240000);
+  await expect(panel).toBeVisible();
+  await panel.locator("#exhibition-menu > summary").click();
+  await page.clock.fastForward(240000);
+  await expect(panel).toBeVisible();
+  await panel.dispatchEvent("wheel", { deltaY: 100 });
+  await page.clock.fastForward(240000);
+  await expect(panel).toBeVisible();
+  await panel.dispatchEvent("touchmove");
+  await page.clock.fastForward(240000);
+  await expect(panel).toBeVisible();
+  await panel.locator("#space-name").fill("A");
+  await page.clock.fastForward(240000);
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await page.clock.fastForward(240000);
+  await panel.dispatchEvent("scroll");
+  await page.locator("#play").dispatchEvent("pointerdown");
+  await page.clock.fastForward(59999);
+  await expect(panel).toBeVisible();
+  await page.clock.fastForward(1);
+  await expect(panel).toBeHidden();
+  await expect(page.locator("#management-unlock")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+});
+
+test("解析中に5分が経過したときは終了時点で再ロックする", async ({ page }) => {
+  const panel = page.locator("#management-panel");
+  await page.clock.install();
+  await openManagement(page);
+  await panel.evaluate((el) => {
+    el.dataset["analysisBusy"] = "true";
+  });
+  await page.clock.fastForward(300000);
+  await expect(panel).toBeVisible();
+  await panel.dispatchEvent("pointerdown");
+  await panel.evaluate((el) => {
+    el.dataset["analysisBusy"] = "false";
+  });
+  await expect(panel).toBeVisible();
+  await panel.evaluate((el) => {
+    el.dataset["analysisBusy"] = "true";
+  });
+  await page.clock.fastForward(300000);
+  await expect(panel).toBeVisible();
+  await panel.dispatchEvent("scroll");
+  await panel.evaluate((el) => {
+    el.dataset["analysisBusy"] = "false";
+  });
+  await expect(panel).toBeHidden();
+});
+
 test("短押しで管理は開かず、PIN照合後の操作で再びロックする", async ({
   page,
 }) => {

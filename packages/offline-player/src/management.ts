@@ -2,6 +2,7 @@
 import { element } from "./dom";
 import { synchronization } from "./synchronization";
 const key = "exhibition-management-v1";
+const managementIdleMs = 5 * 60 * 1000;
 type Lock = Readonly<{
   salt: number[];
   digest: string;
@@ -157,9 +158,17 @@ export const management = () => {
     clearTimeout(state.hold);
     button.dataset["holding"] = "false";
   };
+  /** 管理欄を閉じると解析が中断されるため、期限を過ぎた場合だけ解析終了を待つ。 */
+  const afterAnalysis = new MutationObserver(() => {
+    (panel.dataset["analysisBusy"] === "true" ? () => undefined : close)();
+  });
+  const cancelClose = (): void => {
+    clearTimeout(state.close);
+    afterAnalysis.disconnect();
+  };
   const close = (): void => {
     cancelHold();
-    clearTimeout(state.close);
+    cancelClose();
     panel.hidden = true;
     button.setAttribute("aria-expanded", "false");
     button.textContent = "管理";
@@ -296,9 +305,16 @@ export const management = () => {
     void (state.busy ? Promise.resolve() : verify());
   });
   const scheduleClose = (): void => {
+    cancelClose();
     state.close = window.setTimeout(() => {
-      (panel.dataset["analysisBusy"] === "true" ? scheduleClose : close)();
-    }, 20000);
+      (panel.dataset["analysisBusy"] === "true"
+        ? () => {
+            afterAnalysis.observe(panel, {
+              attributeFilter: ["data-analysis-busy"],
+            });
+          }
+        : close)();
+    }, managementIdleMs);
   };
   const unlock = (): void => {
     panel.hidden = false;
@@ -343,10 +359,22 @@ export const management = () => {
       ? close
       : () => undefined)();
   });
-  panel.addEventListener("input", () => {
-    clearTimeout(state.close);
-    scheduleClose();
-  });
+  for (const event of [
+    "pointerdown",
+    "click",
+    "keydown",
+    "input",
+    "wheel",
+    "touchmove",
+  ]) {
+    panel.addEventListener(
+      event,
+      () => {
+        (panel.hidden ? () => undefined : scheduleClose)();
+      },
+      { capture: true, passive: true },
+    );
+  }
   element("#management-auth-cancel", HTMLButtonElement).addEventListener(
     "click",
     () => {
