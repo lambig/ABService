@@ -16,6 +16,7 @@ import {
 import { coverImageAsset } from '../support/cover-image.ts';
 import { capture, captureFocused, captureWhole, clickWithEvidence } from '../support/evidence.ts';
 import { expect, test } from '../support/fixtures.ts';
+import { expectPageShare } from '../support/page-share.ts';
 import { DEFAULT_PREVIEW_IMAGE } from '../support/site-marks.ts';
 
 /**
@@ -77,6 +78,14 @@ const articlePathOf = async (title: string): Promise<string> => {
     ? Promise.reject(new Error(`シードした記事が見つかりません: ${title}`))
     : `/articles/${article.articleId}`;
 };
+
+test('紹介作品ではなく記事を上下から共有する', async ({ page }) => {
+  await expectPageShare(page, await articlePathOf(albumArticle.title), albumArticle.title, true);
+});
+
+test('端末共有に非対応でも作品参照のない記事で3操作が使える', async ({ page }) => {
+  await expectPageShare(page, await articlePathOf(plainArticle.title), plainArticle.title, false);
+});
 
 test.describe('記事の一覧', () => {
   test('一覧から詳細へたどり、記事を読める', async ({ page }) => {

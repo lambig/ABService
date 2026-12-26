@@ -2,6 +2,7 @@
 import { renderArticle } from 'abservice-public-presentation';
 import { PUBLIC_ASSET_BASE_PATH } from 'astro:env/client';
 import { defaultArtistName } from '$lib/site/site';
+import PageShare from '$components/PageShare.astro';
 import SiteNav from '$components/SiteNav.astro';
 import {
   getAlbum,
@@ -54,4 +55,5 @@ const articleHtml = renderArticle(
   <SiteNav slot="nav" />
 
   <Fragment set:html={articleHtml} />
+  <PageShare title={article.title} />
 </BaseLayout>

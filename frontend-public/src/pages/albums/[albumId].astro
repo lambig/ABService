@@ -2,6 +2,7 @@
 import { renderAlbum } from 'abservice-public-presentation';
 import { PUBLIC_ASSET_BASE_PATH } from 'astro:env/client';
 import KindMark from '$components/KindMark.astro';
+import PageShare from '$components/PageShare.astro';
 import SiteNav from '$components/SiteNav.astro';
 import { getAlbum, listAlbums, type PublicAlbumDetail } from '$lib/api/client';
 import { defaultArtistName } from '$lib/site/site';
@@ -37,4 +38,5 @@ const albumHtml = renderAlbum(album, PUBLIC_ASSET_BASE_PATH, {
     <KindMark kind="work" />
     <div class="min-w-0 flex-1"><Fragment set:html={albumHtml} /></div>
   </article>
+  <PageShare title={album.title} />
 </BaseLayout>
