@@ -21,8 +21,21 @@ const imageTransfers = (page: Page) =>
       })),
   );
 
+/** The browser may prefer a larger candidate already cached by the featured card. */
+const reusedCovers = async (page: Page, cached: ReadonlySet<string>) => {
+  const cover = images(page).first();
+  await expect(cover).toHaveJSProperty('naturalWidth', 96);
+  await expect(cover).toHaveCSS('width', '96px');
+  const current = await cover.evaluate((element: HTMLImageElement) => element.currentSrc);
+  expect(cached.has(current)).toBe(true);
+  const entries = await imageTransfers(page);
+  expect(entries.some((entry) => entry.url === current)).toBe(true);
+  expect(entries.every((entry) => cached.has(entry.url) && entry.transfer === 0)).toBe(true);
+  return entries;
+};
+
 for (const density of [1, 2, 3]) {
-  test(`featured and regular covers select DPR ${String(density)} and reuse the same URL across pages`, async ({
+  test(`featured and regular covers select DPR ${String(density)} and reuse cached images across pages`, async ({
     browser,
   }, testInfo) => {
     /* Page routing disables browser caching, so the shared font/network routing fixture cannot prove reuse. */
@@ -54,22 +67,15 @@ for (const density of [1, 2, 3]) {
       expect(response.headers()['content-type']).toBe('image/webp');
       const cold = await imageTransfers(page);
       expect(cold.length).toBeGreaterThan(0);
-      expect(new Set(cold.map((entry) => entry.url))).toEqual(new Set([featured, selected]));
+      const cached = new Set([featured, selected]);
+      expect(new Set(cold.map((entry) => entry.url))).toEqual(cached);
       expect(cold.some((entry) => entry.transfer > 0)).toBe(true);
 
       await page.locator('a[href="/articles"]').first().click();
-      await expect(images(page).first()).toHaveJSProperty('currentSrc', selected);
-      await expect(images(page).first()).toHaveJSProperty('naturalWidth', 96);
-      const articles = await imageTransfers(page);
-      expect(articles.length).toBeGreaterThan(0);
-      expect(articles.every((entry) => entry.url === selected && entry.transfer === 0)).toBe(true);
+      const articles = await reusedCovers(page, cached);
 
       await page.locator('a[href="/albums"]').first().click();
-      await expect(images(page).first()).toHaveJSProperty('currentSrc', selected);
-      await expect(images(page).first()).toHaveJSProperty('naturalWidth', 96);
-      const albums = await imageTransfers(page);
-      expect(albums.length).toBeGreaterThan(0);
-      expect(albums.every((entry) => entry.url === selected && entry.transfer === 0)).toBe(true);
+      const albums = await reusedCovers(page, cached);
       await testInfo.attach('card-cover-transfers', {
         body: Buffer.from(JSON.stringify({ density, cold, articles, albums }, null, 2)),
         contentType: 'application/json',
