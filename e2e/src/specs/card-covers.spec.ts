@@ -51,9 +51,9 @@ for (const density of [1, 2, 3]) {
       );
       await page.goto('/', { waitUntil: 'domcontentloaded' });
       const large = page.locator('[data-featured] img');
-      await expect(large).toHaveJSProperty('naturalWidth', density === 1 ? 192 : 144);
+      await expect(large).toHaveJSProperty('naturalWidth', 288);
       const featured = await large.evaluate((element: HTMLImageElement) => element.currentSrc);
-      expect(featured).toMatch(density === 1 ? /\/192\.webp$/u : /\/288\.webp$/u);
+      expect(featured).toMatch(/\/288\.webp$/u);
       const regular = page.locator(
         'main a:not([data-featured]) img[src^="/assets/_public/card-v1/"]',
       );

@@ -29,10 +29,9 @@ export const cardCover = (source: string, request: Request, featured = false) =>
   /** 大きいカードにも既存の派生画像を使い、原寸画像の読み込みを避ける。 */
   return featured
     ? {
-        src: `${assetPrefix}/192.webp`,
-        srcset: `${assetPrefix}/192.webp 1x, ${assetPrefix}/288.webp 2x`,
-        width: 160,
-        height: 160,
+        src: `${assetPrefix}/288.webp`,
+        width: 288,
+        height: 288,
       }
     : {
         src: `${assetPrefix}/96.webp`,

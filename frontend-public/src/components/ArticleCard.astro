@@ -32,7 +32,9 @@ const Heading = headingLevel;
 <a
   class:list={[
     'border-border hover:bg-muted/50 flex rounded-md border transition-colors',
-    featured ? 'flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-5 sm:p-5' : 'gap-4 p-4',
+    featured
+      ? 'mx-auto aspect-square w-full max-w-lg flex-col justify-center gap-3 p-3 sm:gap-5 sm:p-5'
+      : 'gap-4 p-4',
   ]}
   data-featured={featured ? 'true' : undefined}
   href={`/articles/${article.articleId}`}
@@ -41,8 +43,10 @@ const Heading = headingLevel;
     coverImageUrl === null ? null : (
       <img
         class:list={[
-          'shrink-0 rounded object-cover',
-          featured ? 'size-32 self-center sm:size-40' : 'size-24',
+          'shrink-0 rounded',
+          featured
+            ? 'aspect-square h-32 max-h-72 w-auto grow self-center object-contain'
+            : 'size-24 object-cover',
         ]}
         {...cardCover(coverImageUrl, Astro.request, featured)}
         alt=""
@@ -67,7 +71,7 @@ const Heading = headingLevel;
     <Heading
       class:list={[
         'wrap-anywhere',
-        featured ? 'text-xl leading-snug font-semibold sm:text-2xl' : 'font-medium',
+        featured ? 'text-lg leading-snug font-semibold text-balance sm:text-2xl' : 'font-medium',
       ]}>{article.title}</Heading
     >
     {
@@ -87,7 +91,14 @@ const Heading = headingLevel;
     }
     {
       article.introShort === '' ? null : (
-        <p class="text-muted-foreground line-clamp-2 text-sm wrap-anywhere">{article.introShort}</p>
+        <p
+          class:list={[
+            'text-muted-foreground text-sm wrap-anywhere',
+            featured ? '' : 'line-clamp-2',
+          ]}
+        >
+          {article.introShort}
+        </p>
       )
     }
   </div>
