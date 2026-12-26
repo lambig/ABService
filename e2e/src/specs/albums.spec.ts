@@ -13,6 +13,7 @@ import {
 import { coverImageAsset } from '../support/cover-image.ts';
 import { capture, captureFocused, captureWhole, clickWithEvidence } from '../support/evidence.ts';
 import { expect, test } from '../support/fixtures.ts';
+import { expectPageShare } from '../support/page-share.ts';
 
 /**
  * 公開サイトの作品（#123）のジャーニー。
@@ -78,6 +79,10 @@ const albumPathOf = async (catalogNumber: string): Promise<string> => {
     ? Promise.reject(new Error(`シードした作品が見つかりません: ${catalogNumber}`))
     : `/albums/${album.albumId}`;
 };
+
+test('作品詳細の上下から作品を共有する', async ({ page }) => {
+  await expectPageShare(page, await albumPathOf(showcase.catalogNumber), showcase.title, true);
+});
 
 test.describe('作品の一覧', () => {
   test('一覧から詳細へたどり、作品の事実を読める', async ({ page }) => {

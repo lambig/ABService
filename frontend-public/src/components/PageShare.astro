@@ -1,0 +1,121 @@
+---
+import { Link2, Share } from '@lucide/svelte';
+
+interface Props {
+  readonly title: string;
+}
+
+const control =
+  'inline-flex size-10 items-center justify-center rounded-full cursor-pointer hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2';
+---
+
+<template data-page-share data-title={Astro.props.title}>
+  <div
+    data-share
+    role="group"
+    aria-label="このページをシェア"
+    class="text-muted-foreground flex flex-wrap items-center gap-1"
+  >
+    <a
+      data-x
+      aria-label="Xでシェア"
+      title="Xでシェア"
+      class={control}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+        <path
+          d="M.8 1h4.4l3.7 5 4.3-5h1.7L9.7 7.1l5.6 7.9h-4.4L7 9.6 2.4 15H.7l5.5-6.5Zm2.4 1.2 8.3 11.6h1.4L4.6 2.2Z"
+          fill-rule="evenodd"></path>
+      </svg>
+    </a>
+    <a
+      data-bluesky
+      aria-label="Blueskyでシェア"
+      title="Blueskyでシェア"
+      class={control}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+        <path
+          d="M12 11C10 7 4 1 1.8 2.5.4 3.4 1 7 1.4 9.4 1.8 12 4 13 7 12.6 2 13.4 2.4 17 6.4 20.4 9 22.6 11 19 12 15.8 13 19 15 22.6 17.6 20.4 21.6 17 22 13.4 17 12.6 20 13 22.2 12 22.6 9.4 23 7 23.6 3.4 22.2 2.5 20 1 14 7 12 11Z"
+        ></path>
+      </svg>
+    </a>
+    <button
+      type="button"
+      data-copy
+      aria-label="リンクをコピー"
+      title="リンクをコピー"
+      class={control}
+    >
+      <Link2 size={19} aria-hidden="true" />
+    </button>
+    <button
+      type="button"
+      data-native
+      aria-label="その他の共有"
+      title="その他の共有"
+      class={control}
+      hidden
+    >
+      <Share size={18} aria-hidden="true" />
+    </button>
+    <span role="status" class="text-sm wrap-anywhere"></span>
+  </div>
+</template>
+
+<script>
+  const install = (template: HTMLTemplateElement): void => {
+    const title = template.dataset.title ?? '';
+    const url = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href ?? '';
+    const heading = document.querySelector('main article header h1');
+    const column = heading?.closest('header')?.parentElement;
+
+    const data = { title, url };
+    const supported = typeof navigator.share === 'function' && (navigator.canShare?.(data) ?? true);
+    const controls = (): DocumentFragment => {
+      const fragment = document.importNode(template.content, true);
+      const status = fragment.querySelector('[role="status"]');
+      const x = new URLSearchParams({ text: title, url });
+      const bluesky = new URLSearchParams({ text: title + '\n' + url });
+      fragment
+        .querySelector('[data-x]')
+        ?.setAttribute('href', 'https://x.com/intent/tweet?' + x.toString());
+      fragment
+        .querySelector('[data-bluesky]')
+        ?.setAttribute('href', 'https://bsky.app/intent/compose?' + bluesky.toString());
+
+      const copy = async (): Promise<void> => {
+        try {
+          await navigator.clipboard.writeText(url);
+          status?.replaceChildren('リンクをコピーしました');
+        } catch {
+          status?.replaceChildren('手動でコピーしてください ' + url);
+        }
+      };
+      fragment.querySelector('[data-copy]')?.addEventListener('click', () => void copy());
+
+      const native = fragment.querySelector('[data-native]');
+      native?.toggleAttribute('hidden', supported === false);
+      native?.addEventListener('click', () => {
+        status?.replaceChildren();
+        void navigator.share(data).catch((error: unknown) => {
+          status?.replaceChildren(
+            error instanceof DOMException && error.name === 'AbortError'
+              ? ''
+              : '共有できませんでした',
+          );
+        });
+      });
+      return fragment;
+    };
+
+    // 記事内の紹介作品には追加しない。ページの見出しが属する本文だけを対象にする。
+    heading?.after(controls());
+    column?.append(controls());
+  };
+  document.querySelectorAll<HTMLTemplateElement>('template[data-page-share]').forEach(install);
+</script>

@@ -140,7 +140,15 @@ test.describe('公開レイアウトのプレビュー', () => {
     const articleId = await existingArticle();
     await page.goto(`/articles/${articleId}`);
     await captureWhole(page, '39y-article-expanded-public');
-    const publicArticle = await page.locator('article').evaluate((element) => element.outerHTML);
+    /* 未公開のプレビューに置かない共有操作だけを比較から除く。 */
+    await expect(page.locator('article [data-share]')).toHaveCount(2);
+    const publicArticle = await page.locator('article').evaluate((element) => {
+      const copy = element.cloneNode(true) as Element;
+      copy.querySelectorAll('[data-share]').forEach((group) => {
+        group.remove();
+      });
+      return copy.outerHTML;
+    });
     const publicStyle = await page.locator('article h1').evaluate((element) => {
       const style = getComputedStyle(element);
       return { font: style.fontFamily, size: style.fontSize, color: style.color };
