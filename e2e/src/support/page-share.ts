@@ -28,7 +28,7 @@ export const expectPageShare = async (
   const groups = page.getByRole('group', { name: 'このページをシェア' });
   await expect(groups).toHaveCount(2);
   await expect(page.locator('article h1 + [data-share]')).toBeVisible();
-  await expect(page.locator('article [data-share]:last-child')).toBeVisible();
+  await expect(page.locator('article header:has(> h1) ~ [data-share]:last-child')).toBeVisible();
 
   const check = async (index: number): Promise<void> => {
     const group = groups.nth(index);
