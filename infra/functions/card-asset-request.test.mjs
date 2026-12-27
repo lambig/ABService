@@ -12,7 +12,7 @@ const request = (uri, method = 'GET') => ({
   headers: { host: { value: 'example.test' }, authorization: { value: 'synthetic-test-only' } },
 });
 test('canonical card GET and HEAD select the existing public origin and exact stored object only', () => {
-  for (const method of ['GET', 'HEAD']) for (const size of [96, 192, 288]) {
+  for (const method of ['GET', 'HEAD']) for (const size of [96, 192, 288, 512]) {
     const input = request(`/assets/_public/card-v1/${hash}/${size}.webp`, method);
     const before = structuredClone(input), selected = [];
     assert.equal(routeCardAsset(input, () => selected.push('public')), input);

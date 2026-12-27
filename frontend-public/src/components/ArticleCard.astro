@@ -1,7 +1,7 @@
 ---
 import { formatCalendarDate, renderArticleCategory } from 'abservice-public-presentation';
 import { formatPublishedDate } from '$lib/presentation/format';
-import { cardCover } from '$lib/api/card-cover';
+import { cardCover, featuredCardCover } from '$lib/api/card-cover';
 import type { PublicArticle } from '$lib/api/client';
 
 /**
@@ -27,6 +27,12 @@ interface Props {
 const { article, featured = false, coverImageUrl = null, headingLevel = 'h2' } = Astro.props;
 
 const Heading = headingLevel;
+const cover =
+  coverImageUrl === null
+    ? null
+    : featured
+      ? featuredCardCover(coverImageUrl, Astro.request)
+      : cardCover(coverImageUrl, Astro.request);
 ---
 
 <a
@@ -35,20 +41,29 @@ const Heading = headingLevel;
     featured
       ? 'mx-auto aspect-square w-full max-w-lg flex-col justify-center gap-3 p-3 sm:gap-5 sm:p-5 lg:max-w-none lg:gap-10 lg:p-16'
       : 'gap-4 p-4',
+    featured && cover !== null && 'lg:max-xl:gap-6 lg:max-xl:p-6',
   ]}
   data-featured={featured ? 'true' : undefined}
   href={`/articles/${article.articleId}`}
 >
   {
-    coverImageUrl === null ? null : (
+    cover === null ? null : 'desktop' in cover ? (
+      <picture class="aspect-square h-32 max-h-72 w-auto shrink-0 grow self-center lg:size-[512px] lg:max-h-none lg:grow-0">
+        <source media="(min-width: 64rem)" srcset={cover.desktop} />
+        <img
+          class="size-full rounded object-contain"
+          src={cover.mobile}
+          width="288"
+          height="288"
+          alt=""
+          loading="lazy"
+          decoding="async"
+        />
+      </picture>
+    ) : (
       <img
-        class:list={[
-          'shrink-0 rounded',
-          featured
-            ? 'aspect-square h-32 max-h-72 w-auto grow self-center object-contain'
-            : 'size-24 object-cover',
-        ]}
-        {...cardCover(coverImageUrl, Astro.request, featured)}
+        class="size-24 shrink-0 rounded object-cover"
+        {...cover}
         alt=""
         loading="lazy"
         decoding="async"

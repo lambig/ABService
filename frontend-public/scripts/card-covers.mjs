@@ -15,7 +15,7 @@ export const cardCoverOptions = (env) => ({
   assetBasePath: env.PUBLIC_ASSET_BASE_PATH ?? '/assets',
 });
 
-const SIZES = [96, 192, 288];
+const SIZES = [96, 192, 288, 512];
 const VERSION = 'card-v1';
 const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 const MAX_API_BYTES = 8 * 1024 * 1024;
@@ -88,7 +88,7 @@ const sequence = (values, action) =>
     Promise.resolve([]),
   );
 
-/** Complete the manifest only after every unique cover has all three variants. */
+/** Complete the manifest only after every unique cover has all variants. */
 export const buildCardCovers = async ({
   root,
   apiBaseUrl,

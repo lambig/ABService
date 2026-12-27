@@ -53,7 +53,7 @@ test('all pages share one fetch per source, one variant set per content, and squ
     expect(fetcher).toHaveBeenCalledTimes(4);
     expect(manifest['/assets/one.png']).toBe(manifest['/assets/copy.png']);
     expect(await readdir(join(root, 'public/_astro/card-v1'))).toHaveLength(1);
-    for (const size of [96, 192, 288]) {
+    for (const size of [96, 192, 288, 512]) {
       const metadata = await sharp(
         await readFile(join(root, 'public', manifest['/assets/one.png'], `${size}.webp`)),
       ).metadata();
