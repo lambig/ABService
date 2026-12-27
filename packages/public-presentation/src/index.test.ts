@@ -238,6 +238,19 @@ describe("公開記事の描画", () => {
     expect(standalone).not.toContain("data-article-body");
     expect(standalone).not.toContain("data-album-price");
   });
+  it("イベント参加記事ではおしながきだけを頒布情報の後へ移す", () => {
+    const body = "紹介文\n\n### おしながき\n\n[![一覧](/assets/list.jpg)](/assets/list.jpg)\n\n### 注意\n\n補足本文";
+    const input = { ...article, articleType: "ALBUM", body, bodyFormat: "MARKDOWN", albums: [album] };
+    const html = renderArticle(input, "/assets");
+    expect(html.match(/紹介文|data-album-tracks|補足本文|data-album-distribution|おしながき|alt="一覧"/gu)).toEqual([
+      "紹介文", "data-album-tracks", "補足本文", "data-album-distribution", "おしながき", 'alt="一覧"',
+    ]);
+    expect(html).toContain('<a href="/assets/list.jpg"><img src="/assets/list.jpg" alt="一覧"></a>');
+    expect(renderArticle({ ...input, albums: [] }, "/assets")).toMatch(/おしながき.*補足本文/s);
+    expect(renderArticle({ ...input, albums: [album, album] }, "/assets")).toMatch(/data-album-distribution.*data-album-distribution.*おしながき.*補足本文/s);
+    expect(renderArticle({ ...input, articleType: "NOTE" }, "/assets")).toMatch(/おしながき.*補足本文.*data-album-distribution/s);
+    expect(renderAlbum({ ...album, description: body }, "/assets")).toMatch(/おしながき.*補足本文.*data-album-distribution/s);
+  });
   it("作品単独でも説明、曲目、見出し以降の補足の順を保つ", () => {
     const html = renderAlbum({ ...album, description: "説明文\n\n## 注意事項\n\n大切な注記" }, "/assets");
     expect(html.indexOf("説明文")).toBeLessThan(html.indexOf("data-album-tracks"));

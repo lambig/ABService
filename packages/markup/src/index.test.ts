@@ -23,6 +23,24 @@ describe('説明と補足の分割', () => {
     expect(result.details).toContain('<h2>補足</h2>');
     expect(result.lead + result.details).toBe(render(text));
   });
+  it('文書直下で指定した節と子見出しだけを取り出し、別の節からの参照も解決する', () => {
+    const text = [
+      '冒頭', '> ### 一覧', '## 注意', '### 一覧', '[![表][img]][img]',
+      '#### 注記', '子要素', '### 続き', '後続', '[img]: /assets/list.png',
+    ].join('\n\n');
+    const result = renderMarkupParts(text, { assetBasePath: ASSET_BASE_PATH }, '一覧');
+    expect(result.lead).toContain('<blockquote>');
+    expect(result.details).toContain('注意');
+    expect(result.details).toContain('後続');
+    expect(result.section?.trim()).toBe(render('### 一覧\n\n[![表](/assets/list.png)](/assets/list.png)\n\n#### 注記\n\n子要素'));
+  });
+  it('独立した節でも画像の制限を守り、本文の脚注を移さない', () => {
+    const text = '説明[^a]\n\n## 一覧\n\n![外部](https://example.org/a.png)\n\n[^a]: 注釈';
+    const result = renderMarkupParts(text, { assetBasePath: ASSET_BASE_PATH }, '一覧');
+    expect(result.details).toContain('注釈');
+    expect(result.section).toContain('<h2>一覧</h2>');
+    expect(result.section).not.toMatch(/<img|注釈/u);
+  });
   it('見出し無しと空文書では説明だけを返す', () => {
     expect(parts('説明')).toEqual({ lead: '<p>説明</p>', details: '' });
     expect(parts('')).toEqual({ lead: '', details: '' });

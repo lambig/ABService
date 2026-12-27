@@ -113,13 +113,16 @@ export const renderBody = (
       : `<p class="whitespace-pre-wrap">${escape(body ?? "")}</p>`;
 
 /** 見出しで区切られた補足を曲目の後ろへ置き、説明文を先に読む。 */
-export const renderBodyParts = (body: string | null, format: string, assetBasePath: string): Readonly<{ lead: string; details: string }> => {
+export const renderBodyParts = (
+  body: string | null, format: string, assetBasePath: string, separateHeading?: string,
+): Readonly<{ lead: string; details: string; section: string }> => {
   const parts = format === "MARKDOWN"
-    ? renderMarkupParts(body ?? "", { assetBasePath })
+    ? renderMarkupParts(body ?? "", { assetBasePath }, separateHeading)
     : null;
   return parts === null
-    ? { lead: renderBody(body, format, assetBasePath), details: "" }
+    ? { lead: renderBody(body, format, assetBasePath), details: "", section: "" }
     : {
+        section: parts.section ? `<div class="prose-body">${parts.section}</div>` : "",
         lead: parts.lead.trim() === "" ? "" : `<div class="prose-body">${parts.lead}</div>`,
         details: parts.details.trim() === "" ? "" : `<div class="prose-body">${parts.details}</div>`,
       };

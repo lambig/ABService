@@ -217,7 +217,13 @@ test.describe('公開レイアウトのプレビュー', () => {
     await player.click();
     await expect(player).toHaveText('1');
     await page.getByLabel('タイトル', { exact: true }).fill('試聴中の編集');
-    await page.getByLabel('本文', { exact: true }).fill('入力後の本文');
+    const body = page.getByLabel('本文', { exact: true });
+    await body.fill('紹介\n\n### おしながき\n\n当日の一覧');
+    const menu = preview(page).locator('[data-public-album] + [data-article-menu]');
+    await expect(menu).toContainText('当日の一覧');
+    await expect(preview(page).locator('[data-public-album]')).not.toContainText('当日の一覧');
+    await body.fill('入力後の本文');
+    await expect(menu).toBeEmpty();
     await expect(preview(page).locator('[data-article-body]')).toContainText('入力後の本文');
     await expect(player).toHaveText('1');
     await preview(page)
