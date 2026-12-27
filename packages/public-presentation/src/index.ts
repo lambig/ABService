@@ -85,12 +85,18 @@ export const renderArticleBody = (
  * 作品紹介の本文を、曲目の前の説明と後ろの補足へ描画する。
  * @param article 入力本文と形式。
  * @param assetBasePath 許可する画像配信先。
- * @returns 説明と補足のサニタイズ済みHTML。
+ * @param albumCount 表示する作品数。複数作品では既に全作品の後に補足がある。
+ * @returns 説明・補足・おしながきのサニタイズ済みHTML。
  */
 export const renderArticleBodyParts = (
-  article: Pick<ArticlePresentation, "body" | "bodyFormat">,
+  article: Pick<ArticlePresentation, "body" | "bodyFormat" | "articleType">,
   assetBasePath: string,
-): Readonly<{ lead: string; details: string }> => renderBodyParts(article.body, article.bodyFormat, assetBasePath);
+  albumCount: number,
+): Readonly<{ lead: string; details: string; section: string }> =>
+  renderBodyParts(
+    article.body, article.bodyFormat, assetBasePath,
+    albumCount === 1 && articleCategory(article.articleType) === "EVENT" ? "おしながき" : undefined,
+  );
 
 /** 作品紹介記事は本文を一度だけ使い、冒頭の説明の直後へ曲目を置く。 */
 export const renderArticle = (
@@ -99,7 +105,7 @@ export const renderArticle = (
   defaultArtistName: string | null = null,
 ): string => {
   const body = `<div data-article-body>${renderArticleBody(article, assetBasePath)}</div>`;
-  const parts = renderArticleBodyParts(article, assetBasePath);
+  const parts = renderArticleBodyParts(article, assetBasePath, article.albums.length);
   const lead = `<div data-article-body class="empty:hidden">${parts.lead}</div>`;
   const details = `<div data-article-details class="empty:hidden">${parts.details}</div>`;
   const multiple = article.albums.length > 1;
@@ -111,7 +117,8 @@ export const renderArticle = (
       bodyParts: multiple ? { lead: "", details: "" } : { lead, details },
     }),
   ).join("");
-  const content = multiple ? lead + works + details : article.albums.length === 0 ? body : works;
+  const menu = `<div data-article-menu class="empty:hidden">${parts.section}</div>`;
+  const content = multiple ? lead + works + details : article.albums.length === 0 ? body : works + menu;
   return `<article class="flex gap-3 py-6"><div class="border-primary shrink-0 border-r-2 pt-12"><p data-article-category class="text-primary rotate-180 whitespace-nowrap text-xs leading-none font-medium tracking-widest italic [writing-mode:vertical-rl]">${renderArticleCategory(article.articleType)}</p></div><div class="min-w-0 flex-1 space-y-8"><header data-article-header class="space-y-2">${renderArticleHeader(article)}</header>${content}</div></article>`;
 };
 
