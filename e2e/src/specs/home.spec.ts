@@ -74,6 +74,7 @@ test.describe('トップ', () => {
     for (const [width, expectedSize] of [
       [1280, 936],
       [1024, 808],
+      [1023, 512],
       [390, 358],
     ] as const) {
       await page.setViewportSize({ width, height: 844 });
@@ -89,10 +90,14 @@ test.describe('トップ', () => {
       expect(box.scrollWidth).toBe(box.width);
       expect(box.scrollHeight).toBe(box.height);
       const image = await cover.evaluate((element) => {
-        const { width: size, bottom } = element.getBoundingClientRect();
-        return { width: size, bottom };
+        const { width: size, height, bottom } = element.getBoundingClientRect();
+        return { width: size, height, bottom };
       });
-      expect(image.width).toBeGreaterThan(width === 390 ? 128 : 160);
+      const coverSize = width >= 1024 ? 512 : 288;
+      await expect(cover).toHaveJSProperty('naturalWidth', coverSize);
+      expect(image.height).toBe(image.width);
+      expect(image.width).toBeGreaterThanOrEqual(width === 390 ? 129 : coverSize);
+      expect(image.width).toBeLessThanOrEqual(coverSize);
       expect(image.bottom).toBeLessThanOrEqual(
         await card.locator('h3').evaluate((element) => element.getBoundingClientRect().top),
       );
