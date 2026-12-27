@@ -71,15 +71,20 @@ test.describe('トップ', () => {
     const cover = card.locator('img');
     const intro = card.getByText(albumArticle.introShort, { exact: true });
     await expect(intro).toBeVisible();
-    for (const width of [1280, 390]) {
+    for (const [width, expectedSize] of [
+      [1280, 936],
+      [1024, 808],
+      [390, 358],
+    ] as const) {
       await page.setViewportSize({ width, height: 844 });
       const box = await card.evaluate((element) => ({
+        outerWidth: element.getBoundingClientRect().width,
         width: element.clientWidth,
         height: element.clientHeight,
         scrollWidth: element.scrollWidth,
         scrollHeight: element.scrollHeight,
       }));
-      expect(box.width).toBeGreaterThanOrEqual(width === 390 ? 320 : 480);
+      expect(box.outerWidth).toBe(expectedSize);
       expect(box.height).toBe(box.width);
       expect(box.scrollWidth).toBe(box.width);
       expect(box.scrollHeight).toBe(box.height);

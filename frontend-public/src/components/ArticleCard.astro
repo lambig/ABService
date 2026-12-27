@@ -33,7 +33,7 @@ const Heading = headingLevel;
   class:list={[
     'border-border hover:bg-muted/50 flex rounded-md border transition-colors',
     featured
-      ? 'mx-auto aspect-square w-full max-w-lg flex-col justify-center gap-3 p-3 sm:gap-5 sm:p-5'
+      ? 'mx-auto aspect-square w-full max-w-lg flex-col justify-center gap-3 p-3 sm:gap-5 sm:p-5 lg:max-w-none lg:gap-10 lg:p-16'
       : 'gap-4 p-4',
   ]}
   data-featured={featured ? 'true' : undefined}
@@ -56,7 +56,7 @@ const Heading = headingLevel;
     )
   }
 
-  <div class="min-w-0 space-y-1">
+  <div class:list={['min-w-0 space-y-1', featured && 'lg:space-y-4']}>
     <div class="text-muted-foreground flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
       {
         article.publishedAt === null ? null : (
@@ -71,7 +71,9 @@ const Heading = headingLevel;
     <Heading
       class:list={[
         'wrap-anywhere',
-        featured ? 'text-lg leading-snug font-semibold text-balance sm:text-2xl' : 'font-medium',
+        featured
+          ? 'text-lg leading-snug font-semibold text-balance sm:text-2xl lg:text-4xl lg:break-keep'
+          : 'font-medium',
       ]}>{article.title}</Heading
     >
     {
@@ -94,7 +96,7 @@ const Heading = headingLevel;
         <p
           class:list={[
             'text-muted-foreground text-sm wrap-anywhere',
-            featured ? '' : 'line-clamp-2',
+            featured ? 'lg:text-xl lg:text-balance' : 'line-clamp-2',
           ]}
         >
           {article.introShort}
