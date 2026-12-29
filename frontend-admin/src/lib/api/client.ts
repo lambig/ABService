@@ -744,8 +744,8 @@ export const changeArticleMenu = (
   albumId: string,
   revision: number,
   method: 'PUT' | 'DELETE',
-): Promise<ApiResult<Schemas['ChangeArticleMenuResponse']>> =>
-  request<Schemas['ChangeArticleMenuResponse']>(
+): Promise<ApiResult<Schemas['ChangeArticleMenuResponse'] | null>> =>
+  request<Schemas['ChangeArticleMenuResponse'] | null>(
     method,
     `/api/v1/articles/${encodeURIComponent(articleId)}/menu/${encodeURIComponent(albumId)}?expectedRevision=${String(revision)}`,
     session,

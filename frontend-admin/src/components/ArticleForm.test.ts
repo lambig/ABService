@@ -171,6 +171,38 @@ describe('記事の保存と入力状態', () => {
       5,
     );
   });
+  it.each([
+    { name: '空の更新応答', value: null },
+    { name: '更新後の認証切れ', value: { articleId: ARTICLE_ID, revision: 4 } },
+  ])('お品書きの$nameでは入力を保持し、読み直すまで次の保存を止める', async ({ value }) => {
+    const event = {
+      ...detail,
+      articleType: 'EVENT',
+      menuAlbums: [{ albumId: 'one', title: '旧作', published: true }],
+    };
+    getArticle.mockResolvedValueOnce({ kind: 'ok', value: event });
+    changeArticleMenu.mockResolvedValueOnce({ kind: 'ok', value });
+    render(ArticleForm, { mode: 'edit' });
+    await userEvent.type(await screen.findByLabelText('タイトル'), '改');
+    const authorize = async (): Promise<void> => {
+      await userEvent.type(await screen.findByLabelText('管理APIの鍵'), 'dummy');
+      await userEvent.click(screen.getByRole('button', { name: '開く' }));
+    };
+    getArticle.mockResolvedValueOnce(
+      value === null
+        ? { kind: 'ok', value: { ...event, revision: 4, menuAlbums: [] } }
+        : { kind: 'unauthorized', status: 401 },
+    );
+    await userEvent.click(screen.getByRole('button', { name: '旧作をお品書きから外す' }));
+    await (value === null ? undefined : authorize());
+    await screen.findByText('参照の変更結果を確認できません');
+    await screen.findByDisplayValue('記事改');
+    expect(screen.getByRole('button', { name: '保存する' })).toHaveProperty('disabled', true);
+    getArticle.mockResolvedValue({ kind: 'ok', value: { ...event, revision: 4, menuAlbums: [] } });
+    await userEvent.click(screen.getByRole('button', { name: '最新を読み込む' }));
+    await screen.findByText('掲載作品はありません。');
+    expect(screen.getByRole('button', { name: '保存する' })).toHaveProperty('disabled', false);
+  });
   it('イベント参加の新譜・新刊は見出しに依存せず、保存済みの指定を維持できる', async () => {
     getArticle.mockResolvedValueOnce({
       kind: 'ok',

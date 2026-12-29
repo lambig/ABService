@@ -409,4 +409,17 @@ public class ArticleRepositoryImpl implements ArticleRepository {
                 ? ids.add(albumId)
                 : ids.remove(albumId);
     }
+
+    @Override
+    public Uni<Void> removeFromMenus(Album.Id albumId, BusinessDateTime now) {
+        return dataSource.listingAlbum(albumId.value())
+                .invoke(
+                        rows -> rows.forEach(
+                                row -> updateMenu(
+                                        row,
+                                        albumId.value(),
+                                        false,
+                                        now)))
+                .chain(dataSource::flush);
+    }
 }

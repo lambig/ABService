@@ -135,4 +135,7 @@ public interface ArticleRepository extends Repository<Article, Article.Id> {
             Album.Id albumId,
             boolean include,
             BusinessDateTime now);
+
+    /** 削除する作品をすべてのお品書きから外し、変更した記事の編集世代を進める。 */
+    Uni<Void> removeFromMenus(Album.Id albumId, BusinessDateTime now);
 }

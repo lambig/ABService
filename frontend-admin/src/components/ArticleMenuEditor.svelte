@@ -78,7 +78,7 @@
     );
     const saved =
       result.kind === 'ok' &&
-      result.value.articleId === id &&
+      result.value?.articleId === id &&
       Number.isSafeInteger(result.value.revision) &&
       result.value.revision > revision
         ? result.value
@@ -93,17 +93,23 @@
         article.menuAlbums.some((item) => item.albumId === albumId) === include;
       const refused = result.kind === 'failed' && [400, 404, 409].includes(result.status ?? 0);
       message = refused ? '掲載の変更ができません。記事と作品の公開状態を確認してください。' : '';
-      const finish = [result.kind, check?.kind].includes('unauthorized')
-        ? expired
-        : isStaleRevisionConflict(result)
-          ? onConflict
-          : refused
-            ? undefined
-            : matches
-              ? () => {
-                  onChanged(article);
-                }
-              : onUnknown;
+      const finish =
+        check?.kind === 'unauthorized'
+          ? () => {
+              onUnknown();
+              expired();
+            }
+          : result.kind === 'unauthorized'
+            ? expired
+            : isStaleRevisionConflict(result)
+              ? onConflict
+              : refused
+                ? undefined
+                : matches
+                  ? () => {
+                      onChanged(article);
+                    }
+                  : onUnknown;
       finish?.();
     });
   };
@@ -112,7 +118,7 @@
 <section aria-label="お品書き" class="space-y-3 rounded-md border p-4">
   <h2 class="font-medium">お品書き</h2>
   <p class="text-muted-foreground text-sm">
-    このイベントに持ち込む作品を選びます。追加・解除はすぐに保存され、公開中の記事にも反映されます。新譜紹介は変わりません。
+    このイベントに持ち込む作品を選びます。追加・解除は本文と別にすぐ保存されます。公開中の記事には公開ページの再生成後に反映されます。新譜紹介は変わりません。
   </p>
   <ul aria-label="掲載作品" class="space-y-2">
     {#each selected as item (item.albumId)}

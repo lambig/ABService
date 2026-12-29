@@ -54,7 +54,7 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
         this.sessionFactory = sessionFactory;
     }
 
-    /** タグの付け外しでは記事の版が変わらない。検索・件数・掲載日・タグを同じスナップショットで読む。 */
+    /** 記事一覧と管理・公開の詳細で、記事本体や掲載日、タグ、お品書きを同じ時点で読む。 */
     @WithTransaction
     public <T> Uni<T> inPublicSnapshot(Supplier<Uni<T>> read) {
         return sessionFactory.withSession(
@@ -458,5 +458,15 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
                         .setParameter("revision", article.getVersion())
                         .setParameter("admin", visibility == Visibility.ALL)
                         .getResultList());
+    }
+
+    /** 作品を削除する前に、該当記事ごとの掲載指定全体を読み込む。 */
+    public Uni<List<ArticleTableRecord>> listingAlbum(String albumId) {
+        return sessionFactory.withSession(
+                session -> session.createQuery(
+                        "FROM ArticleTableRecord a JOIN FETCH a.menuAlbumIds "
+                                + "WHERE :albumId MEMBER OF a.menuAlbumIds ORDER BY a.articleId",
+                        ArticleTableRecord.class)
+                        .setParameter("albumId", albumId).getResultList());
     }
 }

@@ -36,6 +36,10 @@ public class GetArticleService implements QueryService<GetArticleQuery, GetArtic
     @WithSession
     @Override
     public Uni<GetArticleResult> query(GetArticleQuery query) {
+        return dataSource.inPublicSnapshot(() -> detail(query));
+    }
+
+    private Uni<GetArticleResult> detail(GetArticleQuery query) {
         final var visibility = AudienceVisibility.of(query.audience());
         return dataSource.findByDomainId(query.articleId(), visibility)
                 .onItem().ifNotNull().transformToUni(
