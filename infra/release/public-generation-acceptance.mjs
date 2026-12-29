@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildPublic } from './build-public.mjs';
+import { needsPublication, readContent } from './public-content.mjs';
 import { readGeneration } from './generation.mjs';
 import { stack } from '../../e2e/src/support/config.ts';
 import { seedDraftAlbum, seedDraftArticle, publishAlbum, publishArticle, unpublishAlbum,
@@ -21,14 +22,18 @@ const build = () => execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm
   env: { ...process.env, API_BASE_URL: stack.backendBaseUrl, ASTRO_TELEMETRY_DISABLED: '1' },
 });
 const checkedBuild = (generatePages = build) => buildPublic({ codeSha, publicRoot, metadataPath,
-  generation: generate, build: generatePages });
+  generation: generate, content: () => readContent(stack.backendBaseUrl), build: generatePages });
 const html = (path) => readFileSync(join(publicRoot, path), 'utf8');
+const initial = { generation: await generate(), content: await readContent(stack.backendBaseUrl) };
 const albumId = await seedDraftAlbum({ title: 'Generation acceptance album', releaseDate: '2026-01-01',
   artistDisplayName: 'Acceptance artist', artistSortKey: 'acceptance', catalogNumber: `GEN-${Date.now()}` });
 const articleId = await seedDraftArticle({ articleType: 'ALBUM', title: 'Generation acceptance article',
   body: 'Generation acceptance body', bodyFormat: 'PLAIN_TEXT', introShort: 'Generation acceptance introduction', albumId });
 try {
-  await publishAlbum(albumId); await publishArticle(articleId);
+  assert.equal(await needsPublication(stack.backendBaseUrl, initial), false, 'drafts must not trigger a build');
+  await publishAlbum(albumId);
+  assert.equal(await needsPublication(stack.backendBaseUrl, initial), true);
+  await publishArticle(articleId);
   const first = await checkedBuild();
   assert.equal(first.generation, await generate());
   assert.match(html(`articles/${articleId}/index.html`), /Generation acceptance body/);
@@ -42,6 +47,7 @@ try {
   }), /changed during SSG/);
   assert.equal(existsSync(metadataPath), false);
 
+  const published = { generation: await generate(), content: await readContent(stack.backendBaseUrl) };
   await unpublishAlbum(albumId);
   const withdrawn = await generate();
   assert.notEqual(withdrawn, first.generation);
@@ -50,6 +56,7 @@ try {
     assert.equal(response.status, 404);
     assert.ok(response.headers.get('content-type').startsWith('application/problem+json'));
   }
+  assert.equal(await needsPublication(stack.backendBaseUrl, published), true);
   const latest = await checkedBuild();
   assert.equal(latest.generation, withdrawn);
   assert.equal(existsSync(join(publicRoot, `albums/${albumId}/index.html`)), false);
