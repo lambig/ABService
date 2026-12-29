@@ -652,11 +652,15 @@ test('a change of listed dates reserves both names and restores only the live re
   const before = publish('101-1', first);
   rmSync(join(publicRoot, 'articles', first), { recursive: true });
   const after = publish('102-1', second);
-  assert.deepEqual(after.routeHistory.articles, { [article + ':2026-05-01']: first, [article + ':2026-05-02']: second });
+  assert.deepEqual(after.routeHistory.articles, { [article + ':' + first]: first, [article + ':' + second]: second });
   assert.ok(calls.some(args => args.includes('public-slug=' + encodeURIComponent(second))));
   const paths = invalidationPaths([before.public, after.public], 'public');
   for (const slug of [first, second]) assert.ok(paths.includes('/articles/' + encodeURIComponent(slug) + '/'));
-  const restored = delivery.rollback({ targetId: '101-1', id: '103-1' });
-  assert.deepEqual(restored.routeHistory, after.routeHistory);
+  const replacement = '別催事-2026-05-02';
+  rmSync(join(publicRoot, 'articles', second), { recursive: true });
+  const switched = publish('103-1', replacement);
+  assert.deepEqual(delivery.routeHistory().articles, { ...after.routeHistory.articles, [article + ':' + replacement]: replacement });
+  const restored = delivery.rollback({ targetId: '101-1', id: '104-1' });
+  assert.deepEqual(restored.routeHistory, switched.routeHistory);
   assert.deepEqual(restored.public.redirects.articles, { [article]: first });
 });

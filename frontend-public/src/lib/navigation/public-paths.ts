@@ -27,21 +27,23 @@ const usable = (value: string) =>
   uuid.exec(value) === null &&
   reserved.exec(value) === null;
 
-/** 表示に使う開催情報だけを参照する。回次が不明でも、最初の掲載日程で開催回を区別する。 */
+/** 表示に使う開催情報だけを参照する。回次が不明でも、掲載日程で開催回を区別する。 */
 export const eventName = (
   article: Pick<PublicArticle, 'articleType' | 'events'>,
+  assigned: (slug: string) => boolean = () => false,
 ): string | null => {
   const event = article.events[0];
   const eligible = ['ALBUM', 'EVENT'].includes(article.articleType) && article.events.length === 1;
   const label = normalize(event?.name ?? '');
-  const first = event?.dates.toSorted()[0];
+  const dates = event?.dates.toSorted() ?? [];
   const shortName = (label.match(/^.{0,48}/u)?.[0] ?? '').replace(/-$/u, '');
-  return eligible && first && shortName ? shortName + '-' + first : null;
+  const names = dates.map((date) => shortName + '-' + date);
+  return eligible && shortName ? (names.find(assigned) ?? names[0] ?? null) : null;
 };
 
-/** 日程の掲載撤回後は旧名を予約だけに残し、現在掲載できる日程で引き直す。 */
+/** 同じ記事でも同日に別の催事へ切り替わる。現在の掲載候補と一致する予約だけを使う。 */
 const owner = (section: Section, id: string, base: string) =>
-  section === 'articles' ? id + ':' + base.slice(-10) : id;
+  section === 'articles' ? id + ':' + base : id;
 const validHistory = (section: Section, key: string, slug: string) => {
   const id = key.split(':')[0] ?? '';
   return (
@@ -107,8 +109,27 @@ export const readHistory = (
     : fail();
 };
 
-export const publicPaths = (section: Section, items: readonly Candidate[]) =>
-  allocatePaths(items, readHistory(section, directory, process.env['RELEASE_SHA']), section);
+const historyFor = (section: Section) =>
+  readHistory(section, directory, process.env['RELEASE_SHA']);
+
+export const albumPaths = (items: readonly Candidate[]) =>
+  allocatePaths(items, historyFor('albums'));
+
+export const articlePaths = (
+  articles: readonly Pick<PublicArticle, 'articleId' | 'articleType' | 'events'>[],
+  history = historyFor('articles'),
+) =>
+  allocatePaths(
+    articles.map((article) => ({
+      id: article.articleId,
+      name: eventName(
+        article,
+        (slug) => history[owner('articles', article.articleId, slug)] === slug,
+      ),
+    })),
+    history,
+    'articles',
+  );
 
 /** 旧URLの応答に必要な対応だけを公開処理へ渡す。過去の予約は静的出力に含めない。 */
 export const saveRedirects = (section: Section, paths: Paths): void => {

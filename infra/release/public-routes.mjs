@@ -20,7 +20,7 @@ const combine = (history, sets) => Object.fromEntries(sections.map(section => {
     assert.ok(entries && typeof entries === 'object' && !Array.isArray(entries));
     for (const [id, slug] of Object.entries(entries)) {
       assert.ok(isSlug(slug), 'Invalid public slug');
-      const key = history && section === 'articles' ? id.split(':')[0] + ':' + slug.slice(-10) : id;
+      const key = history && section === 'articles' ? id.split(':')[0] + ':' + slug : id;
       if (section === 'articles') assert.match(slug, /-\d{4}-\d{2}-\d{2}$/);
       assert.ok(uuid.test(id) || (id === key && uuid.test(id.split(':')[0]) && history && section === 'articles'));
       if (paths[key] === slug) continue;

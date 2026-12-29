@@ -1,4 +1,4 @@
-import { eventName, publicPaths } from '../navigation/public-paths';
+import { albumPaths, articlePaths } from '../navigation/public-paths';
 import { API_BASE_URL } from 'astro:env/server';
 
 import { createJsonFetcher } from './json-fetcher';
@@ -78,8 +78,7 @@ const fetchAlbumPage = (page: number): Promise<Schemas['PublicAlbumListResponse'
 /** 公開中のアルバムを全件取得する（発表日の降順）。 */
 export const listAlbums = async (): Promise<readonly PublicAlbum[]> => {
   const albums = await listAll(fetchAlbumPage);
-  const paths = publicPaths(
-    'albums',
+  const paths = albumPaths(
     albums.map((album) => ({ id: album.albumId, name: album.catalogNumber })),
   );
   return albums.map((album) => ({ ...album, slug: paths[album.albumId] ?? album.albumId }));
@@ -98,10 +97,7 @@ const fetchArticlePage = (page: number): Promise<Schemas['PublicArticleListRespo
 /** 公開中の記事を全件取得する（公開日の降順）。 */
 export const listArticles = async (): Promise<readonly PublicArticle[]> => {
   const articles = await listAll(fetchArticlePage);
-  const paths = publicPaths(
-    'articles',
-    articles.map((article) => ({ id: article.articleId, name: eventName(article) })),
-  );
+  const paths = articlePaths(articles);
   return articles.map((article) => ({
     ...article,
     slug: paths[article.articleId] ?? article.articleId,
