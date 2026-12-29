@@ -42,6 +42,8 @@ import org.jspecify.annotations.Nullable;
  *            公開フラグ
  * @param distributionIds
  *            記事が言及する頒布機会のID（管理用、昇順）
+ * @param menuAlbums
+ *            お品書きの掲載作品
  * @param eventDays
  *            記事で選んだ日程
  * @param tags
@@ -60,5 +62,6 @@ public record ArticleView(
         @Nullable Instant updatedAtBusiness,
         boolean publicFlag,
         List<String> distributionIds,
-        List<ArticleTagView> tags, List<ArticleEventView> eventDays) {
+        List<ArticleTagView> tags, List<ArticleEventView> eventDays,
+        List<ArticleMenuView> menuAlbums) {
 }

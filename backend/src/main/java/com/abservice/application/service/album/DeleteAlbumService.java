@@ -84,6 +84,7 @@ public class DeleteAlbumService implements CommandService<DeleteAlbumInput, Dele
     private Uni<List<DeleteAlbumOutput.AffectedArticle>> loseAlbumReferences(AlbumDeletion deletion) {
         return businessDateTimeProvider.now()
                 .call(now -> distributionRepository.loseAlbumReferences(deletion.albumId(), now))
+                .call(now -> articleRepository.removeFromMenus(deletion.albumId(), now))
                 .map(deletion::apply)
                 .flatMap(this::saveChanges);
     }

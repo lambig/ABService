@@ -1,5 +1,7 @@
 package com.abservice.application.query.article;
 
+import com.abservice.infrastructure.persistence.datasource.ArticleMenuProjection;
+import com.abservice.application.query.article.model.ArticleMenuView;
 import java.util.List;
 import com.abservice.infrastructure.persistence.datasource.Visibility;
 import com.abservice.application.query.AudienceVisibility;
@@ -34,16 +36,35 @@ public class GetArticleService implements QueryService<GetArticleQuery, GetArtic
     @WithSession
     @Override
     public Uni<GetArticleResult> query(GetArticleQuery query) {
-        return dataSource.findByDomainId(query.articleId(), AudienceVisibility.of(query.audience()))
+        return dataSource.inPublicSnapshot(() -> detail(query));
+    }
+
+    private Uni<GetArticleResult> detail(GetArticleQuery query) {
+        final var visibility = AudienceVisibility.of(query.audience());
+        return dataSource.findByDomainId(query.articleId(), visibility)
                 .onItem().ifNotNull().transformToUni(
                         entity -> dataSource.eventDays(List.of(entity))
-                                .<GetArticleResult>map(
-                                        rows -> new GetArticleResult.Found(ArticleViewMapper.withDays(
-                                                entity,
-                                                rows,
-                                                true,
-                                                AudienceVisibility.of(query.audience()) == Visibility.ALL))))
+                                .chain(
+                                        rows -> dataSource.menu(entity, visibility)
+                                                .<GetArticleResult>map(
+                                                        menu -> new GetArticleResult.Found(
+                                                                ArticleViewMapper.withMenu(
+                                                                        entity,
+                                                                        rows,
+                                                                        true,
+                                                                        visibility == Visibility.ALL,
+                                                                        menuViews(menu))))))
                 .onItem().ifNull().continueWith(GetArticleResult.NotFound::new);
+    }
+
+    private static List<ArticleMenuView> menuViews(List<ArticleMenuProjection> menu) {
+        return menu.stream()
+                .map(
+                        item -> new ArticleMenuView(
+                                item.albumId(),
+                                item.title(),
+                                item.published()))
+                .toList();
     }
 
     static GetArticleResult toResult(@Nullable ArticleTableRecord entity) {

@@ -36,6 +36,8 @@ import org.jspecify.annotations.Nullable;
  *            公開フラグ
  * @param distributionIds
  *            記事が言及する頒布機会のID（管理用、昇順）
+ * @param menuAlbums
+ *            お品書きの掲載作品
  * @param tags
  *            記事に付いたタグの一覧（名前の昇順）
  * @param eventDetails
@@ -58,5 +60,6 @@ public record AdminPlainArticleDetailResponse(
         List<String> distributionIds,
         List<AdminArticleTagResponse> tags,
         List<ArticleEventSelection> events,
-        List<ArticleEventDetail> eventDetails) implements AdminArticleDetailResponse {
+        List<ArticleEventDetail> eventDetails,
+        List<ArticleMenuItem> menuAlbums) implements AdminArticleDetailResponse {
 }

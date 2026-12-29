@@ -1,5 +1,6 @@
 package com.abservice.application.query.article;
 
+import com.abservice.application.query.article.model.ArticleMenuView;
 import com.abservice.infrastructure.persistence.datasource.ArticleEventProjection;
 import com.abservice.infrastructure.persistence.datasource.ArticleTagProjection;
 import com.abservice.application.query.article.model.ArticleEventView;
@@ -72,6 +73,7 @@ final class ArticleViewMapper {
                 entity,
                 tags,
                 distributionIds,
+                List.of(),
                 List.of());
     }
 
@@ -79,7 +81,8 @@ final class ArticleViewMapper {
             ArticleTableRecord entity,
             List<ArticleTagView> tags,
             List<String> distributionIds,
-            List<ArticleEventView> eventDays) {
+            List<ArticleEventView> eventDays,
+            List<ArticleMenuView> menuAlbums) {
         return new ArticleView(
                 entity.getDomainId(),
                 entity.getVersion(),
@@ -106,7 +109,7 @@ final class ArticleViewMapper {
                         .orElse(false),
                 distributionIds,
                 tags,
-                eventDays);
+                eventDays, menuAlbums);
     }
 
     /*
@@ -125,13 +128,25 @@ final class ArticleViewMapper {
             List<ArticleEventProjection> rows,
             boolean detail,
             boolean admin) {
+        return withMenu(
+                entity,
+                rows,
+                detail,
+                admin,
+                List.of());
+    }
+
+    static ArticleView withMenu(
+            ArticleTableRecord entity, List<ArticleEventProjection> rows,
+            boolean detail, boolean admin, List<ArticleMenuView> menuAlbums) {
         return withTags(
                 entity,
                 rows,
                 detail
                         ? toTagViews(entity)
                         : List.of(),
-                admin);
+                admin,
+                menuAlbums);
     }
 
     static ArticleView summary(
@@ -146,14 +161,15 @@ final class ArticleViewMapper {
                         .filter(tag -> tag.revision().equals(entity.getVersion()))
                         .map(tag -> new ArticleTagView(tag.id(), tag.name()))
                         .toList(),
-                false);
+                false,
+                List.of());
     }
 
     private static ArticleView withTags(
             ArticleTableRecord entity,
             List<ArticleEventProjection> rows,
             List<ArticleTagView> tags,
-            boolean admin) {
+            boolean admin, List<ArticleMenuView> menuAlbums) {
         return mapped(
                 entity,
                 tags,
@@ -166,7 +182,8 @@ final class ArticleViewMapper {
                                 row -> admin
                                         ? true
                                         : publishedDay(row))
-                        .map(ArticleViewMapper::eventView).toList());
+                        .map(ArticleViewMapper::eventView).toList(),
+                menuAlbums);
     }
 
     private static boolean publishedDay(ArticleEventProjection row) {

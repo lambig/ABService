@@ -35,7 +35,13 @@ const validSelection = (row: Selection | null): boolean =>
   nonBlank(row.dayId) &&
   typeof row.visible === 'boolean';
 
-/** 欠損した応答で既存の日程を上書きしない。 */
+const validMenuAlbum = (item: AdminArticleDetail['menuAlbums'][number] | null): boolean =>
+  item !== null &&
+  nonBlank(item.albumId) &&
+  nonBlank(item.title) &&
+  typeof item.published === 'boolean';
+
+/** 欠損した応答で既存の日程やお品書きを上書きしない。 */
 export const validSupplement = (
   article: AdminArticleDetail | null,
   id: string,
@@ -51,7 +57,10 @@ export const validSupplement = (
   new Set(article.events.map((row) => JSON.stringify([row.distributionId, row.dayId]))).size ===
     article.events.length &&
   Array.isArray(article.eventDetails) &&
-  article.eventDetails.every(validDetail);
+  article.eventDetails.every(validDetail) &&
+  Array.isArray(article.menuAlbums) &&
+  article.menuAlbums.every(validMenuAlbum) &&
+  new Set(article.menuAlbums.map((item) => item.albumId)).size === article.menuAlbums.length;
 
 /** 版が同じなら参照・選択の集合も同じ。掲載可否と表示内容は催事の側で変わる。 */
 export const sameSelections = (

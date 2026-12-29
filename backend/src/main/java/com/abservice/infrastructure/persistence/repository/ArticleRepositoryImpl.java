@@ -105,6 +105,12 @@ public class ArticleRepositoryImpl implements ArticleRepository {
 
     private static ArticleTableRecord copyArticleScalarFields(ArticleTableRecord target, ArticleTableRecord source) {
         target.setArticleType(source.getArticleType());
+        Optional.of(target)
+                .filter(
+                        not(
+                                record -> Set.of(ArticleType.EVENT, ArticleType.ALBUM)
+                                        .contains(ArticleType.valueOf(record.getArticleType()))))
+                .ifPresent(record -> record.setMenuAlbumIds(Set.of()));
         copyAlbumReference(target, source);
         target.setDistributionIds(source.getDistributionIds());
         target.setTitle(source.getTitle());
@@ -362,5 +368,58 @@ public class ArticleRepositoryImpl implements ArticleRepository {
                                     : record.getUpdatedAtBusiness());
                 })
                 .flatMap(dataSource::persistAndFlush).map(ArticleRepositoryImpl::toRevisioned);
+    }
+
+    @Override
+    public Uni<Revisioned> changeMenuAlbum(
+            Article.Id id,
+            Album.Id albumId,
+            boolean include,
+            BusinessDateTime now) {
+        return dataSource.findByDomainId(id.value(), Visibility.ALL)
+                .onItem().ifNull().failWith(() -> EntityNotFoundException.of("Article", id.value()))
+                .invoke(
+                        record -> updateMenu(
+                                record,
+                                albumId.value(),
+                                include,
+                                now))
+                .flatMap(dataSource::persistAndFlush).map(ArticleRepositoryImpl::toRevisioned);
+    }
+
+    private static void updateMenu(
+            ArticleTableRecord record,
+            String albumId,
+            boolean include,
+            BusinessDateTime now) {
+        record.setUpdatedAtBusiness(
+                changeMembership(
+                        record.getMenuAlbumIds(),
+                        albumId,
+                        include)
+                                ? now.value()
+                                : record.getUpdatedAtBusiness());
+    }
+
+    private static boolean changeMembership(
+            Set<String> ids,
+            String albumId,
+            boolean include) {
+        return include
+                ? ids.add(albumId)
+                : ids.remove(albumId);
+    }
+
+    @Override
+    public Uni<Void> removeFromMenus(Album.Id albumId, BusinessDateTime now) {
+        return dataSource.listingAlbum(albumId.value())
+                .invoke(
+                        rows -> rows.forEach(
+                                row -> updateMenu(
+                                        row,
+                                        albumId.value(),
+                                        false,
+                                        now)))
+                .chain(dataSource::flush);
     }
 }

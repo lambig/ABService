@@ -1,5 +1,6 @@
 package com.abservice.presentation.rest.article;
 
+import com.abservice.presentation.rest.article.response.ArticleMenuItem;
 import com.abservice.presentation.rest.article.response.PublicArticleTagResponse;
 import com.abservice.presentation.rest.article.response.ArticleEventSummary;
 import com.abservice.presentation.rest.article.response.ArticleEventDetail;
@@ -157,7 +158,7 @@ final class ArticleQueryResponses {
                             .orElse(null),
                     publicAlbumIds(view),
                     toTagNames(view),
-                    eventDetails(view));
+                    eventDetails(view), menuAlbums(view));
             case NOTE, NEWS, EVENT, OTHER -> new PublicPlainArticleDetailResponse(
                     view.articleId(),
                     view.articleType(),
@@ -166,7 +167,7 @@ final class ArticleQueryResponses {
                     view.bodyFormat(),
                     publicPublishedAt(view),
                     toTagNames(view),
-                    eventDetails(view));
+                    eventDetails(view), menuAlbums(view));
         };
     }
 
@@ -226,7 +227,7 @@ final class ArticleQueryResponses {
                     view.distributionIds(),
                     toTagResponses(view),
                     eventSelections(view),
-                    eventDetails(view));
+                    eventDetails(view), menuAlbums(view));
             case NOTE, NEWS, EVENT, OTHER -> new AdminPlainArticleDetailResponse(
                     view.articleId(),
                     view.revision(),
@@ -241,7 +242,7 @@ final class ArticleQueryResponses {
                     view.distributionIds(),
                     toTagResponses(view),
                     eventSelections(view),
-                    eventDetails(view));
+                    eventDetails(view), menuAlbums(view));
         };
     }
 
@@ -338,5 +339,15 @@ final class ArticleQueryResponses {
 
     private static List<PublicArticleTagResponse> publicTags(ArticleView view) {
         return view.tags().stream().map(tag -> new PublicArticleTagResponse(tag.tagId(), tag.name())).toList();
+    }
+
+    private static List<ArticleMenuItem> menuAlbums(ArticleView view) {
+        return view.menuAlbums().stream()
+                .map(
+                        item -> new ArticleMenuItem(
+                                item.albumId(),
+                                item.title(),
+                                item.published()))
+                .toList();
     }
 }

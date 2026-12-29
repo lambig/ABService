@@ -327,3 +327,30 @@ describe("公開記事の描画", () => {
     ).not.toContain("<footer");
   });
 });
+
+describe("イベント参加記事の掲載作品", () => {
+  const menuAlbums = [
+    { albumId: "one", title: "<旧作>", published: true },
+    { albumId: "draft", title: "未公開", published: false },
+    { albumId: "two", title: "新作", published: true },
+  ];
+  it.each([[], [album], [album, album]].map((albums) => ({ albums })))(
+    "手書きの節を残して作品リンクを一度だけ表示する", ({ albums }) => {
+      const html = renderArticle({
+        ...article, articleType: albums.length === 0 ? "EVENT" : "ALBUM",
+        bodyFormat: "MARKDOWN", body: "## おしながき\n\n手書きの案内", albums, menuAlbums,
+      }, "/assets");
+      expect(html.match(/手書きの案内/g)).toHaveLength(1);
+      expect(html.match(/aria-label="お品書き"/g)).toHaveLength(1);
+      expect(html).toMatch(/手書きの案内.*href="\/albums\/one">&lt;旧作&gt;.*href="\/albums\/two">新作/s);
+      expect(html).not.toContain("未公開");
+      expect(html).not.toContain("/albums/draft");
+    },
+  );
+  it("他の種別と公開作品のない記事には空の一覧を作らない", () => {
+    expect(renderArticle({ ...article, menuAlbums }, "")).not.toContain('aria-label="お品書き"');
+    expect(renderArticle({
+      ...article, articleType: "EVENT", menuAlbums: menuAlbums.slice(1, 2),
+    }, "")).not.toContain('aria-label="お品書き"');
+  });
+});

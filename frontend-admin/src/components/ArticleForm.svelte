@@ -1,6 +1,7 @@
 <script lang="ts">
   import { articleCategory, hasNewWork } from 'abservice-public-presentation';
   import { sameSelections, validSupplement } from '$lib/api/article-events';
+  import ArticleMenuEditor from '$components/ArticleMenuEditor.svelte';
   import ArticleLayoutPreview from '$components/ArticleLayoutPreview.svelte';
   import EditorRecovery from '$components/EditorRecovery.svelte';
   import { articleRecoveryValues } from '$lib/editor/recovery-values';
@@ -158,7 +159,8 @@
     articleType: string;
   }>;
 
-  type Supplement = Pick<AdminArticleDetail, 'events' | 'eventDetails'>;
+  type Supplement = Pick<AdminArticleDetail, 'events' | 'eventDetails'> &
+    Partial<Pick<AdminArticleDetail, 'menuAlbums'>>;
 
   /**
    * 鍵待ちのときに抱えている入力。
@@ -336,6 +338,7 @@
             {
               events: result.value.events,
               eventDetails: result.value.eventDetails,
+              menuAlbums: result.value.menuAlbums,
             },
           )
         : {
@@ -708,7 +711,7 @@
         ? {
             ...current,
             distributionIds,
-            supplement: supplement ?? current.supplement,
+            supplement: { ...current.supplement, ...supplement },
             target: { ...current.target, revision },
           }
         : current;
@@ -786,6 +789,10 @@
             ...current,
             target: saved.target,
             albumReferences: albumAfterSave(current),
+            supplement:
+              articleCategory(current.draft.articleType) === 'EVENT'
+                ? current.supplement
+                : { ...current.supplement, menuAlbums: [] },
             submission: { kind: 'saved' },
           };
   };
@@ -846,7 +853,7 @@
               '複数の作品を参照しています。イベント参加で「新譜・新刊あり」に戻し、個別に参照を外してください。',
           });
         })
-      : dropsAlbum(current)
+      : [dropsAlbum(current), category !== 'EVENT' && menuAlbums.length > 0].some(Boolean)
         ? settled(() => {
             withSubmission({ kind: 'confirming' });
           })
@@ -924,7 +931,9 @@
   /** 入力を抱えたまま鍵待ちへ戻っていることを伝える文言。抱えていなければ出さない */
   const pendingNotice = $derived(
     view.kind === 'locked' && view.resumption.kind === 'input'
-      ? '入力した内容は保持しています。鍵を入れ直すと、続けて保存できます。'
+      ? view.resumption.pending.restriction === 'idle'
+        ? '入力した内容は保持しています。鍵を入れ直すと、続けて保存できます。'
+        : '入力した内容は保持しています。鍵を入れ直し、未保存の入力を控えてから最新の記事を読み込んでください。'
       : null,
   );
   const unavailableMessage = $derived(view.kind === 'unavailable' ? view.message : null);
@@ -939,6 +948,7 @@
   const albumReferences = $derived(view.kind === 'editing' ? view.albumReferences : []);
 
   /** 参照の区画を出すか。参照を持てるのは `ALBUM` 種別だけ（DECISIONS 21） */
+  const menuAlbums = $derived(view.kind === 'editing' ? (view.supplement.menuAlbums ?? []) : []);
   const albumReferable = $derived(hasNewWork(draft.articleType));
   const category = $derived(articleCategory(draft.articleType));
   const previewIds = $derived(
@@ -1205,6 +1215,36 @@
               onConflict={referenceOperationConflicted}
             />
           {/if}
+          {#if category === 'EVENT'}
+            {#if target !== null && articleCategory(target.articleType) === 'EVENT'}
+              <ArticleMenuEditor
+                {session}
+                articleId={target.articleId}
+                expectedRevision={target.revision}
+                selected={menuAlbums}
+                disabled={[blocked, conflicted, uncertain].some(Boolean)}
+                onBusy={(busy: boolean) => {
+                  editingReferences = busy;
+                }}
+                onUnauthorized={lockWithInput}
+                onConflict={referenceOperationConflicted}
+                onUnknown={() => {
+                  withSubmission({ kind: 'uncertain' });
+                }}
+                onChanged={(article: AdminArticleDetail) => {
+                  withDistributions(article.distributionIds, article.revision, {
+                    events: article.events,
+                    eventDetails: article.eventDetails,
+                    menuAlbums: article.menuAlbums,
+                  });
+                }}
+              />
+            {:else}
+              <p class="text-muted-foreground text-sm">
+                イベント参加記事を保存すると、お品書きの作品を選べます。
+              </p>
+            {/if}
+          {/if}
           {#if albumReferable && target !== null && target.articleType !== 'ALBUM'}
             <p class="text-muted-foreground text-sm">
               「新譜・新刊あり」を保存すると、作品を参照できます。
@@ -1254,11 +1294,16 @@
           view = applicable
             ? {
                 ...current,
-                supplement: { events: article.events, eventDetails: article.eventDetails },
+                supplement: {
+                  events: article.events,
+                  eventDetails: article.eventDetails,
+                  menuAlbums: article.menuAlbums,
+                },
               }
             : current;
           return outcome;
         }}
+        {menuAlbums}
         events={view.kind === 'editing' ? view.supplement.eventDetails : []}
         publishedAt={target?.publishedAt ?? null}
         onUnauthorized={() => {
@@ -1272,7 +1317,9 @@
     <ConfirmDialog
       open={true}
       title="この記事は作品を参照しています"
-      description="このまま保存すると作品への参照が外れます。残す場合はイベント参加で「新譜・新刊あり」に戻してください。"
+      description={category !== 'EVENT' && menuAlbums.length > 0
+        ? 'イベント参加以外の種別で保存すると、お品書きの掲載指定と作品への参照が外れます。'
+        : 'このまま保存すると作品への参照が外れます。残す場合はイベント参加で「新譜・新刊あり」に戻してください。'}
       confirmLabel="このまま保存する"
       confirmDisabled={false}
       cancelDisabled={false}

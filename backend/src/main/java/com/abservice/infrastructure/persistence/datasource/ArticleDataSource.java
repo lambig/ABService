@@ -54,7 +54,7 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
         this.sessionFactory = sessionFactory;
     }
 
-    /** タグの付け外しでは記事の版が変わらない。検索・件数・掲載日・タグを同じスナップショットで読む。 */
+    /** 記事一覧と管理・公開の詳細で、記事本体や掲載日、タグ、お品書きを同じ時点で読む。 */
     @WithTransaction
     public <T> Uni<T> inPublicSnapshot(Supplier<Uni<T>> read) {
         return sessionFactory.withSession(
@@ -92,6 +92,7 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
                         .onItem().ifNotNull().call(
                                 article -> visibility == Visibility.ALL
                                         ? session.fetch(article.getDistributionIds())
+                                                .call(() -> session.fetch(article.getMenuAlbumIds()))
                                         : Uni.createFrom().voidItem()));
     }
 
@@ -438,5 +439,34 @@ public class ArticleDataSource implements PanacheRepositoryBase<ArticleTableReco
                                         + "AND a.isPublic=true ORDER BY t.name",
                                 ArticleTagProjection.class)
                                 .setParameter("articles", articles).getResultList());
+    }
+
+    /** 公開照会にはその記事の同じ世代で現在も公開中の作品だけを返す。 */
+    public Uni<List<ArticleMenuProjection>> menu(ArticleTableRecord article, Visibility visibility) {
+        final String query = """
+                SELECT new com.abservice.infrastructure.persistence.datasource.ArticleMenuProjection(
+                    b.domainId, b.title, CASE WHEN b.publishedAt IS NOT NULL THEN true ELSE false END)
+                FROM ArticleTableRecord a JOIN a.menuAlbumIds m
+                JOIN AlbumTableRecord b ON b.domainId = m
+                WHERE a = :article AND a.version = :revision AND a.articleType IN ('ALBUM','EVENT')
+                AND (:admin = true OR (a.isPublic = true AND b.publishedAt IS NOT NULL))
+                ORDER BY b.releaseDate DESC, b.domainId DESC
+                """;
+        return sessionFactory.withSession(
+                session -> session.createQuery(query, ArticleMenuProjection.class)
+                        .setParameter("article", article)
+                        .setParameter("revision", article.getVersion())
+                        .setParameter("admin", visibility == Visibility.ALL)
+                        .getResultList());
+    }
+
+    /** 作品を削除する前に、該当記事ごとの掲載指定全体を読み込む。 */
+    public Uni<List<ArticleTableRecord>> listingAlbum(String albumId) {
+        return sessionFactory.withSession(
+                session -> session.createQuery(
+                        "FROM ArticleTableRecord a JOIN FETCH a.menuAlbumIds "
+                                + "WHERE :albumId MEMBER OF a.menuAlbumIds ORDER BY a.articleId",
+                        ArticleTableRecord.class)
+                        .setParameter("albumId", albumId).getResultList());
     }
 }

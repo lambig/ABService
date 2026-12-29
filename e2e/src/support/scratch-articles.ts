@@ -65,13 +65,16 @@ const scratchTitle = (purpose: string): string =>
  *            何のための記事かを表す短い語。タイトルに入る
  * @returns 作った記事のIDと、投入した値
  */
-export const seedScratchArticle = async (purpose: string): Promise<ScratchArticle> => {
+export const seedScratchArticle = async (
+  purpose: string,
+  articleType: 'NOTE' | 'EVENT' = 'NOTE',
+): Promise<ScratchArticle> => {
   const title = scratchTitle(purpose);
   const introShort = `E2E ${purpose}のショート紹介文。`;
   const body = `E2E ${purpose}の本文。`;
 
   const articleId = await seedDraftArticle({
-    articleType: 'NOTE',
+    articleType,
     title,
     body,
     bodyFormat: 'PLAIN_TEXT',

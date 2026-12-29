@@ -385,4 +385,125 @@ class ArticleDistributionRestIntegrationTest {
                         true))
                 .put("/api/v1/events/" + event + "/days/" + day).then().statusCode(200);
     }
+
+    @Test
+    @DisplayName("持ち込む作品だけを記事ごとに選び、非公開化・削除後も紹介のない記事は公開を保つ")
+    void menuIsIndependentOfIntroductions() {
+        final var article = createArticle("EVENT");
+        final var other = createArticle("ALBUM");
+        final var first = createPublishedAlbum("First");
+        final var second = createPublishedAlbum("Second");
+        final var path = ARTICLES + article + "/menu/";
+        final var revision = revisionOf(article);
+        given().put(path + first).then().statusCode(401);
+        authorized().put(path + first).then().statusCode(400);
+        authorized().queryParam("expectedRevision", revision).put(path + first).then().statusCode(200);
+        final var added = revisionOf(article);
+        assertThat(added).isGreaterThan(revision);
+        authorized().queryParam("expectedRevision", revision).put(path + second).then().statusCode(409);
+        authorized().queryParam("expectedRevision", added).put(path + second).then().statusCode(200);
+        authorized().queryParam("expectedRevision", revisionOf(other))
+                .put(ARTICLES + other + "/menu/" + first).then().statusCode(200);
+        authorized().post(ARTICLES + article + "/publish").then().statusCode(200);
+        given().get(ARTICLES + article).then().statusCode(200)
+                .body("menuAlbums.albumId", containsInAnyOrder(first, second));
+        authorized().queryParam("expectedRevision", revisionOf(article)).delete(path + first).then().statusCode(200);
+        authorized().get(DETAILS + other).then().statusCode(200)
+                .body("menuAlbums.albumId", containsInAnyOrder(first))
+                .body("albumReferences.size()", equalTo(0));
+        authorized().post("/api/v1/albums/" + second + "/unpublish").then().statusCode(200);
+        given().get(ARTICLES + article).then().statusCode(200).body("menuAlbums.size()", equalTo(0));
+        authorized().get(DETAILS + article).then().statusCode(200)
+                .body("menuAlbums[0].published", equalTo(false));
+        authorized().post("/api/v1/albums/" + second + "/publish").then().statusCode(200);
+        given().get(ARTICLES + article).then().statusCode(200)
+                .body("menuAlbums.albumId", containsInAnyOrder(second));
+        final var previous = revisionOf(article);
+        authorized().delete("/api/v1/albums/" + second).then().statusCode(200);
+        given().get(ARTICLES + article).then().statusCode(200).body("menuAlbums.size()", equalTo(0));
+        authorized().get(DETAILS + article).then().statusCode(200).body("menuAlbums.size()", equalTo(0));
+        assertThat(revisionOf(article)).isGreaterThan(previous);
+        authorized().queryParam("expectedRevision", previous).put(path + first).then().statusCode(409);
+        authorized().contentType(ContentType.JSON).body(
+                Map.of(
+                        "expectedRevision",
+                        previous,
+                        "articleType",
+                        "EVENT",
+                        "title",
+                        "変更前の版からの更新",
+                        "body",
+                        "本文",
+                        "bodyFormat",
+                        "MARKDOWN"))
+                .put(ARTICLES + article).then().statusCode(409);
+    }
+
+    @Test
+    @DisplayName("他の種別と非公開作品をお品書きへ追加できない")
+    void rejectsIneligibleMenu() {
+        final var event = createArticle("EVENT");
+        final var note = createArticle("NOTE");
+        authorized().queryParam("expectedRevision", revisionOf(note))
+                .put(ARTICLES + note + "/menu/" + createPublishedAlbum("Public")).then().statusCode(409);
+        authorized().queryParam("expectedRevision", revisionOf(event))
+                .put(ARTICLES + event + "/menu/" + createAlbum("Draft")).then().statusCode(409);
+    }
+
+    @Test
+    @DisplayName("新譜紹介の有無を変えてもお品書きは残り、イベント参加をやめると外れる")
+    void menuFollowsEventCategory() {
+        final var article = createArticle("EVENT");
+        final var album = createPublishedAlbum("Existing");
+        authorized().queryParam("expectedRevision", revisionOf(article))
+                .put(ARTICLES + article + "/menu/" + album).then().statusCode(200);
+        changeType(article, "ALBUM");
+        authorized().get(DETAILS + article).then().statusCode(200)
+                .body("menuAlbums.albumId", containsInAnyOrder(album));
+        changeType(article, "NOTE");
+        changeType(article, "EVENT");
+        authorized().get(DETAILS + article).then().statusCode(200).body("menuAlbums.size()", equalTo(0));
+    }
+
+    private static void changeType(String article, String type) {
+        authorized().contentType(ContentType.JSON).body(
+                Map.of(
+                        "expectedRevision",
+                        revisionOf(article),
+                        "articleType",
+                        type,
+                        "title",
+                        "表題",
+                        "body",
+                        "本文",
+                        "bodyFormat",
+                        "MARKDOWN"))
+                .put(ARTICLES + article).then().statusCode(200);
+    }
+
+    @Test
+    @DisplayName("同じ作品の紹介と掲載を別々に外せ、紹介中の非公開化・削除は記事を下書きに戻す")
+    void directAndMenuReferencesAreIndependent() {
+        final var article = createArticle("ALBUM");
+        final var album = createPublishedAlbum("Both");
+        final var direct = ARTICLES + article + "/albums/" + album;
+        final var menu = ARTICLES + article + "/menu/" + album;
+        authorized().queryParam("expectedRevision", revisionOf(article)).put(direct).then().statusCode(200);
+        authorized().queryParam("expectedRevision", revisionOf(article)).put(menu).then().statusCode(200);
+        authorized().queryParam("expectedRevision", revisionOf(article)).delete(menu).then().statusCode(200);
+        authorized().get(DETAILS + article).then().body("albumReferences.size()", equalTo(1));
+        authorized().queryParam("expectedRevision", revisionOf(article)).put(menu).then().statusCode(200);
+        authorized().queryParam("expectedRevision", revisionOf(article)).delete(direct).then().statusCode(200);
+        authorized().get(DETAILS + article).then().body("menuAlbums.albumId", containsInAnyOrder(album));
+        authorized().queryParam("expectedRevision", revisionOf(article)).put(direct).then().statusCode(200);
+        authorized().post(ARTICLES + article + "/publish").then().statusCode(200);
+        authorized().post("/api/v1/albums/" + album + "/unpublish").then().statusCode(200);
+        given().get(ARTICLES + article).then().statusCode(404);
+        authorized().get(DETAILS + article).then().body("menuAlbums[0].published", equalTo(false));
+        authorized().post("/api/v1/albums/" + album + "/publish").then().statusCode(200);
+        authorized().post(ARTICLES + article + "/publish").then().statusCode(200);
+        authorized().delete("/api/v1/albums/" + album).then().statusCode(200);
+        given().get(ARTICLES + article).then().statusCode(404);
+        authorized().get(DETAILS + article).then().body("menuAlbums.size()", equalTo(0));
+    }
 }

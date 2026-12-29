@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { EventEmitter, once } from 'node:events';
 import { findArticleByTitle } from '../support/admin-api.ts';
 import { revokeBrowserSession } from '../support/admin-sessions.ts';
-import { albumArticle, showcase, showcaseTracks } from '../support/build-fixtures.ts';
+import { albumArticle, quiet, showcase, showcaseTracks } from '../support/build-fixtures.ts';
 import { stack } from '../support/config.ts';
 import { capture, captureWhole } from '../support/evidence.ts';
 import { expect, test } from '../support/fixtures.ts';
@@ -28,6 +28,21 @@ const existingArticle = async (): Promise<string> => {
 test.describe('公開レイアウトのプレビュー', () => {
   test.afterEach(async () => {
     await deleteScratchArticles();
+  });
+
+  test('旧作だけを選んだお品書きがプレビューに反映され、解除しても本文は残る', async ({ page }) => {
+    const article = await seedScratchArticle('お品書き', 'EVENT');
+    await openEditor(page, article.articleId);
+    await openPreview(page);
+    const menu = preview(page).getByRole('list', { name: 'お品書き' });
+    await expect(menu).toHaveCount(0);
+    await page.getByRole('button', { name: 'お品書きの作品を選ぶ' }).click();
+    await page.getByRole('button', { name: quiet.title + 'をお品書きに追加' }).click();
+    await expect(menu.getByRole('link')).toHaveText([quiet.title]);
+    await expect(menu).not.toContainText(showcase.title);
+    await page.getByRole('button', { name: quiet.title + 'をお品書きから外す' }).click();
+    await expect(menu).toHaveCount(0);
+    await expect(preview(page).locator('article')).toContainText(article.body);
   });
 
   test('外部の書体CSSを待たずに表示・編集でき、届いたCSSも反映する', async ({ page }) => {
