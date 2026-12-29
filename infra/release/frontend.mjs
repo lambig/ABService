@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isSlug, mergeRoutes, prepareRoutes, readRoutes, redirectFiles } from './public-routes.mjs';
 import { needsPublication } from './public-content.mjs';
 import { listeningFiles } from './listening-artifacts.mjs';
 import { readGenerationSync, validateGeneration } from './generation.mjs';
@@ -27,9 +28,14 @@ const validSite = (value) => {
   return url.origin;
 };
 export const validateManifest = (record) => {
-  assert.ok([1, 2, 3].includes(record.version), 'Invalid release manifest version');
+  assert.ok([1, 2, 3, 4].includes(record.version), 'Invalid release manifest version');
   if (record.version >= 2) validateGeneration(record.public.generation);
-  if (record.version === 3) assert.ok(record.listening === null || (record.listening && typeof record.listening === 'object'), 'Missing listening release state');
+  if (record.version === 4) {
+    assert.ok(record.routeHistory, 'Missing route history');
+    assert.deepEqual(mergeRoutes(record.routeHistory, record.public.redirects), record.routeHistory);
+    redirectFiles(record.public);
+  }
+  if (record.version >= 3) assert.ok(record.listening === null || (record.listening && typeof record.listening === 'object'), 'Missing listening release state');
   if (record.version < 3) assert.ok(!Object.hasOwn(record, 'listening'), 'Legacy manifest cannot carry listening');
   ['public', 'admin', ...(record.listening ? ['listening'] : [])].forEach((site) => {
     const entry = record[site];
@@ -37,7 +43,8 @@ export const validateManifest = (record) => {
     assert.ok(Array.isArray(entry.files) && entry.files.length > 0);
     assert.equal(new Set(entry.files.map((file) => file.path)).size, entry.files.length);
     entry.files.forEach((file) => {
-      assert.match(file.path, /^(?!\/)(?!.*(?:^|\/)\.\.?\/)[a-zA-Z0-9_.\/-]+$/);
+      const detail = site === 'public' && /^(?:albums|articles)\/([^/]+)\/index\.html$/.exec(file.path);
+      if (!detail || !isSlug(detail[1])) assert.match(file.path, /^(?!\/)(?!.*(?:^|\/)\.\.?\/)[a-zA-Z0-9_.\/-]+$/);
       assert.ok(!file.path.endsWith('/') && !file.path.split('/').some((part) => ['.', '..', ''].includes(part)));
       assert.match(file.sha256, /^[a-f0-9]{64}$/);
     });
@@ -75,7 +82,7 @@ export const deploymentDecision = (previous, target, isAncestor = gitAncestor) =
 // /admin or /assets when refreshing only public content.
 export const invalidationPaths = (entries, site) => [...new Set(entries.flatMap((entry) => entry?.files ?? [])
   .flatMap(({ path }) => {
-    const key = `${site === 'admin' ? '/admin/' : site === 'listening' ? '/offline-player/' : '/'}${path}`;
+    const key = `${site === 'admin' ? '/admin/' : site === 'listening' ? '/offline-player/' : '/'}${encodeURI(path)}`;
     const directory = path.endsWith('index.html') ? key.slice(0, -'index.html'.length) : null;
     return [key, ...(directory === null ? [] : [directory, ...(directory === '/' ? [] : [directory.slice(0, -1)])])];
   }))].sort();
@@ -164,7 +171,11 @@ export const createDelivery = (config, aws = execute, generation = () => readGen
     call('s3', 'sync', root, `s3://${config.releaseBucket}/releases/${id}/${site}/`, '--only-show-errors');
     return entry;
   };
-  const transfer = (site, root) => {
+  const routeHistory = () => {
+    const pending = read('pending.json');
+    return mergeRoutes(current()?.routeHistory, pending ? validateManifest(pending.target).routeHistory : undefined);
+  };
+  const transfer = (site, root, redirects, unchanged) => {
     if (site === 'listening') {
       const destination = `s3://${config.adminBucket}/offline-player/`;
       if (!root) {
@@ -179,7 +190,15 @@ export const createDelivery = (config, aws = execute, generation = () => readGen
     const destination = `s3://${site === 'public' ? config.publicBucket : config.adminBucket}/${site === 'admin' ? 'admin/' : ''}`;
     // Upload dependencies before HTML. The final sync removes withdrawn pages.
     call('s3', 'sync', root, destination, '--exclude', '*', '--include', '_astro/*', '--cache-control', 'public,max-age=31536000,immutable', '--only-show-errors');
-    call('s3', 'sync', root, destination, '--exclude', '_astro/*', '--delete', '--cache-control', 'public,max-age=0,must-revalidate', '--only-show-errors');
+    const cache = 'public,max-age=0,must-revalidate';
+    // Only exclude live aliases: --delete must remove both files after withdrawal.
+    const aliases = site === 'public' ? redirects : [];
+    call('s3', 'sync', root, destination, '--exclude', '_astro/*',
+      ...aliases.flatMap(({ key }) => ['--exclude', key]), '--delete', '--cache-control', cache, '--only-show-errors');
+    for (const { key, slug } of aliases) {
+      if (!unchanged.has(key)) call('s3', 'cp', join(root, key), destination + key, '--metadata', 'public-slug=' + encodeURIComponent(slug),
+        '--content-type', 'text/html; charset=utf-8', '--cache-control', cache, '--only-show-errors');
+    }
     // Old content-hashed assets remain so already-open documents keep working.
   };
   const invalidate = (paths, id) => {
@@ -191,16 +210,21 @@ export const createDelivery = (config, aws = execute, generation = () => readGen
       call('cloudfront', 'wait', 'invalidation-completed', '--distribution-id', config.distributionId, '--id', result.Invalidation.Id);
     });
   };
-  const complete = (previous, record, sites, roots, id) => {
+  const complete = (previous, record, sites, roots, id, restore = false) => {
     assert.ok(record.version >= 2, 'Legacy artifacts have no public data generation; rebuild current data');
     const requireCurrentData = () => assert.equal(validateGeneration(generation()), record.public.generation,
       'Public data changed; rebuild current data (use recover when pending exists)');
     requireCurrentData();
+    const redirects = redirectFiles(record.public);
+    const previousAliases = new Set(!restore && previous?.public?.redirects ? redirectFiles(previous.public).map(({key}) => key) : []);
+    const previousHashes = new Map(previous?.public?.files.map(file => [file.path, file.sha256]));
+    const unchanged = new Set(record.public.files.filter(file => previousAliases.has(file.path)
+      && previousHashes.get(file.path) === file.sha256).map(file => file.path));
     // Record intent BEFORE the first live write. Failure leaves a visible block
     // instead of silently treating partly copied files as a deployed code SHA.
     write('pending.json', { id, previous, target: record, sites });
     requireCurrentData();
-    sites.forEach((site) => transfer(site, roots[site]));
+    sites.forEach((site) => transfer(site, roots[site], redirects, unchanged));
     invalidate(sites.flatMap((site) => site === 'listening'
       ? ['/offline-player', '/offline-player/*']
       : invalidationPaths([previous?.[site], record[site]], site)), id);
@@ -213,7 +237,7 @@ export const createDelivery = (config, aws = execute, generation = () => readGen
     files: [...(previous?.[site]?.files ?? []), ...(pending.previous?.[site]?.files ?? []),
       ...(validateManifest(pending.target)[site]?.files ?? [])],
   }])) : previous;
-  const publish = ({ action, codeSha, id, publicRoot, adminRoot, listeningRoot, buildMetadata }) => {
+  const publish = ({ action, codeSha, id, publicRoot, adminRoot, listeningRoot, buildMetadata, redirects }) => {
     releaseId(id); sha(codeSha);
     if (action !== 'recover') clean();
     if (action === 'recover') assert.equal(recoveryTarget().public.codeSha, codeSha, 'Recovery must use incomplete target code');
@@ -236,9 +260,15 @@ export const createDelivery = (config, aws = execute, generation = () => readGen
     assert.equal(validateGeneration(generation()), buildMetadata.generation, 'Public data changed since SSG; rebuild current data');
     const entries = Object.fromEntries(sites.map((site) => [site, roots[site] ? archive(site, roots[site], id, codeSha) : null]));
     assert.deepEqual(entries.public.files, buildMetadata.files, 'Public artifacts changed while archiving');
-    const record = validateManifest({ listening: previous?.listening ?? null, ...previous, ...entries,
-      public: { ...entries.public, generation: buildMetadata.generation,
-        ...(buildMetadata.content && { content: buildMetadata.content }) }, version: 3, deliveredAt: new Date().toISOString() });
+    const history = mergeRoutes(routeHistory(), redirects);
+    const record = validateManifest({ listening: previous?.listening ?? null, ...previous, ...entries, routeHistory: history,
+      public: { ...entries.public, ...(redirects && { redirects }), generation: buildMetadata.generation,
+        ...(buildMetadata.content && { content: buildMetadata.content }) }, version: 4, deliveredAt: new Date().toISOString() });
+    for (const {key, slug} of redirectFiles(record.public)) {
+      const section = key.split('/')[0];
+      assert.ok(readFileSync(join(roots.public, key), 'utf8').includes('content="0;url=/' + section + '/' + slug + '/"'),
+        'Redirect differs from static document');
+    }
     write(`manifests/${id}.json`, record);
     return complete(affectedPrevious(previous, read('pending.json')), record, sites, roots, id);
   };
@@ -249,6 +279,11 @@ export const createDelivery = (config, aws = execute, generation = () => readGen
     assert.equal(validateGeneration(generation()), record.public.generation, 'Archived public data is obsolete; rebuild current data');
     ['public', 'admin'].forEach((site) => assert.ok(record[site].files.some((file) => file.path === '404.html'),
       `Archived ${site} has no 404.html; deploy a build with static error pages`));
+    // Keep the v4 guard even when the archived source predates route reservations.
+    record.routeHistory = mergeRoutes(routeHistory(), record.routeHistory);
+    record.version = 4;
+    record.listening ??= null;
+    validateManifest(record);
     const previous = current();
     const pending = read('pending.json');
     const roots = Object.fromEntries(['public', 'admin', 'listening'].map((site) => {
@@ -263,7 +298,7 @@ export const createDelivery = (config, aws = execute, generation = () => readGen
     }));
     // A failed target may have introduced cached paths absent from current.json.
     const invalidatedPrevious = affectedPrevious(previous, pending);
-    return complete(invalidatedPrevious, record, ['public', 'admin', 'listening'], roots, id);
+    return complete(invalidatedPrevious, record, ['public', 'admin', 'listening'], roots, id, true);
   };
   const status = () => {
     const savedGeneration = validateGeneration(generation());
@@ -294,7 +329,7 @@ export const createDelivery = (config, aws = execute, generation = () => readGen
     write(`candidates/${id}.json`, { version: 1, codeSha: target, repository: record.repository,
       branch: record.branch, tag: record.tag, ciRunId: record.ciRunId, ciAttempt: record.ciAttempt });
   };
-  return { preflight, acceptNormal, resolveCode, publish, rollback, status, observe, recordCandidate };
+  return { routeHistory, preflight, acceptNormal, resolveCode, publish, rollback, status, observe, recordCandidate };
 };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -331,10 +366,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     resolve: () => {
       validSite(env.PUBLIC_SITE_URL); validSite(env.API_BASE_URL);
       const codeSha = delivery.resolveCode(action, env.RELEASE_SHA);
+      const directory = mkdtempSync(join(tmpdir(), 'public-routes-'));
+      prepareRoutes(directory, delivery.routeHistory());
+      writeFileSync(env.GITHUB_ENV, 'AB_ROUTE_DIRECTORY=' + directory + '\n', { flag: 'a' });
       writeFileSync(env.GITHUB_OUTPUT, `code_sha=${codeSha}\n`, { flag: 'a' });
     },
     publish: () => delivery.publish({ action, codeSha: env.RELEASE_SHA, id: env.RELEASE_ID,
-      publicRoot: 'source/frontend-public/dist', adminRoot: 'source/frontend-admin/dist',
+      redirects: readRoutes(env.AB_ROUTE_DIRECTORY), publicRoot: 'source/frontend-public/dist', adminRoot: 'source/frontend-admin/dist',
       listeningRoot: action === 'rebuild-public' ? undefined : 'source/listening-release',
       buildMetadata: JSON.parse(readFileSync('source/public-build.json', 'utf8')) }),
     rollback: () => delivery.rollback({ targetId: env.TARGET_RELEASE_ID, id: env.RELEASE_ID }),

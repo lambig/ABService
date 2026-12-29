@@ -35,8 +35,10 @@ const writeTune = async (suffix, method = 'POST', fields) => {
 };
 const score = 'X:1\nM:4/4\nL:1/8\nK:D\nDEFG A2 A2 | BAGF E2 D2 |]';
 const initial = { generation: await generate(), content: await readContent(stack.backendBaseUrl) };
+const catalogNumber = 'GEN-' + Date.now();
+const albumPage = 'albums/' + catalogNumber.toLowerCase() + '/index.html';
 const albumId = await seedDraftAlbum({ title: 'Generation acceptance album', releaseDate: '2026-01-01',
-  artistDisplayName: 'Acceptance artist', artistSortKey: 'acceptance', catalogNumber: `GEN-${Date.now()}` });
+  artistDisplayName: 'Acceptance artist', artistSortKey: 'acceptance', catalogNumber });
 const articleId = await seedDraftArticle({ articleType: 'ALBUM', title: 'Generation acceptance article',
   body: 'Generation acceptance body', bodyFormat: 'PLAIN_TEXT', introShort: 'Generation acceptance introduction', albumId });
 const { tuneId } = await (await writeTune('', 'POST', {
@@ -54,7 +56,9 @@ try {
   assert.ok(html(`tunes/${tuneId}/index.html`).includes('DEFG A2 A2'));
   assert.ok(html('tunes/index.html').includes(tuneId));
   assert.match(html(`articles/${articleId}/index.html`), /Generation acceptance body/);
-  assert.ok(existsSync(join(publicRoot, `albums/${albumId}/index.html`)));
+  assert.ok(html(albumPage).includes('Generation acceptance album'));
+  assert.ok(html(`albums/${albumId}/index.html`).includes('0;url=/albums/' + catalogNumber.toLowerCase() + '/'));
+  assert.ok(html('albums/index.html').includes('href="/albums/' + catalogNumber.toLowerCase() + '"'));
   assert.ok(html('articles/index.html').includes(articleId));
 
   // A completed Astro build is still rejected when a save happened before its closing generation read.
@@ -78,6 +82,7 @@ try {
   assert.equal(await needsPublication(stack.backendBaseUrl, published), true);
   const latest = await checkedBuild();
   assert.equal(latest.generation, withdrawn);
+  assert.equal(existsSync(join(publicRoot, albumPage)), false);
   assert.equal(existsSync(join(publicRoot, `albums/${albumId}/index.html`)), false);
   assert.equal(existsSync(join(publicRoot, `articles/${articleId}/index.html`)), false);
   assert.equal(existsSync(join(publicRoot, `tunes/${tuneId}/index.html`)), false);
