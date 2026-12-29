@@ -49,7 +49,9 @@ public record UpdateTuneInput(
         @Nullable String originalWorkCredit,
         @Nullable String tuneType,
         @Nullable String defaultKey,
-        @Nullable Integer defaultTempo) implements CommandService.Input<UpdateTuneInput> {
+        @Nullable Integer defaultTempo,
+        @Nullable String scoreAbc,
+        @Nullable Integer expectedRevision) implements CommandService.Input<UpdateTuneInput> {
     @Override
     public Policy<UpdateTuneInput> policy() {
         return new InputPolicy<>(UpdateTuneInput::validatedValues);
@@ -70,7 +72,7 @@ public record UpdateTuneInput(
                 originalWorkCredit(),
                 tuneType(),
                 defaultKey(),
-                defaultTempo())
+                defaultTempo(), scoreAbc())
                 .parsed();
     }
 

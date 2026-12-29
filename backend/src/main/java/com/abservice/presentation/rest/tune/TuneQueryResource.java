@@ -1,5 +1,7 @@
 package com.abservice.presentation.rest.tune;
 
+import com.abservice.application.query.Audience;
+
 import com.abservice.application.query.tune.GetTuneQuery;
 import com.abservice.application.query.tune.GetTuneResult;
 import com.abservice.application.query.tune.GetTuneService;
@@ -30,7 +32,7 @@ import org.jspecify.annotations.Nullable;
  * チューンの詳細照会（GET）と一覧照会（GET、ページネーション付き）を受け付ける。照会結果の
  * {@link GetTuneResult.NotFound} は {@link EntityNotFoundException} へ変換し、404 を
  * RFC 9457 Problem Details
- * （{@code application/problem+json}）で返す。チューンは公開サイトが直接参照しない管理用マスタのため、
+ * （{@code application/problem+json}）で返す。下書きも返す管理用の経路なので、
  * 参照も管理者ロール（{@code Authorization: Bearer <APIキー>}）を要求する。
  * </p>
  */
@@ -78,8 +80,17 @@ public class TuneQueryResource {
     }
 
     private static TuneResponse toTuneResponse(TuneView view) {
+        return toTuneResponse(view, Audience.ADMIN);
+    }
+
+    private static TuneResponse toTuneResponse(TuneView view, Audience audience) {
         return new TuneResponse(
                 view.tuneId(),
+                view.published(),
+                view.scoreAbc(),
+                audience == Audience.ADMIN
+                        ? view.revision()
+                        : null,
                 view.title(),
                 view.tuneKind(),
                 view.defaultComposerCredit(),
@@ -111,19 +122,24 @@ public class TuneQueryResource {
             @QueryParam("page") @DefaultValue("0") int page,
             @QueryParam("size") @DefaultValue("20") int size,
             @QueryParam("sort") @Nullable String sort,
-            @QueryParam("direction") @Nullable String direction) {
+            @QueryParam("direction") @Nullable String direction,
+            @QueryParam("title") @Nullable String title) {
         return listTunesService.query(
                 new ListTunesQuery(
                         page,
                         size,
                         sort,
-                        direction))
+                        direction, title, Audience.ADMIN))
                 .map(TuneQueryResource::toListResponse);
     }
 
-    private static TuneListResponse toListResponse(ListTunesResult result) {
+    static TuneListResponse toListResponse(ListTunesResult result) {
+        return toListResponse(result, Audience.ADMIN);
+    }
+
+    static TuneListResponse toListResponse(ListTunesResult result, Audience audience) {
         return new TuneListResponse(
-                result.items().stream().map(TuneQueryResource::toTuneResponse).toList(),
+                result.items().stream().map(view -> toTuneResponse(view, audience)).toList(),
                 result.page(),
                 result.size(),
                 result.totalElements(),

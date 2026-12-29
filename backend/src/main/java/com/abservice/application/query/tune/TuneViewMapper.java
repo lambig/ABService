@@ -26,6 +26,9 @@ final class TuneViewMapper {
     static TuneView toView(TuneTableRecord entity) {
         return new TuneView(
                 entity.getDomainId(),
+                entity.isPublished(),
+                entity.getScoreAbc(),
+                entity.getVersion(),
                 entity.getTitle(),
                 entity.getTuneKind(),
                 entity.getDefaultComposerCredit(),

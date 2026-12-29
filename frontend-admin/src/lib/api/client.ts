@@ -77,8 +77,8 @@ export const request = <T>(
  * まとめると、本体の無い応答を型 `T` に偽装することになる。
  * </p>
  */
-const requestNoContent = (
-  method: 'DELETE',
+export const requestNoContent = (
+  method: 'DELETE' | 'POST',
   path: string,
   session: AdminSession,
 ): Promise<ApiResult<void>> =>

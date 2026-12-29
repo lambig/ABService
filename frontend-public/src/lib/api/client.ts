@@ -113,3 +113,15 @@ export const listUpcomingEvents = async (): Promise<
   const result = await fetchPublic<Schemas['UpcomingEventsResponse']>('/api/v1/events/upcoming');
   return result.items;
 };
+
+export type PublicTune = Schemas['TuneResponse'];
+
+/** 管理用一覧は使用せず、公開指定を確認できた曲だけを静的ページへ渡す。 */
+export const listTunes = async (): Promise<readonly PublicTune[]> => {
+  const tunes = await listAll<PublicTune>((page) =>
+    fetchPublic<Schemas['TuneListResponse']>(
+      `/api/v1/published-tunes?page=${String(page)}&size=${String(PAGE_SIZE)}`,
+    ),
+  );
+  return tunes.filter((tune) => tune.published);
+};

@@ -70,6 +70,23 @@ public final class Tune implements Aggregate<Tune, Tune.@NonNull Id> {
     @Nullable
     private final Integer defaultTempo;
 
+    /**
+     * 既存の不備を読み込んで訂正できるよう、再構成時には新規入力の規則を課さない。
+     *
+     * @param kind
+     *            入力した種別
+     * @param title
+     *            原曲名
+     * @return 原曲名の要件を満たした種別、または入力エラー
+     */
+    public static Result<TuneKind> validateOriginalWork(TuneKind kind, @Nullable String title) {
+        return Policy.<TuneKind>of(
+                or(value -> value != TuneKind.ARRANGEMENT, unused -> StringUtils.isNotBlank(title)),
+                () -> new ErrorResult("originalWorkTitle", "Original work title is required for ARRANGEMENT tune kind",
+                        "ORIGINAL_WORK_TITLE_REQUIRED"))
+                .verify(kind, Function.identity());
+    }
+
     /** title必須違反時のエラー */
     private static final ErrorResult TITLE_REQUIRED_ERROR = new ErrorResult(
             "title",
@@ -177,6 +194,8 @@ public final class Tune implements Aggregate<Tune, Tune.@NonNull Id> {
             @Nullable Credit defaultComposerCredit, @Nullable Credit defaultArrangerCredit,
             @Nullable String originalWorkTitle, @Nullable String originalWorkCredit, @Nullable String tuneType,
             @Nullable String defaultKey, @Nullable Integer defaultTempo) {
+        validateOriginalWork(tuneKind, originalWorkTitle)
+                .resolve(Policy::illegalArgument);
         return Tune.factory(
                 Id.generate(),
                 title,
@@ -307,11 +326,7 @@ public final class Tune implements Aggregate<Tune, Tune.@NonNull Id> {
      */
     public @NonNull Tune changeOriginalWorkInfo(@Nullable String newOriginalWorkTitle,
             @Nullable String newOriginalWorkCredit) {
-        Policy.<String>of(
-                or(unused -> tuneKind != TuneKind.ARRANGEMENT, StringUtils::isNotBlank),
-                () -> new ErrorResult("originalWorkTitle", "Original work title is required for ARRANGEMENT tune kind",
-                        "ORIGINAL_WORK_TITLE_REQUIRED"))
-                .verify(newOriginalWorkTitle, Function.identity())
+        validateOriginalWork(tuneKind, newOriginalWorkTitle)
                 .resolve(Policy::illegalArgument);
         return Tune.factory(
                 id,

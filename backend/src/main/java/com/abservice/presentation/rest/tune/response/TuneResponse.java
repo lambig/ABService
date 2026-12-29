@@ -28,6 +28,9 @@ import org.jspecify.annotations.Nullable;
  */
 public record TuneResponse(
         String tuneId,
+        boolean published,
+        @Nullable String scoreAbc,
+        @Nullable Integer revision,
         String title,
         String tuneKind,
         @Nullable String defaultComposerCredit,

@@ -81,3 +81,4 @@ export const menuPath = (id: string): string =>
 /** アルバムの分類・ひとことを編集する。 */
 export const albumProfilePath = (albumId: string): string =>
   `${BASE}/albums/profile/?albumId=${encodeURIComponent(albumId)}`;
+export const TUNE_LIST_PATH = `${BASE}/tunes`;

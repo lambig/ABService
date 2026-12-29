@@ -38,7 +38,9 @@ public class ListTunesService implements QueryService<ListTunesQuery, ListTunesR
         final var panacheQuery = dataSource.pagedQuery(
                 page,
                 size,
-                validated.sort());
+                validated.sort(),
+                query.title(),
+                query.audience());
         return panacheQuery.list()
                 .flatMap(
                         items -> panacheQuery.count()

@@ -61,6 +61,7 @@ const WORKER_OWNED_SPECS = [
   'admin-article-form',
   'admin-distributions',
   'admin-events',
+  'admin-tunes',
   'admin-editor-recovery',
   'admin-external-audio-preview',
   'admin-markdown-assistance',

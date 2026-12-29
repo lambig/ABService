@@ -2,6 +2,7 @@ package com.abservice.application.service.tune;
 
 import com.abservice.application.service.CommandService;
 import com.abservice.application.service.InputPolicy;
+import com.abservice.domain.model.aggregate.tune.Tune;
 import com.abservice.domain.model.policy.Policy;
 import com.abservice.domain.model.vo.credit.Credit;
 import com.abservice.domain.model.vo.tune.TuneKind;
@@ -49,7 +50,8 @@ public record CreateTuneInput(
         @Nullable String originalWorkCredit,
         @Nullable String tuneType,
         @Nullable String defaultKey,
-        @Nullable Integer defaultTempo) implements CommandService.Input<CreateTuneInput> {
+        @Nullable Integer defaultTempo,
+        @Nullable String scoreAbc) implements CommandService.Input<CreateTuneInput> {
     @Override
     public Policy<CreateTuneInput> policy() {
         return new InputPolicy<>(CreateTuneInput::parsed);
@@ -59,7 +61,8 @@ public record CreateTuneInput(
         return Result.zip(
                 TuneTitle.fromInput(title())
                         .mapErrorFields(field -> "title"),
-                TuneKind.fromInput(tuneKind()),
+                TuneKind.fromInput(tuneKind())
+                        .flatMap(kind -> Tune.validateOriginalWork(kind, originalWorkTitle())),
                 resolveCredit(defaultComposerCredit())
                         .mapErrorFields(field -> "defaultComposerCredit"),
                 TitleKindComposer::new)

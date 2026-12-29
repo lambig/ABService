@@ -16,10 +16,8 @@ import lombok.AllArgsConstructor;
  * チューン更新コマンドサービス
  *
  * <p>
- * 外部入力（{@link UpdateTuneInput}）から既存 {@link Tune} をCreate相当の全フィールドでPUT風に全項目置換する
- * ユースケースです。Tuneは除外すべきライフサイクル系フィールドを持たないため、既存の値を引き継ぐ必要が無く、
- * {@code Tune.reconstruct} で直接再構築します（{@code Tune.create}
- * と同じ検証範囲になり、Create/Update 間の挙動が一致します）。
+ * {@link UpdateTuneInput} で曲の記述を全項目置換します。公開状態は保存時に維持し、 公開と取り下げは
+ * {@link SetTunePublicationService} が扱います。
  * </p>
  *
  * <p>
@@ -39,7 +37,11 @@ public class UpdateTuneService implements CommandService<UpdateTuneInput, Update
         return input.asRequested()
                 .flatMap(this::findExisting)
                 .flatMap(existing -> input.asValidated(valid -> validateAndApply(existing, valid)))
-                .flatMap(tuneRepository::save)
+                .flatMap(
+                        tune -> tuneRepository.replaceWithScore(
+                                tune,
+                                input.scoreAbc(),
+                                input.expectedRevision()))
                 .map(UpdateTuneService::toOutput);
     }
 

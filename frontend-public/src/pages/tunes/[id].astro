@@ -1,0 +1,72 @@
+---
+import SiteNav from '$components/SiteNav.astro';
+import { listTunes, type PublicTune } from '$lib/api/client';
+import BaseLayout from '$layouts/BaseLayout.astro';
+export const getStaticPaths = async () =>
+  (await listTunes()).map((tune) => ({ params: { id: tune.tuneId }, props: { tune } }));
+interface Props {
+  readonly tune: PublicTune;
+}
+const { tune } = Astro.props;
+const fields = [
+  ['種別', tune.tuneKind],
+  ['タイプ', tune.tuneType],
+  ['作曲', tune.defaultComposerCredit],
+  ['編曲', tune.defaultArrangerCredit],
+  ['原曲', tune.originalWorkTitle],
+  ['原曲クレジット', tune.originalWorkCredit],
+  ['キー', tune.defaultKey],
+  ['テンポ', tune.defaultTempo === null ? null : `${String(tune.defaultTempo)} BPM`],
+] as const;
+---
+
+<BaseLayout title={tune.title} description={`チューン「${tune.title}」の詳細`}>
+  <SiteNav slot="nav" />
+  <article class="py-6">
+    <a href="/tunes" class="text-sm underline">チューン一覧</a>
+    <h1 class="my-6 text-3xl font-semibold">{tune.title}</h1>
+    <section class="mb-6" aria-label="代表譜">
+      <div class="overflow-x-auto rounded bg-white text-black">
+        <div data-score={tune.scoreAbc}></div>
+      </div>
+      <details class="mt-3">
+        <summary class="cursor-pointer">ABC記譜を表示</summary>
+        <pre class="overflow-x-auto py-3 text-sm">{tune.scoreAbc}</pre>
+      </details>
+    </section>
+    <dl class="divide-border divide-y">
+      {
+        fields.map(
+          ([label, value]) =>
+            value && (
+              <div class="grid grid-cols-[8rem_1fr] gap-3 py-3">
+                <>
+                  <dt class="text-muted-foreground">{label}</dt>
+                  <dd>{value}</dd>
+                </>
+              </div>
+            ),
+        )
+      }
+    </dl>
+  </article>
+</BaseLayout>
+<script>
+  import { renderAbc } from 'abcjs';
+
+  document.querySelectorAll<HTMLElement>('[data-score]').forEach((target) => {
+    const narrow = window.matchMedia('(max-width: 640px)');
+    const draw = () =>
+      renderAbc(target, target.dataset.score ?? '', {
+        responsive: 'resize',
+        staffwidth: narrow.matches ? 340 : 760,
+        wrap: {
+          preferredMeasuresPerLine: narrow.matches ? 2 : 4,
+          minSpacing: 1.7,
+          maxSpacing: 2.7,
+        },
+      });
+    draw();
+    narrow.addEventListener('change', draw);
+  });
+</script>

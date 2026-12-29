@@ -23,11 +23,11 @@ export const readContent = async (base, request = fetch) => {
     assert.ok(Array.isArray(result.items));
     return result;
   };
-  const collection = async (name, key, order) => {
+  const collection = async (name, key, order = '') => {
     const entries = [];
     let pages;
     for (let page = 0; page === 0 || page < pages; page++) {
-      const result = await list(`${name}?page=${page}&size=100&sort=${order}`);
+      const result = await list(`${name}?page=${page}&size=100${order ? '&sort=' + order : ''}`);
       assert.equal(result.page, page);
       assert.ok(Number.isSafeInteger(result.totalPages) && result.totalPages >= 0);
       pages ??= result.totalPages;
@@ -35,6 +35,12 @@ export const readContent = async (base, request = fetch) => {
       for (const item of result.items) {
         const id = item[key];
         assert.match(id, /^[a-f0-9-]{36}$/);
+        // The published tune list already contains the complete score and metadata.
+        if (name === 'published-tunes') {
+          assert.equal(item.published, true);
+          entries.push(digest(item));
+          continue;
+        }
         const detail = await get(`${name}/${id}`);
         assert.equal(detail[key], id);
         entries.push(digest([item, detail]));
@@ -44,13 +50,14 @@ export const readContent = async (base, request = fetch) => {
   };
   const albums = await collection('albums', 'albumId', 'releaseDate&direction=desc');
   const articles = await collection('articles', 'articleId', 'publishedAt');
+  const tunes = await collection('published-tunes', 'tuneId');
   const site = (await list('site-contents')).items;
   const events = (await list('events/upcoming')).items.map(event => {
     const until = Date.parse(event.expiresAt.replace(/^\+(\d{5})-/, '+0$1-'));
     assert.ok(Number.isSafeInteger(until));
     return { until, hash: digest(event) };
   });
-  return { hash: digest([albums, articles, site]), events };
+  return { hash: digest(tunes.length ? [albums, articles, site, tunes] : [albums, articles, site]), events };
 };
 
 // Expired entries are already hidden by the browser. Their disappearance from

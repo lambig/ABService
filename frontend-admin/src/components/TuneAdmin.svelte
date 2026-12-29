@@ -1,0 +1,372 @@
+<script lang="ts">
+  import ScorePreview from './ScorePreview.svelte';
+  import ApiKeyForm from '$components/ApiKeyForm.svelte';
+  import SessionControls from '$components/SessionControls.svelte';
+  import { Button } from '$components/ui/button/index.js';
+  import { applySessionResult, storedSession, type AdminSession } from '$lib/session/credentials';
+  import { EMPTY_PAGE, isFirstPage, isLastPage, availablePageOf } from '$lib/api/list-page';
+  import type { ApiResult } from '$lib/api/http';
+  import {
+    listTunes,
+    saveTune,
+    changePublication,
+    deleteTune,
+    textFields,
+    type Tune,
+    type TunePage,
+    type TuneFields,
+  } from '$lib/api/tunes';
+
+  let session = $state<AdminSession | null>(null);
+  let page = $state<TunePage>(EMPTY_PAGE);
+  let term = $state('');
+  let filter = $state('');
+  let busy = $state(false);
+  let error = $state<string | null>(null);
+  let notice = $state('');
+  const isDraft = (tune: Tune) => (tune.published ? false : true);
+  const example = 'X:1\nM:4/4\nL:1/8\nK:D\nDEFG A2 A2 | BAGF E2 D2 |]';
+  let abc = $state('');
+  let selected = $state<Tune | null>(null);
+  let mode = $state<'list' | 'edit' | 'delete' | 'publication'>('list');
+  let originalError = $state('');
+  const field = 'mt-1 block w-full rounded-md border border-input bg-background px-3 py-2';
+  const close = (): void => {
+    mode = 'list';
+    selected = null;
+    error = null;
+    originalError = '';
+  };
+  const open = (next: typeof mode, tune: Tune | null): void => {
+    close();
+    mode = next;
+    selected = tune;
+    abc = tune?.scoreAbc ?? '';
+    notice = '';
+  };
+  const run = async <T,>(
+    current: AdminSession,
+    operation: () => Promise<ApiResult<T>>,
+    done: (data: T) => void,
+  ): Promise<void> => {
+    busy = true;
+    error = null;
+    originalError = '';
+    const result = await operation();
+    applySessionResult(current, result, () => {
+      busy = false;
+      session = result.kind === 'unauthorized' ? null : session;
+      const failure = result.kind === 'failed' ? result : null;
+      originalError =
+        failure?.problem?.errors?.find((item) => item.field === 'originalWorkTitle')?.message ?? '';
+      error =
+        result.kind === 'unauthorized'
+          ? '再認証してください。'
+          : failure === null
+            ? null
+            : mode !== 'delete' && failure.status === 409
+              ? '別の操作で曲が変わりました。入力内容を控え、検索し直して最新の内容を確認してください。'
+              : mode === 'delete' && failure.status === 409
+                ? '削除できません。参照している作品から先に紐付けを外してください。'
+                : [
+                    failure.problem?.detail ?? failure.message,
+                    ...(failure.problem?.errors ?? []).map((item) => item.message),
+                  ].join(' ');
+      const success =
+        result.kind === 'ok'
+          ? () => {
+              done(result.value);
+            }
+          : null;
+      success?.();
+    });
+  };
+  const load = (current: AdminSession, index: number): Promise<void> => {
+    session = current;
+    return run(
+      current,
+      () => listTunes(current, filter, index),
+      (data) => {
+        page = data;
+        void (availablePageOf(data) === index ? undefined : load(current, availablePageOf(data)));
+      },
+    );
+  };
+  const finished = (current: AdminSession, message: string): void => {
+    close();
+    notice = message;
+    void load(current, page.page);
+  };
+  const submit = (
+    event: SubmitEvent & { currentTarget: HTMLFormElement },
+    current: AdminSession,
+  ): void => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const value = (key: string): string => {
+      const raw = form.get(key);
+      return typeof raw === 'string' ? raw : '';
+    };
+    const tempo = value('defaultTempo');
+    const fields: TuneFields = {
+      title: value('title'),
+      tuneKind: value('tuneKind'),
+      ...(abc.trim() === '' ? {} : { scoreAbc: abc.trim() }),
+      ...Object.fromEntries(
+        textFields.flatMap(([key]) => (value(key).trim() === '' ? [] : [[key, value(key)]])),
+      ),
+      ...(tempo === '' ? {} : { defaultTempo: Number(tempo) }),
+    };
+    const id = selected?.tuneId ?? null;
+    void run(
+      current,
+      () => saveTune(current, selected, fields),
+      (saved) => {
+        filter = saved.title;
+        term = filter;
+        page = EMPTY_PAGE;
+        finished(current, id === null ? '非公開で登録しました。' : '保存しました。');
+      },
+    );
+  };
+  const initial = storedSession();
+  void (initial === null ? undefined : load(initial, 0));
+</script>
+
+<SessionControls
+  onLogout={() => {
+    session = null;
+    close();
+    page = EMPTY_PAGE;
+    notice = '';
+    busy = false;
+    term = '';
+    filter = '';
+  }}
+/>
+<h1 class="mb-5 text-xl font-medium">チューン</h1>
+{#if session === null}
+  <ApiKeyForm
+    message={error}
+    onSubmit={(current: AdminSession) => {
+      void load(current, 0);
+    }}
+  />
+{:else}
+  {@const current = session}
+  {#if error !== null}<p class="text-destructive mb-3" role="alert">{error}</p>{/if}
+  {#if notice}<p class="mb-3" role="status">{notice}</p>{/if}
+  <fieldset disabled={busy} class="space-y-4">
+    {#if mode === 'list'}
+      <div class="flex flex-wrap items-end gap-3">
+        <form
+          class="flex flex-1 items-end gap-2"
+          onsubmit={(event) => {
+            event.preventDefault();
+            filter = term;
+            notice = '';
+            void load(current, 0);
+          }}
+        >
+          <label class="flex-1 text-sm"
+            >曲名<input class={field} type="search" bind:value={term} /></label
+          >
+          <Button type="submit" variant="outline">検索</Button>
+        </form>
+        <Button
+          type="button"
+          onclick={() => {
+            open('edit', null);
+          }}>チューンを登録</Button
+        >
+      </div>
+      <p class="text-muted-foreground text-sm">
+        {busy ? '読み込んでいます。' : `${String(page.totalElements)}件`}
+      </p>
+      <ul class="space-y-3">
+        {#each page.items as tune (tune.tuneId)}
+          <li class="rounded-md border p-4">
+            <div class="flex items-center justify-between gap-2">
+              <strong>{tune.title}</strong><span class="text-sm"
+                >{tune.published ? '公開中' : '非公開'}</span
+              >
+            </div>
+            <p class="text-muted-foreground mt-1 text-sm">
+              {[tune.tuneKind, tune.tuneType, tune.defaultComposerCredit, tune.defaultKey]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+            <div class="mt-3 flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onclick={() => {
+                  open('edit', tune);
+                }}>詳細・訂正</Button
+              >
+              <Button
+                type="button"
+                variant="outline"
+                onclick={() => {
+                  open('publication', tune);
+                }}>{tune.published ? '非公開にする' : '公開する'}</Button
+              >
+              <Button
+                type="button"
+                variant="ghost"
+                onclick={() => {
+                  open('delete', tune);
+                }}>削除</Button
+              >
+            </div>
+          </li>
+        {/each}
+      </ul>
+      {#if page.totalPages > 1}
+        <div class="flex items-center gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isFirstPage(page)}
+            onclick={() => {
+              void load(current, page.page - 1);
+            }}>前へ</Button
+          >
+          <span>{page.page + 1} / {page.totalPages}</span>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isLastPage(page)}
+            onclick={() => {
+              void load(current, page.page + 1);
+            }}>次へ</Button
+          >
+        </div>
+      {/if}
+    {:else if mode === 'edit'}
+      <h2 class="font-medium">{selected === null ? '新規登録' : selected.title}</h2>
+      <p class="text-muted-foreground text-sm">
+        {selected?.published
+          ? '公開中です。訂正内容も次の公開ページ再生成で反映されます。'
+          : '保存後も非公開です。'}
+      </p>
+      <form
+        class="grid gap-4 sm:grid-cols-2"
+        onsubmit={(event) => {
+          submit(event, current);
+        }}
+      >
+        <label
+          >曲名<input class={field} required name="title" value={selected?.title ?? ''} /></label
+        >
+        <label
+          >種別<select name="tuneKind" class={field}>
+            {#each ['TRAD', 'ORIGINAL', 'ARRANGEMENT'] as kind (kind)}
+              <option value={kind} selected={kind === (selected?.tuneKind ?? 'TRAD')}>{kind}</option
+              >
+            {/each}
+          </select></label
+        >
+        {#each textFields as [key, label] (key)}
+          <label
+            >{label}<input name={key} class={field} value={selected?.[key] ?? ''} />
+            {#if key === 'originalWorkTitle'}<span class="text-muted-foreground text-sm"
+                >ARRANGEMENT の場合は必須です。</span
+              >
+              {#if originalError}<span class="text-destructive block text-sm">{originalError}</span
+                >{/if}{/if}</label
+          >
+        {/each}
+        <label
+          >テンポ（BPM）<input
+            class={field}
+            type="number"
+            name="defaultTempo"
+            value={selected?.defaultTempo ?? ''}
+          /></label
+        >
+        <section class="min-w-0 space-y-2 sm:col-span-2">
+          <label class="block"
+            >代表譜（ABC記譜）
+            <textarea
+              class={field + ' font-mono text-sm'}
+              rows="8"
+              maxlength="8192"
+              spellcheck="false"
+              bind:value={abc}
+              required={selected?.published === true}
+              aria-describedby="abc-help"
+              placeholder={example}></textarea>
+          </label>
+          <p id="abc-help" class="text-muted-foreground text-sm">
+            {selected?.published
+              ? '譜面を外すには先に非公開にしてください。'
+              : '譜面なしで保存できます。公開には代表譜が必要です。'}
+            M（拍子）、L（単位音長）、K（調）、単旋律の順に入力してください。譜面の調は上のキーとは個別に保存します。
+          </p>
+          {#if abc.trim()}<ScorePreview source={abc.trim()} />{/if}
+        </section>
+        <div class="flex gap-3 sm:col-span-2">
+          <Button type="submit">保存</Button><Button type="button" variant="outline" onclick={close}
+            >戻る</Button
+          >
+        </div>
+      </form>
+    {:else if selected !== null}
+      {@const tune = selected}
+      <h2 class="font-medium">{tune.title}</h2>
+      <p>
+        {[tune.tuneKind, ...textFields.map(([key]) => tune[key]), tune.defaultTempo]
+          .filter(Boolean)
+          .join(' · ')}
+      </p>
+      <p>
+        {mode === 'delete'
+          ? 'この曲を削除します。元に戻せません。'
+          : tune.published
+            ? 'この曲を非公開にします。'
+            : 'この曲の入力内容を公開します。作品の公開状態には影響しません。'}
+      </p>
+      <p class="text-muted-foreground text-sm">
+        公開サイトには公開ページの再生成後に反映されます。
+      </p>
+      {#if mode === 'publication' && isDraft(tune)}
+        {#if tune.scoreAbc}
+          <ScorePreview source={tune.scoreAbc} />
+        {:else}
+          <p class="text-destructive">「詳細・訂正」で代表譜を保存してから公開してください。</p>
+        {/if}
+      {/if}
+      <div class="flex gap-3">
+        {#if mode === 'delete'}
+          <Button
+            type="button"
+            variant="destructive"
+            onclick={() =>
+              void run(
+                current,
+                () => deleteTune(current, tune.tuneId),
+                () => {
+                  finished(current, '削除しました。');
+                },
+              )}>削除を確定</Button
+          >
+        {:else}
+          <Button
+            type="button"
+            disabled={isDraft(tune) && tune.scoreAbc === null}
+            onclick={() =>
+              void run(
+                current,
+                () => changePublication(current, tune),
+                () => {
+                  finished(current, '公開状態を変更しました。');
+                },
+              )}>{tune.published ? '非公開を確定' : '公開を確定'}</Button
+          >
+        {/if}
+        <Button type="button" variant="outline" onclick={close}>戻る</Button>
+      </div>
+    {/if}
+  </fieldset>
+{/if}

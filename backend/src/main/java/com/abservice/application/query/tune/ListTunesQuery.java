@@ -10,8 +10,7 @@ import org.jspecify.annotations.Nullable;
  * チューン一覧照会のクエリ（ページネーション付き）
  *
  * <p>
- * チューン一覧は認証必須のマスタ系照会のため要求元は管理向けのみで、{@code audience} は持たない。{@code sort} /
- * {@code direction} は未検証の外部入力をそのまま運び、解決と検証は自身が {@link TuneSortKey} に照らして行う。
+ * 要求元はRESTの経路で固定する。並び順の解決と検証は自身が {@link TuneSortKey} に照らして行う。
  * </p>
  *
  * @param page
@@ -27,7 +26,23 @@ public record ListTunesQuery(
         int page,
         int size,
         @Nullable String sort,
-        @Nullable String direction) implements QueryService.Query {
+        @Nullable String direction,
+        @Nullable String title,
+        Audience audience) implements QueryService.Query {
+    ListTunesQuery(
+            int page,
+            int size,
+            @Nullable String sort,
+            @Nullable String direction) {
+        this(
+                page,
+                size,
+                sort,
+                direction,
+                null,
+                Audience.ADMIN);
+    }
+
     private static final int DEFAULT_SIZE = 20;
     private static final int MAX_SIZE = 100;
 
@@ -40,7 +55,7 @@ public record ListTunesQuery(
                         TuneSortKey.values(),
                         sort,
                         direction,
-                        Audience.ADMIN));
+                        audience));
     }
 
     record ValidatedQuery(
