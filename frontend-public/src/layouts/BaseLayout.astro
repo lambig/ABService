@@ -174,5 +174,9 @@ const frameHtml = renderPageFrame(
         setTimeout(uncover, SHOW_CONTENT_AFTER_MS);
       })();
     </script>
+    <script>
+      import { connectDemos } from 'abservice-public-presentation';
+      connectDemos(document);
+    </script>
   </body>
 </html>

@@ -41,6 +41,38 @@ const album: AlbumPresentation = {
   basePrice: { amount: 1200, currency: "JPY" },
 };
 
+describe("公開試聴", () => {
+  const legacy = { ...album, externalAudios: [{ url: "https://soundcloud.com/example/demo" }] };
+  const first = { version: "00000000-0000-4000-8000-000000000011" };
+  const second = { version: "00000000-0000-4000-8000-000000000022" };
+
+  it("選択した版の順序を作品と記事で揃え、操作前は音声の取得先を設定しない", () => {
+    const migrated = { ...legacy, publicDemos: [second, first] };
+    const pages = [
+      renderAlbum(migrated, "/assets"),
+      renderArticle({ ...article, albums: [migrated] }, "/assets"),
+    ];
+    pages.forEach((page) => {
+      expect(page.indexOf(second.version)).toBeGreaterThan(0);
+      expect(page.indexOf(first.version)).toBeGreaterThan(page.indexOf(second.version));
+      expect(page).toContain("&lt;album&gt; の試聴 2を再生");
+      expect(page).not.toMatch(/soundcloud|<audio[^>]*src=|<source|\.m4a/);
+    });
+  });
+
+  it("保留中の試聴を維持し、終了時には旧埋め込みへ戻さない", () => {
+    expect(renderAlbum(legacy, "/assets")).toContain("w.soundcloud.com");
+    const ended = renderAlbum({ ...legacy, publicDemos: [] }, "/assets");
+    expect(ended).toContain("data-album-cover");
+    expect(ended).not.toMatch(/data-album-audio|<audio|soundcloud/);
+  });
+
+  it("版以外の文字列から音源の参照を作らない", () => {
+    const invalid = { ...legacy, publicDemos: [{ version: "../private-audio/track" }] };
+    expect(renderAlbum(invalid, "/assets")).not.toMatch(/private-audio|<audio|soundcloud/);
+  });
+});
+
 describe("公開記事の描画", () => {
   it.each([
     ["ALBUM", "Event", "イベント参加"],

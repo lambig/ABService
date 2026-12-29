@@ -2,6 +2,7 @@ import { formatPublishedDate, formatCalendarDate } from "./format";
 import { escape } from "./html";
 import { renderAlbum, renderBody, renderBodyParts, type AlbumPresentation } from "./album";
 
+export { connectDemos } from "./demos";
 export { formatCalendarDate, formatPrice, formatPublishedDate } from "./format";
 export { renderAlbum, type AlbumPresentation } from "./album";
 
