@@ -25,7 +25,6 @@
     "@astrojs/svelte": "^9.1.2",
     "@lucide/svelte": "^1.0.0",
     "@tailwindcss/vite": "^4.0.0",
-    "abservice-external-audio": "*",
     "abservice-markup": "*",
     "astro": "^7.4.7",
     "bits-ui": "^2.0.0",

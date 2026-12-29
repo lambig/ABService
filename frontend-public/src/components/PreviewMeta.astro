@@ -1,20 +1,16 @@
 ---
 import type { AlbumPresentation } from 'abservice-public-presentation';
-import { toEmbedUrl } from 'abservice-external-audio';
 
 /**
  * 作品詳細と単独紹介記事は、XとBlueskyに同じカバー画像を指定する（#756）。
- * 旧プレイヤーカードでも画像を残す。作品を一つに絞れない場合や画像がない場合は既定画像を使う。
+ * 試聴はリンク先で行うため、音源がある作品も画像カードにする。
  */
 interface Props {
   /** プレビューの元になる作品。持たないページは省く */
-  readonly album?: Pick<AlbumPresentation, 'externalAudios' | 'publicDemos' | 'coverImageUrl'>;
+  readonly album?: Pick<AlbumPresentation, 'coverImageUrl'>;
 }
 
 const { album } = Astro.props;
-
-const audio = album?.publicDemos === undefined ? album?.externalAudios[0] : undefined;
-const playerUrl = audio === undefined ? null : toEmbedUrl(audio.url);
 
 /**
  * サイトの既定画像。
@@ -30,13 +26,4 @@ const imageUrl = new URL(album?.coverImageUrl ?? DEFAULT_IMAGE, Astro.site).href
 
 <meta property="og:image" content={imageUrl} />
 <meta name="twitter:image" content={imageUrl} />
-<meta name="twitter:card" content={playerUrl === null ? 'summary_large_image' : 'player'} />
-{
-  playerUrl !== null && (
-    <>
-      <meta name="twitter:player" content={playerUrl} />
-      <meta name="twitter:player:width" content="435" />
-      <meta name="twitter:player:height" content="166" />
-    </>
-  )
-}
+<meta name="twitter:card" content="summary_large_image" />
