@@ -1,0 +1,19 @@
+---
+/* S3のメタデータを読まない静的プレビューでも旧リンクを辿れるようにする。 */
+interface Props {
+  readonly path: string;
+}
+const { path } = Astro.props;
+---
+
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="refresh" content={'0;url=' + path} />
+    <meta name="robots" content="noindex" />
+    <link rel="canonical" href={new URL(path, Astro.site)} />
+    <title>移動しました</title>
+  </head>
+  <body><a href={path}>新しいページへ</a></body>
+</html>

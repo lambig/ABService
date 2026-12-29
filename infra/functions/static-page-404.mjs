@@ -13,7 +13,7 @@ const entityHeaders = new Set(['content-type', 'content-length', 'content-encodi
 const withBody = (response, body, method, status, contentType) => ({
   ...response,
   status,
-  statusDescription: status === '404' ? 'Not Found' : 'Service Unavailable',
+  statusDescription: { '301': 'Moved Permanently', '404': 'Not Found', '503': 'Service Unavailable' }[status],
   // Via and Transfer-Encoding are read-only in origin-response. Preserve them.
   headers: {
     ...Object.fromEntries(Object.entries(response.headers).filter(([key]) => !entityHeaders.has(key))),
@@ -28,6 +28,19 @@ const withBody = (response, body, method, status, contentType) => ({
 // Inject only the storage boundary; the E2E server runs this same response logic.
 export const renderStaticNotFound = async (event, loadPage) => {
   const { request, response } = event.Records[0].cf;
+  // Only generated legacy documents have this metadata. Never redirect an
+  // absent object, an arbitrary viewer path, or a request to another origin.
+  const slug = response.headers['x-amz-meta-public-slug']?.[0]?.value;
+  const legacy = /^\/(albums|articles)\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/index\.html$/.exec(request.uri);
+  if (legacy && response.status === '200' && request.origin?.s3 && !request.origin.s3.path
+      && ['GET', 'HEAD'].includes(request.method) && typeof slug === 'string'
+      && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug.length <= 96 && slug !== 'page'
+      && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(slug)) {
+    const moved = withBody(response, '', request.method, '301', 'text/html; charset=utf-8');
+    moved.headers.location = [{ key: 'Location', value: '/' + legacy[1] + '/' + slug + '/' }];
+    delete moved.headers['x-amz-meta-public-slug'];
+    return moved;
+  }
   if (response.status !== '404' || !request.origin?.s3
       || !['GET', 'HEAD'].includes(request.method) || !isPage(request.uri)) return response;
   try {

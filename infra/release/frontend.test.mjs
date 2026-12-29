@@ -593,3 +593,37 @@ test('the delivery lock checks public content again, including delayed events af
     ? Response.json({ generation: '33333333-3333-4333-8333-333333333333' }, { headers: { 'Cache-Control': 'no-store' } })
     : request(url, opts)), null);
 });
+
+test('a failed transfer and rollback keep the alias reserved without publishing a withdrawn name', () => {
+  const context = setup();
+  const { delivery, publicRoot, calls } = context;
+  const owner = '00000000-0000-4000-8000-000000000001';
+  const other = '00000000-0000-4000-8000-000000000002';
+  const initial = deploy(context);
+  const publish = (id, album) => delivery.publish({ action: 'rebuild-public', id, codeSha,
+    publicRoot, redirects: { albums: album, articles: {} }, buildMetadata: context.buildMetadata() });
+  const aliases = { [owner]: 'demo-1' };
+  assert.throws(() => publish('101-1', aliases), /Missing redirect/);
+  for (const path of [owner, 'demo-1']) {
+    const directory = join(publicRoot, 'albums', path);
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, 'index.html'), path === owner ? '<meta content="0;url=/albums/demo-1/">' : 'test');
+  }
+  context.failWhen(args => args.includes('public-slug=demo-1'));
+  assert.throws(() => publish('102-1', aliases), /injected/);
+  assert.deepEqual(delivery.routeHistory().albums, aliases);
+  context.failWhen(() => false);
+  delivery.rollback({ targetId: initial.public.releaseId, id: '103-1' });
+  assert.deepEqual(delivery.routeHistory().albums, aliases);
+  assert.throws(() => publish('104-1', { [other]: 'demo-1' }), /reassignment/);
+  assert.throws(() => publish('105-1', { [owner]: 'changed' }), /reassignment/);
+  publish('106-1', aliases);
+  publish('107-1', aliases);
+  assert.equal(calls.filter(args => args.includes('public-slug=demo-1')).length, 2);
+  rmSync(join(publicRoot, 'albums'), { recursive: true });
+  const withdrawn = publish('108-1', {});
+  assert.deepEqual(withdrawn.routeHistory.albums, aliases);
+  assert.deepEqual(withdrawn.public.redirects.albums, {});
+  const sync = calls.filter(args => args.includes('--delete')).at(-1);
+  assert.ok(!sync.includes('albums/' + owner + '/index.html'));
+});

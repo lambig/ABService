@@ -27,6 +27,7 @@ import { runInNewContext } from 'node:vm';
 
 import { routeCardAsset } from '../../infra/functions/card-asset-request.mjs';
 import { renderStaticNotFound } from '../../infra/functions/static-page-404.mjs';
+import { readRoutes } from '../../infra/release/public-routes.mjs';
 import { securityHeaders } from '../../infra/headers/security.mjs';
 import { apps, basePathOf, portOf, stack } from '../src/support/config.ts';
 
@@ -162,8 +163,40 @@ const relayAsset = async (pathname, response) => {
       : response.writeHead(upstream.status).end();
 };
 
-const respondFile = (file, response) =>
-  readFile(file).then((body) => {
+// Use the build's active routes in place of S3 object metadata.
+const redirects =
+  appName === 'public' ? readRoutes(join(repositoryRoot, 'frontend-public/.astro')) : undefined;
+const respondFile = (file, response, pathname, method) =>
+  readFile(file).then(async (body) => {
+    const uri = resolveUri(pathname);
+    const [, section, id] = uri.split('/');
+    const slug = redirects?.[section]?.[id];
+    if (typeof slug === 'string') {
+      const result = await renderStaticNotFound(
+        {
+          Records: [
+            {
+              cf: {
+                request: { uri, method, origin: { s3: {} } },
+                response: {
+                  status: '200',
+                  headers: { 'x-amz-meta-public-slug': [{ value: slug }] },
+                },
+              },
+            },
+          ],
+        },
+        () => readFile(notFoundPage, 'utf8'),
+      );
+      if (result.status === '301') {
+        response.writeHead(301, {
+          Location: result.headers.location[0].value,
+          'Cache-Control': 'no-store',
+        });
+        response.end();
+        return;
+      }
+    }
     response.writeHead(200, {
       'Cache-Control':
         relative(distDir, file).split(sep)[0] === '_astro'
@@ -180,7 +213,7 @@ const respondStatic = (pathname, method, response) => {
 
   return file === undefined
     ? respondNotFound(pathname, method, response)
-    : respondFile(file, response);
+    : respondFile(file, response, pathname, method);
 };
 
 createServer((request, response) => {

@@ -1,3 +1,4 @@
+import { eventName, publicPaths } from '../navigation/public-paths';
 import { API_BASE_URL } from 'astro:env/server';
 
 import { createJsonFetcher } from './json-fetcher';
@@ -6,7 +7,7 @@ import type { components } from './schema';
 type Schemas = components['schemas'];
 
 /** 公開向けアルバム一覧の1件 */
-export type PublicAlbum = Schemas['PublicAlbumResponse'];
+export type PublicAlbum = Schemas['PublicAlbumResponse'] & { readonly slug: string };
 
 /** 公開向けアルバム詳細 */
 export type PublicAlbumDetail = Schemas['PublicAlbumDetailResponse'];
@@ -18,7 +19,7 @@ export type PublicTrack = Schemas['PublicTrackResponse'];
 export type PublicExternalAudio = Schemas['PublicExternalAudioResponse'];
 
 /** 公開向け記事一覧の1件 */
-export type PublicArticle = Schemas['PublicArticleResponse'];
+export type PublicArticle = Schemas['PublicArticleResponse'] & { readonly slug: string };
 
 /** 公開向け記事詳細 */
 export type PublicArticleDetail = Schemas['PublicArticleDetailResponse'];
@@ -75,7 +76,14 @@ const fetchAlbumPage = (page: number): Promise<Schemas['PublicAlbumListResponse'
   );
 
 /** 公開中のアルバムを全件取得する（発表日の降順）。 */
-export const listAlbums = (): Promise<readonly PublicAlbum[]> => listAll(fetchAlbumPage);
+export const listAlbums = async (): Promise<readonly PublicAlbum[]> => {
+  const albums = await listAll(fetchAlbumPage);
+  const paths = publicPaths(
+    'albums',
+    albums.map((album) => ({ id: album.albumId, name: album.catalogNumber })),
+  );
+  return albums.map((album) => ({ ...album, slug: paths[album.albumId] ?? album.albumId }));
+};
 
 /** 公開中のアルバム詳細を取得する。 */
 export const getAlbum = (albumId: string): Promise<PublicAlbumDetail> =>
@@ -88,7 +96,17 @@ const fetchArticlePage = (page: number): Promise<Schemas['PublicArticleListRespo
   fetchPublic(`/api/v1/articles?page=${String(page)}&size=${String(PAGE_SIZE)}&sort=publishedAt`);
 
 /** 公開中の記事を全件取得する（公開日の降順）。 */
-export const listArticles = (): Promise<readonly PublicArticle[]> => listAll(fetchArticlePage);
+export const listArticles = async (): Promise<readonly PublicArticle[]> => {
+  const articles = await listAll(fetchArticlePage);
+  const paths = publicPaths(
+    'articles',
+    articles.map((article) => ({ id: article.articleId, name: eventName(article) })),
+  );
+  return articles.map((article) => ({
+    ...article,
+    slug: paths[article.articleId] ?? article.articleId,
+  }));
+};
 
 /** 公開中の記事詳細を取得する。 */
 export const getArticle = (articleId: string): Promise<PublicArticleDetail> =>

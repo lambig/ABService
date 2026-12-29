@@ -44,7 +44,7 @@ const cover =
     featured && cover !== null && 'lg:max-xl:gap-6 lg:max-xl:p-6',
   ]}
   data-featured={featured ? 'true' : undefined}
-  href={`/articles/${article.articleId}`}
+  href={`/articles/${article.slug}`}
 >
   {
     cover === null ? null : 'desktop' in cover ? (
