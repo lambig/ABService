@@ -19,7 +19,7 @@ public final class TuneScore {
             "\\A(?:X:[1-9][0-9]{0,5}\\n)?(?:T:[^\\p{Cntrl}<>%\\\\]{1,255}\\n)?"
                     + "(?:R:[\\p{L} 0-9-]{1,50}\\n)?"
                     + "M:(?:[1-9]|1[0-6])/(?:2|4|8|16)\\nL:1/(?<unit>2|4|8|16|32)\\n"
-                    + "(?:Q:(?:[1-9]/(?:2|4|8|16)=)?[1-9][0-9]{0,2}\\n)?"
+                    + "(?:Q:(?:[13]/(?:2|4|8|16)=)?[1-9][0-9]{0,2}\\n)?"
                     + "K:(?<root>[A-G])(?<sign>[#b]?)(?<mode>m|maj|min|dor|mix|lyd|phr|loc|aeo|ion|)\\n");
     /** 同じ主音の長調から、調号のシャープ数がいくつ変わるか。フラットは負で数える。 */
     private static final Map<String, Integer> MODE_OFFSET = Map.of(
@@ -53,7 +53,7 @@ public final class TuneScore {
     private static final String NOTE = "(?:\"[A-G][#b]?[a-zA-Z0-9/#b+()-]{0,14}\")?"
             + "(?:\\^{1,2}|_{1,2}|=)?[a-gA-G](?:'{1,2}|,{1,2})?";
     /** 音符と休符に使える音価。 */
-    private static final String DURATION = "(12|16|[1-468])?(/(?:16|2|4|8)?)?";
+    private static final String DURATION = "(512|384|256|192|128|96|64|48|32|24|16|12|[1-468])?(/(?:16|2|4|8)?)?";
     /** 各音符・休符の音価を取り出す。 */
     private static final Pattern TIMED = Pattern.compile("(?:" + NOTE + "|z)" + DURATION);
     /** 単旋律、休符、小節線、反復だけで構成する一段。 */

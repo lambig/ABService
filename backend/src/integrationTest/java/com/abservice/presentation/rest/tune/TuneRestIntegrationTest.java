@@ -254,9 +254,14 @@ class TuneRestIntegrationTest {
         final String item = "/api/v1/tunes/" + createTune("Draft");
         authorized().contentType(ContentType.JSON).body("""
                 {"title":"Changed","tuneKind":"TRAD"}
-                """).put(item).then().statusCode(400);
-        authorized().delete(item).then().statusCode(400);
-        authorized().post(item + "/publish").then().statusCode(400);
+                """).put(item).then().statusCode(400).body("errors[0].field", equalTo("expectedRevision"));
+        List.of("", "?revision=-1").forEach(query -> {
+            authorized().delete(item + query).then().statusCode(400).body("errors[0].field", equalTo("revision"));
+            authorized().post(item + "/publish" + query).then().statusCode(400)
+                    .body("errors[0].field", equalTo("revision"));
+            authorized().post(item + "/unpublish" + query).then().statusCode(400)
+                    .body("errors[0].field", equalTo("revision"));
+        });
         authorized().get(item).then().statusCode(200).body("title", equalTo("Draft"));
     }
 
@@ -277,30 +282,33 @@ class TuneRestIntegrationTest {
                 .then().statusCode(201).extract().path("tuneId");
         final String item = path + "/" + id;
         authorized().post(item + "/publish?revision=0").then().statusCode(200);
-        List.of("C:| DEFG |", "D5 E3 |]").forEach(line -> {
-            authorized().contentType(ContentType.JSON).body(
-                    Map.of(
-                            "title",
-                            "Example",
-                            "tuneKind",
-                            "TRAD",
-                            "scoreAbc",
-                            header + line))
-                    .post(path).then().statusCode(400)
-                    .body("errors[0].field", equalTo("scoreAbc"));
-            authorized().contentType(ContentType.JSON).body(
-                    Map.of(
-                            "title",
-                            "Example",
-                            "tuneKind",
-                            "TRAD",
-                            "scoreAbc",
-                            header + line,
-                            "expectedRevision",
-                            1))
-                    .put(item).then().statusCode(400)
-                    .body("errors[0].field", equalTo("scoreAbc"));
-        });
+        List.of(
+                header + "C:| DEFG |",
+                header + "D5 E3 |]",
+                header.replace("K:D", "Q:5/8=120\nK:D") + "DEFG A2 A2 |]").forEach(line -> {
+                    authorized().contentType(ContentType.JSON).body(
+                            Map.of(
+                                    "title",
+                                    "Example",
+                                    "tuneKind",
+                                    "TRAD",
+                                    "scoreAbc",
+                                    line))
+                            .post(path).then().statusCode(400)
+                            .body("errors[0].field", equalTo("scoreAbc"));
+                    authorized().contentType(ContentType.JSON).body(
+                            Map.of(
+                                    "title",
+                                    "Example",
+                                    "tuneKind",
+                                    "TRAD",
+                                    "scoreAbc",
+                                    line,
+                                    "expectedRevision",
+                                    1))
+                            .put(item).then().statusCode(400)
+                            .body("errors[0].field", equalTo("scoreAbc"));
+                });
         authorized().get(item).then().statusCode(200).body("scoreAbc", equalTo(valid));
     }
 

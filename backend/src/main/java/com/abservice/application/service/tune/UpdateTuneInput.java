@@ -88,7 +88,11 @@ public record UpdateTuneInput(
     }
 
     private Result<Tune.Id> requested() {
-        return requested(tuneId(), expectedRevision());
+        return requested(tuneId(), expectedRevision())
+                .mapErrorFields(
+                        field -> "revision".equals(field)
+                                ? "expectedRevision"
+                                : field);
     }
 
     static Result<Tune.Id> requested(@Nullable String tuneId, @Nullable Integer revision) {
@@ -104,7 +108,7 @@ public record UpdateTuneInput(
                 .orElseGet(
                         () -> Result.failure(
                                 new ErrorResult(
-                                        "expectedRevision",
+                                        "revision",
                                         "確認した曲の版を指定してください。",
                                         "TUNE_EXPECTED_REVISION_REQUIRED")));
     }

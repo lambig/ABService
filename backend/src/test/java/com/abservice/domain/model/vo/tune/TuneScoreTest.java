@@ -33,6 +33,17 @@ class TuneScoreTest {
         assertThat(TuneScore.validate(HEADER.replace("Gdor", key) + "ABcd |", false).errors()).hasSize(1);
     }
 
+    @DisplayName("単位音長が32分音符でも全音符と付点二分音符を保存できる")
+    @ParameterizedTest
+    @ValueSource(strings = {"D32 |]", "D24 E8 |]", "D384/16 E8 |]"})
+    void thirtySecondUnit(String line) {
+        assertThat(
+                TuneScore.validate(
+                        HEADER.replace("L:1/8", "L:1/32").replace("Q:1/4", "Q:3/4") + line,
+                        true).resolve())
+                .isTrue();
+    }
+
     @DisplayName("音符のない段、未対応の命令、複数曲は公開できない")
     @ParameterizedTest
     @ValueSource(strings = {"", "  ", "z2 |", "xyz", "DEFG\nX:2\nK:C\nAB", "%%scale 0", "<script>", "A0", "C:| DEFG |",
