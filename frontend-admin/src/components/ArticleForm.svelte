@@ -931,7 +931,9 @@
   /** 入力を抱えたまま鍵待ちへ戻っていることを伝える文言。抱えていなければ出さない */
   const pendingNotice = $derived(
     view.kind === 'locked' && view.resumption.kind === 'input'
-      ? '入力した内容は保持しています。鍵を入れ直すと、続けて保存できます。'
+      ? view.resumption.pending.restriction === 'idle'
+        ? '入力した内容は保持しています。鍵を入れ直すと、続けて保存できます。'
+        : '入力した内容は保持しています。鍵を入れ直し、未保存の入力を控えてから最新の記事を読み込んでください。'
       : null,
   );
   const unavailableMessage = $derived(view.kind === 'unavailable' ? view.message : null);

@@ -185,6 +185,8 @@ describe('記事の保存と入力状態', () => {
     render(ArticleForm, { mode: 'edit' });
     await userEvent.type(await screen.findByLabelText('タイトル'), '改');
     const authorize = async (): Promise<void> => {
+      await screen.findByText(/入力した内容は保持しています。鍵を入れ直し、未保存の入力を控えて/);
+      expect(screen.queryByText(/続けて保存できます/)).toBeNull();
       await userEvent.type(await screen.findByLabelText('管理APIの鍵'), 'dummy');
       await userEvent.click(screen.getByRole('button', { name: '開く' }));
     };
