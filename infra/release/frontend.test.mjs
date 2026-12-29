@@ -4,13 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { observeEdits, rebuildCandidate, createDelivery, filesUnder, invalidationPaths, validateManifest } from './frontend.mjs';
+import { rebuildCandidate, createDelivery, filesUnder, invalidationPaths, validateManifest } from './frontend.mjs';
 import { artifactFiles, buildPublic } from './build-public.mjs';
+import { readContent } from './public-content.mjs';
 import { createHash } from 'node:crypto';
 import { listeningFiles, stageListening } from './listening-artifacts.mjs';
 
 const codeSha = 'a'.repeat(40);
-const config = { publicBucket: 'public-site', adminBucket: 'admin-site', releaseBucket: 'release-records', distributionId: 'EXAMPLE123' };
+const config = { apiBaseUrl: 'https://public.example.test', publicBucket: 'public-site', adminBucket: 'admin-site', releaseBucket: 'release-records', distributionId: 'EXAMPLE123' };
 const setup = () => {
   const root = mkdtempSync(join(tmpdir(), 'delivery-test-'));
   const publicRoot = join(root, 'public');
@@ -547,43 +548,23 @@ test('repeated failed recovery retains all earlier possibly cached paths for fin
   assert.ok(paths.includes('/articles/old/') && paths.includes('/middle.html'));
 });
 
-test('scheduled rebuild observes a quiet interval, coalesces edits, and skips a duplicate run', async () => {
+test('automatic selection requires a baseline and stable generation under the lock', async () => {
   const context = setup();
-  const { status } = context.delivery;
-  const waits = [];
-  const wait = async ms => { waits.push(ms); };
-  assert.equal(await observeEdits(status, '30', wait), null);
+  const { status, observe } = context.delivery;
+  assert.equal(await observe(), null);
   deploy(context);
-  assert.equal(await observeEdits(status, '30', wait), null);
-  assert.deepEqual(waits, []);
+  assert.equal(await observe(), null);
   context.update();
-  const newer = '33333333-3333-4333-8333-333333333333';
-  let saved = context.generation();
-  const read = () => ({ ...status(), savedGeneration: saved });
-  assert.equal(await observeEdits(read, '30', async () => { saved = newer; }), null);
-  const candidate = await observeEdits(status, '30', wait);
-  assert.deepEqual(waits, [30000]);
+  await assert.rejects(observe(), /baseline/);
+  const candidate = rebuildCandidate(status());
   assert.deepEqual(candidate, { codeSha, generation: context.generation() });
-  assert.equal(rebuildCandidate(read(), candidate), null);
+  assert.equal(rebuildCandidate({ ...status(), savedGeneration: '33333333-3333-4333-8333-333333333333' }, candidate), null);
   assert.equal(rebuildCandidate({ ...status(), codeSha: 'b'.repeat(40) }, candidate), null);
   assert.deepEqual(rebuildCandidate(status(), candidate), candidate);
   rebuild(context);
-  assert.equal(rebuildCandidate(status(), candidate), null);
-  assert.equal(await observeEdits(status, '30', wait), null);
-  assert.deepEqual(waits, [30000]);
-});
-
-test('pending, invalid quiet period, unavailable release state and obsolete observations cannot publish', async () => {
-  const context = setup();
-  deploy(context);
-  context.update();
-  const { status } = context.delivery;
-  for (const invalid of [undefined, '', '0', '1.5', '601', '1e2']) {
-    await assert.rejects(observeEdits(status, invalid, async () => {}), /quiet period/i);
-  }
-  await assert.rejects(observeEdits(status, '1', async () => { context.objects.set('pending.json', JSON.stringify({ id: '101-1' })); }), /manual recovery/);
-  assert.throws(() => rebuildCandidate(status()), /manual recovery/);
-  await assert.rejects(observeEdits(() => { throw Error('unavailable'); }, '1'), /unavailable/);
+  assert.equal(await observe(), null);
+  context.objects.set('pending.json', JSON.stringify({ id: '101-1' }));
+  await assert.rejects(observe(), /manual recovery/);
   const before = liveWrites(context).length;
   await assert.rejects(buildPublic({
     codeSha, publicRoot: context.publicRoot, metadataPath: join(context.root, 'build.json'),
@@ -591,4 +572,24 @@ test('pending, invalid quiet period, unavailable release state and obsolete obse
     build: async () => assert.fail('must not start SSG'),
   }), /Another edit/);
   assert.equal(liveWrites(context).length, before);
+});
+
+test('the delivery lock checks public content again, including delayed events after a draft', async () => {
+  const context = setup();
+  const request = async url => Response.json(url.pathname.endsWith('generation')
+    ? { generation: context.generation() } : { items: [], page: 0, totalPages: 0 },
+  { headers: { 'Cache-Control': 'no-store' } });
+  const metadata = context.buildMetadata;
+  let content = { hash: 'b'.repeat(64), events: [] };
+  context.buildMetadata = target => ({ ...metadata(target), content });
+  deploy(context);
+  context.update();
+  assert.deepEqual(await context.delivery.observe(request), { codeSha, generation: context.generation() });
+  content = await readContent(config.apiBaseUrl, request);
+  rebuild(context);
+  assert.equal(await context.delivery.observe(request), null);
+  const afterDraft = createDelivery(config, context.aws, () => '33333333-3333-4333-8333-333333333333');
+  assert.equal(await afterDraft.observe(async (url, opts) => url.pathname.endsWith('generation')
+    ? Response.json({ generation: '33333333-3333-4333-8333-333333333333' }, { headers: { 'Cache-Control': 'no-store' } })
+    : request(url, opts)), null);
 });
