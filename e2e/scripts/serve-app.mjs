@@ -27,7 +27,7 @@ import { runInNewContext } from 'node:vm';
 
 import { routeCardAsset } from '../../infra/functions/card-asset-request.mjs';
 import { renderStaticNotFound } from '../../infra/functions/static-page-404.mjs';
-import { readRoutes } from '../../infra/release/public-routes.mjs';
+import { isSlug, readRoutes } from '../../infra/release/public-routes.mjs';
 import { securityHeaders } from '../../infra/headers/security.mjs';
 import { apps, basePathOf, portOf, stack } from '../src/support/config.ts';
 
@@ -92,9 +92,20 @@ const withoutBasePath = (uri) => {
 
 const distPathOf = (withinApp) => join(distDir, normalize(withinApp).replace(/^(\.\.[/\\])+/u, ''));
 
+const decodePath = (path) => {
+  try {
+    const decoded = decodeURI(path);
+    const slug = /^\/(?:albums|articles)\/([^/]+)\/index\.html$/u.exec(decoded)?.[1];
+    return isSlug(slug) ? decoded : path;
+  } catch {
+    return path;
+  }
+};
+
 const resolveFile = (pathname) =>
   [withoutBasePath(resolveUri(pathname))]
     .filter((withinApp) => withinApp !== undefined)
+    .map(decodePath)
     .map(distPathOf)
     .find((candidate) => existsSync(candidate) && statSync(candidate).isFile());
 
@@ -180,7 +191,7 @@ const respondFile = (file, response, pathname, method) =>
                 request: { uri, method, origin: { s3: {} } },
                 response: {
                   status: '200',
-                  headers: { 'x-amz-meta-public-slug': [{ value: slug }] },
+                  headers: { 'x-amz-meta-public-slug': [{ value: encodeURIComponent(slug) }] },
                 },
               },
             },

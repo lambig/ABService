@@ -99,7 +99,7 @@ test('listening checksum failure blocks all archive/live writes', () => {
 
 test('listening releases are archived, immutable shells precede index and worker, and rebuild leaves them alone', () => {
   const context = setup(); addListening(context); const first = deploy(context);
-  assert.equal(first.version, 3); assert.equal(first.listening.codeSha, codeSha);
+  assert.equal(first.version, 4); assert.equal(first.listening.codeSha, codeSha);
   const live = context.calls.filter((args) => args[3]?.startsWith('s3://admin-site/offline-player/'));
   assert.deepEqual(live.map((args) => args[1]), ['sync', 'cp', 'cp']);
   assert.match(live[0][3], /releases\/$/); assert.ok(!live[0].includes('--delete'));
@@ -141,7 +141,7 @@ test('rollback to a v2 release removes only the listening prefix and invalidates
   createDelivery(config, aws, context.generation).rollback({ targetId: '100-1', id: '102-1' });
   assert.deepEqual(context.calls.filter((args) => args[1] === 'rm').map((args) => args[2]), ['s3://admin-site/offline-player/']);
   assert.ok(paths.includes('/offline-player') && paths.includes('/offline-player/*'));
-  assert.equal(JSON.parse(context.objects.get('current.json')).version, 2);
+  assert.equal(JSON.parse(context.objects.get('current.json')).version, 4);
 });
 
 test('listening state cannot be silently ignored or belong to a different code generation', () => {
@@ -510,7 +510,7 @@ test('legacy manifests remain readable for migration but cannot be restored as g
   context.calls.length = 0;
   assert.throws(() => context.delivery.rollback({ targetId: '90-1', id: '101-1' }), /Legacy/);
   assert.equal(liveWrites(context).length, 0);
-  assert.equal(rebuild(context).version, 3);
+  assert.equal(rebuild(context).version, 4);
 });
 
 test('unavailable generation API fails closed before copy and after invalidation', () => {
@@ -618,12 +618,45 @@ test('a failed transfer and rollback keep the alias reserved without publishing 
   assert.throws(() => publish('104-1', { [other]: 'demo-1' }), /reassignment/);
   assert.throws(() => publish('105-1', { [owner]: 'changed' }), /reassignment/);
   publish('106-1', aliases);
-  publish('107-1', aliases);
+  const reused = publish('107-1', aliases);
   assert.equal(calls.filter(args => args.includes('public-slug=demo-1')).length, 2);
+  assert.equal(reused.version, 4);
+  assert.throws(() => validateManifest({ ...reused, routeHistory: undefined }), /Missing route/);
+  assert.throws(() => validateManifest({ ...reused, routeHistory: { albums: {}, articles: {} } }));
+  delivery.rollback({ targetId: '107-1', id: '107-2' });
+  assert.equal(calls.filter(args => args.includes('public-slug=demo-1')).length, 3);
   rmSync(join(publicRoot, 'albums'), { recursive: true });
   const withdrawn = publish('108-1', {});
   assert.deepEqual(withdrawn.routeHistory.albums, aliases);
   assert.deepEqual(withdrawn.public.redirects.albums, {});
   const sync = calls.filter(args => args.includes('--delete')).at(-1);
   assert.ok(!sync.includes('albums/' + owner + '/index.html'));
+});
+
+test('a change of listed dates reserves both names and restores only the live redirect', () => {
+  const context = setup();
+  const { delivery, publicRoot, calls } = context;
+  deploy(context);
+  const article = '00000000-0000-4000-8000-000000000001';
+  const publish = (id, slug) => {
+    for (const name of [article, slug]) {
+      const directory = join(publicRoot, 'articles', name);
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(join(directory, 'index.html'), name === article ? '<meta content="0;url=/articles/' + slug + '/">' : 'article');
+    }
+    return delivery.publish({ action: 'rebuild-public', id, codeSha, publicRoot,
+      redirects: { albums: {}, articles: { [article]: slug } }, buildMetadata: context.buildMetadata() });
+  };
+  const first = '音市-2026-05-01';
+  const second = '音市-2026-05-02';
+  const before = publish('101-1', first);
+  rmSync(join(publicRoot, 'articles', first), { recursive: true });
+  const after = publish('102-1', second);
+  assert.deepEqual(after.routeHistory.articles, { [article + ':2026-05-01']: first, [article + ':2026-05-02']: second });
+  assert.ok(calls.some(args => args.includes('public-slug=' + encodeURIComponent(second))));
+  const paths = invalidationPaths([before.public, after.public], 'public');
+  for (const slug of [first, second]) assert.ok(paths.includes('/articles/' + encodeURIComponent(slug) + '/'));
+  const restored = delivery.rollback({ targetId: '101-1', id: '103-1' });
+  assert.deepEqual(restored.routeHistory, after.routeHistory);
+  assert.deepEqual(restored.public.redirects.articles, { [article]: first });
 });

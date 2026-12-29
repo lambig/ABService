@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { allocatePaths, eventName } from './public-paths';
+import { allocatePaths, eventName, readHistory } from './public-paths';
 
 const a = '00000000-0000-4000-8000-000000000001';
 const b = '00000000-0000-4000-8000-000000000002';
@@ -43,4 +43,29 @@ describe('公開ページの識別名', () => {
       ),
     ).toThrow();
   });
+});
+
+it('日本語名と回次を残し、同日開催の別催事を区別する', () => {
+  const names = ['音けっと', '架空即売会', 'コミックマーケット１０３', '春の音市'];
+  expect(
+    names.map((name) => eventName({ articleType: 'EVENT', events: [{ ...event, name }] })),
+  ).toEqual([
+    '音けっと-2026-05-01',
+    '架空即売会-2026-05-01',
+    'コミックマーケット103-2026-05-01',
+    '春の音市-2026-05-01',
+  ]);
+});
+it('掲載撤回した日程は再利用せず、全解除時はUUIDに戻す', () => {
+  const history = { [a + ':2026-05-01']: '音市-2026-05-01' };
+  const path = (name: string | null, id = a) =>
+    allocatePaths([{ id, name }], history, 'articles')[id];
+  expect(path('訂正-2026-05-01')).toBe('音市-2026-05-01');
+  expect(path('音市-2026-05-02')).toBe('音市-2026-05-02');
+  expect(path(null)).toBe(a);
+  expect(path('音市-2026-05-01', b)).toBe(b);
+});
+it('公開用ビルドは履歴がなければ停止し、プレビューでは空から始める', () => {
+  expect(() => readHistory('articles', undefined, 'a'.repeat(40))).toThrow();
+  expect(readHistory('articles', undefined, undefined)).toEqual({});
 });

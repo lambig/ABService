@@ -25,6 +25,19 @@ const withBody = (response, body, method, status, contentType) => ({
   bodyEncoding: 'text',
 });
 
+// S3 metadata and Location carry the same ASCII representation.
+const validTarget = encoded => {
+  if (typeof encoded !== 'string') return false;
+  try {
+    const slug = decodeURIComponent(encoded);
+    return encoded === encodeURIComponent(slug) && slug.length <= 96 && Buffer.byteLength(slug) <= 240
+      && /^[a-z0-9\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]+(?:-[a-z0-9\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]+)*$/u.test(slug)
+      && slug !== 'page' && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(slug);
+  } catch {
+    return false;
+  }
+};
+
 // Inject only the storage boundary; the E2E server runs this same response logic.
 export const renderStaticNotFound = async (event, loadPage) => {
   const { request, response } = event.Records[0].cf;
@@ -33,9 +46,7 @@ export const renderStaticNotFound = async (event, loadPage) => {
   const slug = response.headers['x-amz-meta-public-slug']?.[0]?.value;
   const legacy = /^\/(albums|articles)\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/index\.html$/.exec(request.uri);
   if (legacy && response.status === '200' && request.origin?.s3 && !request.origin.s3.path
-      && ['GET', 'HEAD'].includes(request.method) && typeof slug === 'string'
-      && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug.length <= 96 && slug !== 'page'
-      && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(slug)) {
+      && ['GET', 'HEAD'].includes(request.method) && validTarget(slug)) {
     const moved = withBody(response, '', request.method, '301', 'text/html; charset=utf-8');
     moved.headers.location = [{ key: 'Location', value: '/' + legacy[1] + '/' + slug + '/' }];
     delete moved.headers['x-amz-meta-public-slug'];

@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mergeRoutes, prepareRoutes, readRoutes, redirectFiles } from './public-routes.mjs';
+import { isSlug, mergeRoutes, prepareRoutes, readRoutes, redirectFiles } from './public-routes.mjs';
 import { needsPublication } from './public-content.mjs';
 import { listeningFiles } from './listening-artifacts.mjs';
 import { readGenerationSync, validateGeneration } from './generation.mjs';
@@ -28,9 +28,14 @@ const validSite = (value) => {
   return url.origin;
 };
 export const validateManifest = (record) => {
-  assert.ok([1, 2, 3].includes(record.version), 'Invalid release manifest version');
+  assert.ok([1, 2, 3, 4].includes(record.version), 'Invalid release manifest version');
   if (record.version >= 2) validateGeneration(record.public.generation);
-  if (record.version === 3) assert.ok(record.listening === null || (record.listening && typeof record.listening === 'object'), 'Missing listening release state');
+  if (record.version === 4) {
+    assert.ok(record.routeHistory, 'Missing route history');
+    assert.deepEqual(mergeRoutes(record.routeHistory, record.public.redirects), record.routeHistory);
+    redirectFiles(record.public);
+  }
+  if (record.version >= 3) assert.ok(record.listening === null || (record.listening && typeof record.listening === 'object'), 'Missing listening release state');
   if (record.version < 3) assert.ok(!Object.hasOwn(record, 'listening'), 'Legacy manifest cannot carry listening');
   ['public', 'admin', ...(record.listening ? ['listening'] : [])].forEach((site) => {
     const entry = record[site];
@@ -38,7 +43,8 @@ export const validateManifest = (record) => {
     assert.ok(Array.isArray(entry.files) && entry.files.length > 0);
     assert.equal(new Set(entry.files.map((file) => file.path)).size, entry.files.length);
     entry.files.forEach((file) => {
-      assert.match(file.path, /^(?!\/)(?!.*(?:^|\/)\.\.?\/)[a-zA-Z0-9_.\/-]+$/);
+      const detail = site === 'public' && /^(?:albums|articles)\/([^/]+)\/index\.html$/.exec(file.path);
+      if (!detail || !isSlug(detail[1])) assert.match(file.path, /^(?!\/)(?!.*(?:^|\/)\.\.?\/)[a-zA-Z0-9_.\/-]+$/);
       assert.ok(!file.path.endsWith('/') && !file.path.split('/').some((part) => ['.', '..', ''].includes(part)));
       assert.match(file.sha256, /^[a-f0-9]{64}$/);
     });
@@ -76,7 +82,7 @@ export const deploymentDecision = (previous, target, isAncestor = gitAncestor) =
 // /admin or /assets when refreshing only public content.
 export const invalidationPaths = (entries, site) => [...new Set(entries.flatMap((entry) => entry?.files ?? [])
   .flatMap(({ path }) => {
-    const key = `${site === 'admin' ? '/admin/' : site === 'listening' ? '/offline-player/' : '/'}${path}`;
+    const key = `${site === 'admin' ? '/admin/' : site === 'listening' ? '/offline-player/' : '/'}${encodeURI(path)}`;
     const directory = path.endsWith('index.html') ? key.slice(0, -'index.html'.length) : null;
     return [key, ...(directory === null ? [] : [directory, ...(directory === '/' ? [] : [directory.slice(0, -1)])])];
   }))].sort();
@@ -165,7 +171,10 @@ export const createDelivery = (config, aws = execute, generation = () => readGen
     call('s3', 'sync', root, `s3://${config.releaseBucket}/releases/${id}/${site}/`, '--only-show-errors');
     return entry;
   };
-  const routeHistory = () => mergeRoutes(current()?.routeHistory, read('pending.json')?.target?.routeHistory);
+  const routeHistory = () => {
+    const pending = read('pending.json');
+    return mergeRoutes(current()?.routeHistory, pending ? validateManifest(pending.target).routeHistory : undefined);
+  };
   const transfer = (site, root, redirects, unchanged) => {
     if (site === 'listening') {
       const destination = `s3://${config.adminBucket}/offline-player/`;
@@ -187,7 +196,7 @@ export const createDelivery = (config, aws = execute, generation = () => readGen
     call('s3', 'sync', root, destination, '--exclude', '_astro/*',
       ...aliases.flatMap(({ key }) => ['--exclude', key]), '--delete', '--cache-control', cache, '--only-show-errors');
     for (const { key, slug } of aliases) {
-      if (!unchanged.has(key)) call('s3', 'cp', join(root, key), destination + key, '--metadata', 'public-slug=' + slug,
+      if (!unchanged.has(key)) call('s3', 'cp', join(root, key), destination + key, '--metadata', 'public-slug=' + encodeURIComponent(slug),
         '--content-type', 'text/html; charset=utf-8', '--cache-control', cache, '--only-show-errors');
     }
     // Old content-hashed assets remain so already-open documents keep working.
@@ -201,13 +210,13 @@ export const createDelivery = (config, aws = execute, generation = () => readGen
       call('cloudfront', 'wait', 'invalidation-completed', '--distribution-id', config.distributionId, '--id', result.Invalidation.Id);
     });
   };
-  const complete = (previous, record, sites, roots, id) => {
+  const complete = (previous, record, sites, roots, id, restore = false) => {
     assert.ok(record.version >= 2, 'Legacy artifacts have no public data generation; rebuild current data');
     const requireCurrentData = () => assert.equal(validateGeneration(generation()), record.public.generation,
       'Public data changed; rebuild current data (use recover when pending exists)');
     requireCurrentData();
     const redirects = redirectFiles(record.public);
-    const previousAliases = new Set(previous?.public?.redirects ? redirectFiles(previous.public).map(({key}) => key) : []);
+    const previousAliases = new Set(!restore && previous?.public?.redirects ? redirectFiles(previous.public).map(({key}) => key) : []);
     const previousHashes = new Map(previous?.public?.files.map(file => [file.path, file.sha256]));
     const unchanged = new Set(record.public.files.filter(file => previousAliases.has(file.path)
       && previousHashes.get(file.path) === file.sha256).map(file => file.path));
@@ -254,7 +263,7 @@ export const createDelivery = (config, aws = execute, generation = () => readGen
     const history = mergeRoutes(routeHistory(), redirects);
     const record = validateManifest({ listening: previous?.listening ?? null, ...previous, ...entries, routeHistory: history,
       public: { ...entries.public, ...(redirects && { redirects }), generation: buildMetadata.generation,
-        ...(buildMetadata.content && { content: buildMetadata.content }) }, version: 3, deliveredAt: new Date().toISOString() });
+        ...(buildMetadata.content && { content: buildMetadata.content }) }, version: 4, deliveredAt: new Date().toISOString() });
     for (const {key, slug} of redirectFiles(record.public)) {
       const section = key.split('/')[0];
       assert.ok(readFileSync(join(roots.public, key), 'utf8').includes('content="0;url=/' + section + '/' + slug + '/"'),
@@ -270,7 +279,11 @@ export const createDelivery = (config, aws = execute, generation = () => readGen
     assert.equal(validateGeneration(generation()), record.public.generation, 'Archived public data is obsolete; rebuild current data');
     ['public', 'admin'].forEach((site) => assert.ok(record[site].files.some((file) => file.path === '404.html'),
       `Archived ${site} has no 404.html; deploy a build with static error pages`));
+    // Keep the v4 guard even when the archived source predates route reservations.
     record.routeHistory = mergeRoutes(routeHistory(), record.routeHistory);
+    record.version = 4;
+    record.listening ??= null;
+    validateManifest(record);
     const previous = current();
     const pending = read('pending.json');
     const roots = Object.fromEntries(['public', 'admin', 'listening'].map((site) => {
@@ -285,7 +298,7 @@ export const createDelivery = (config, aws = execute, generation = () => readGen
     }));
     // A failed target may have introduced cached paths absent from current.json.
     const invalidatedPrevious = affectedPrevious(previous, pending);
-    return complete(invalidatedPrevious, record, ['public', 'admin', 'listening'], roots, id);
+    return complete(invalidatedPrevious, record, ['public', 'admin', 'listening'], roots, id, true);
   };
   const status = () => {
     const savedGeneration = validateGeneration(generation());

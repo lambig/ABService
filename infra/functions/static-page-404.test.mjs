@@ -133,7 +133,10 @@ test('only a live UUID document redirects within its own section; removal restor
       assert.equal(result.body, '');
       assert.equal((await response(uri, method, '404', 'demo-12')).status, '404');
     }
-    for (const slug of ['../another', 'page', id, '//example.test', 'bad\npath']) {
+    const japanese = encodeURIComponent('音けっと-2026-05-01');
+    const moved = await response(uri, 'GET', '200', japanese);
+    assert.equal(moved.headers.location[0].value, '/' + section + '/' + japanese + '/');
+    for (const slug of ['%2F', 'demo%0A', '%', '../another', 'page', id, '//example.test', 'bad\npath']) {
       assert.equal((await response(uri, 'GET', '200', slug)).status, '200');
     }
     assert.equal((await response('/admin' + uri, 'GET', '200', 'demo')).status, '200');
