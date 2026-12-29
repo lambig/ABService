@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { changed, needsPublication, readContent } from './public-content.mjs';
+import { changed, needsPublication, publicationTarget, readContent } from './public-content.mjs';
 import { actions, relay } from './listener/relay.mjs';
 
 const origin = 'https://public.example.test';
@@ -114,4 +114,100 @@ test('only the fixed main workflow is requested, without forwarding data or foll
     return Response.json({ status: 'completed' });
   });
   assert.equal(await client.finished(await client.dispatch()), true);
+});
+
+test('comparison across five consecutive edits consumes the last commit without another wake', async () => {
+  const { state, request } = fixture();
+  const active = { generation: id, content: await readContent(origin, request) };
+  state.generation = next;
+  let edits = 0;
+  let sent = 0;
+  const wake = relay({
+    log: () => {}, sleep: async () => assert.fail('edits are not failures'),
+    needed: () => publicationTarget(origin, active, async (url, options) => {
+      const result = await request(url, options);
+      if (url.pathname.endsWith('site-contents') && edits < 5) {
+        state.site = [{ key: 'site.name', content: String(++edits) }];
+        state.generation = next.slice(0, -1) + edits;
+        void wake();
+      }
+      return result;
+    }),
+    dispatch: async () => ++sent,
+    finished: async () => {
+      active.generation = state.generation;
+      return true;
+    },
+  });
+  await wake();
+  assert.equal(edits, 5);
+  assert.equal(sent, 1);
+  assert.equal(active.generation, state.generation);
+});
+
+test('six successive deliveries each start immediately even within one drain', async () => {
+  const { state, request } = fixture();
+  const active = { generation: id, content: await readContent(origin, request) };
+  let sent = 0;
+  const edit = () => {
+    state.generation = next.slice(0, -1) + sent;
+    state.article.tags = [String(sent)];
+  };
+  const waits = [];
+  const wake = relay({
+    log: () => {}, sleep: async ms => waits.push(ms),
+    needed: () => publicationTarget(origin, active, request),
+    dispatch: async () => ++sent,
+    finished: async () => {
+      active.generation = state.generation;
+      active.content = await readContent(origin, request);
+      if (sent < 6) {
+        edit();
+        void wake();
+      }
+      return true;
+    },
+  });
+  edit();
+  await wake();
+  assert.equal(sent, 6);
+  assert.deepEqual(waits, []);
+});
+
+test('in-progress responses reset consecutive lookup failures without resending', async () => {
+  let checks = 0;
+  let sent = 0;
+  let reconciled = false;
+  const wake = relay({
+    log: () => {}, sleep: async () => {},
+    needed: async () => {
+      if (checks === 12) reconciled = true;
+      return !reconciled;
+    },
+    dispatch: async () => ++sent,
+    finished: async () => {
+      if (++checks % 2) throw Error('transient');
+      return checks === 12;
+    },
+  });
+  await wake();
+  assert.equal(reconciled, true);
+  assert.equal(sent, 1);
+});
+
+test('unchanged public content bounds retries even if draft generations advance', async () => {
+  const { state, request } = fixture();
+  const active = { generation: id, content: await readContent(origin, request) };
+  state.article.tags = ['outstanding'];
+  let sent = 0;
+  const wake = relay({
+    log: () => {}, sleep: async () => {},
+    needed: () => {
+      state.generation = next.slice(0, -1) + sent;
+      return publicationTarget(origin, active, request);
+    },
+    dispatch: async () => ++sent, finished: async () => true,
+  });
+  await wake();
+  assert.equal(sent, 5);
 });

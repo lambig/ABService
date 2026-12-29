@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { needsPublication } from '../public-content.mjs';
+import { GenerationChanged, publicationTarget } from '../public-content.mjs';
 import { validateManifest } from '../frontend.mjs';
 
 export const actions = (repo, token, request = fetch) => {
@@ -35,33 +35,60 @@ export const relay = ({ needed, dispatch, finished, sleep = wait, log = console.
   let dirty;
   let run;
   const drain = async () => {
+    let previous;
     let attempts = 0;
     let failures = 0;
+    let recheck = false;
     for (;;) {
       dirty = false;
       try {
         if (run) {
-          while (!await finished(run)) await sleep(15000);
+          const completed = await finished(run);
+          failures = 0;
+          if (!completed) {
+            await sleep(15000);
+            continue;
+          }
           run = undefined;
+          recheck = true;
         }
-        if (!await needed()) {
+        const target = await needed();
+        if (!target) {
           if (dirty) continue;
           return;
         }
+        if (target !== previous) {
+          previous = target;
+          attempts = 0;
+        }
+        failures = 0;
         if (attempts >= 5) {
           log('Public change still outstanding; inspect delivery and restart the listener');
-          break;
+          return;
         }
-        if (attempts && !failures) await sleep(1000 * 2 ** attempts);
-        run = await dispatch();
-        failures = 0;
-        log(`Requested public rebuild, run ${run}`);
+        if (recheck && attempts) {
+          recheck = false;
+          await sleep(1000 * 2 ** attempts);
+          continue;
+        }
+        recheck = false;
         attempts++;
-      } catch {
+        try {
+          run = await dispatch();
+          log(`Requested public rebuild, run ${run}`);
+        } catch {
+          log('Public change request not confirmed; checking delivery');
+        }
+        if (!run && attempts < 5) await sleep(1000 * 2 ** attempts);
+      } catch (error) {
+        if (error instanceof GenerationChanged) {
+          failures = 0;
+          continue;
+        }
         // Never log credentials, API bodies or CLI diagnostics.
         if (++failures >= 5) {
           log('Cannot confirm public delivery; inspect pending state and restart the listener');
-          break;
+          return;
         }
         log('Public change check failed; retrying');
         await sleep(1000 * 2 ** failures);
@@ -91,7 +118,7 @@ export const production = env => {
       assert.equal(pending.KeyCount, 0, 'Delivery in progress or awaiting recovery');
       const active = validateManifest(await aws('s3', 'cp', `s3://${bucket}/current.json`, '-', '--only-show-errors'));
       assert.ok(active.public.content, 'Missing initial baseline');
-      return needsPublication(api.origin, active.public);
+      return publicationTarget(api.origin, active.public);
     },
   });
 };

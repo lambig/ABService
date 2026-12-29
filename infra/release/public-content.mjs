@@ -67,11 +67,24 @@ export const changed = (previous, latest, now = Date.now()) => {
   return digest(visible(previous)) !== digest(visible(latest)) || previous.hash !== latest.hash;
 };
 
-export const needsPublication = async (base, active, request = fetch) => {
-  if (!active?.content) return false;
+export class GenerationChanged extends Error {}
+
+// The key identifies the outstanding content relative to the completed delivery.
+// A draft changes the DB generation without changing that key.
+export const publicationTarget = async (base, active, request = fetch) => {
+  if (!active?.content) return null;
   const before = await readGeneration(base, request);
-  if (before === active.generation) return false;
-  const latest = await readContent(base, request);
-  assert.equal(await readGeneration(base, request), before, 'Public data changed during comparison');
-  return changed(active.content, latest);
+  if (before === active.generation) return null;
+  let latest;
+  try {
+    latest = await readContent(base, request);
+  } finally {
+    // A concurrent withdrawal can also make a previously listed detail return 404.
+    if (await readGeneration(base, request) !== before) {
+      throw new GenerationChanged('Public data changed during comparison');
+    }
+  }
+  return changed(active.content, latest) ? digest([active.generation, latest]) : null;
 };
+
+export const needsPublication = async (...args) => Boolean(await publicationTarget(...args));
