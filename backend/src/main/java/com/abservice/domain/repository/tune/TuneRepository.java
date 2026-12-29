@@ -24,6 +24,8 @@ public interface TuneRepository extends Repository<Tune, Tune.Id> {
             boolean published,
             @Nullable Integer revision);
 
+    Uni<Void> deleteAtRevision(Tune.Id id, @Nullable Integer revision);
+
     Uni<Tune> insertWithScore(Tune tune, @Nullable String score);
 
     Uni<Tune> replaceWithScore(

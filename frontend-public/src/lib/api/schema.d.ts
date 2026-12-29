@@ -6653,7 +6653,9 @@ export interface paths {
         /** Delete */
         delete: {
             parameters: {
-                query?: never;
+                query: {
+                    revision: number;
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -8036,7 +8038,7 @@ export interface components {
             defaultTempo?: number;
             scoreAbc?: string;
             /** Format: int32 */
-            expectedRevision?: number;
+            expectedRevision: number;
         };
         UpdateTuneResponse: {
             tuneId: string;

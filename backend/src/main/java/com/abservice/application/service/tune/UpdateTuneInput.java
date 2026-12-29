@@ -1,5 +1,9 @@
 package com.abservice.application.service.tune;
 
+import java.util.Optional;
+import java.util.List;
+import com.abservice.domain.model.policy.Policies;
+import com.abservice.lib.ErrorResult;
 import com.abservice.application.service.CommandService;
 import com.abservice.application.service.InputPolicy;
 import com.abservice.domain.model.policy.Policy;
@@ -84,7 +88,24 @@ public record UpdateTuneInput(
     }
 
     private Result<Tune.Id> requested() {
-        return Tune.Id.fromInput(tuneId())
-                .withErrorField("tuneId");
+        return requested(tuneId(), expectedRevision());
+    }
+
+    static Result<Tune.Id> requested(@Nullable String tuneId, @Nullable Integer revision) {
+        final var id = Tune.Id.fromInput(tuneId)
+                .mapErrorFields(field -> "tuneId");
+        return Policies.combine(List.of(id, revision(revision)), id::resolve);
+    }
+
+    private static Result<Integer> revision(@Nullable Integer value) {
+        return Optional.ofNullable(value)
+                .filter(number -> number >= 0)
+                .map(Result::success)
+                .orElseGet(
+                        () -> Result.failure(
+                                new ErrorResult(
+                                        "expectedRevision",
+                                        "確認した曲の版を指定してください。",
+                                        "TUNE_EXPECTED_REVISION_REQUIRED")));
     }
 }

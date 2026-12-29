@@ -88,7 +88,8 @@ try {
     'Withdrawn tune links and notation must disappear');
   console.log('Public generation acceptance passed: real save -> checked Astro build -> concurrent save rejected -> withdrawal and linked article removed.');
 } finally {
-  await writeTune('/' + tuneId, 'DELETE');
+  const current = await (await writeTune('/' + tuneId, 'GET')).json();
+  await writeTune('/' + tuneId + '?revision=' + current.revision, 'DELETE');
   await deleteArticle(articleId);
   await deleteAlbum(albumId);
 }

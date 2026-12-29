@@ -25,7 +25,6 @@ public record SetTunePublicationInput(@Nullable String tuneId,
     }
 
     Result<Tune.Id> parsed() {
-        return Tune.Id.fromInput(tuneId())
-                .mapErrorFields(field -> "tuneId");
+        return UpdateTuneInput.requested(tuneId(), expectedRevision());
     }
 }

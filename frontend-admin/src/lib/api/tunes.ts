@@ -26,8 +26,8 @@ export const changePublication = (session: AdminSession, tune: Tune) =>
     `${path(tune.tuneId)}/${tune.published ? 'unpublish' : 'publish'}?revision=${String(tune.revision)}`,
     session,
   );
-export const deleteTune = (session: AdminSession, id: string) =>
-  requestNoContent('DELETE', path(id), session);
+export const deleteTune = (session: AdminSession, tune: Tune) =>
+  requestNoContent('DELETE', `${path(tune.tuneId)}?revision=${String(tune.revision)}`, session);
 export const textFields = [
   ['tuneType', 'タイプ'],
   ['defaultKey', 'キー'],

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { renderAbc } from 'abcjs';
 
-  const { source }: { source: string } = $props();
+  const { source, onRendered }: { source: string; onRendered: (value: string) => void } = $props();
 
   let invalid = $state(false);
 
@@ -13,13 +13,18 @@
         try {
           const tunes = renderAbc(target, abc, {
             responsive: 'resize',
+            add_classes: true,
             staffwidth: narrow ? 340 : 760,
             wrap: { preferredMeasuresPerLine: narrow ? 2 : 4, minSpacing: 1.7, maxSpacing: 2.7 },
           });
-          invalid = (tunes[0].warnings?.length ?? 0) > 0;
+          invalid = [
+            (tunes[0].warnings?.length ?? 0) > 0,
+            target.querySelector('.abcjs-notehead') === null,
+          ].some(Boolean);
         } catch {
           invalid = true;
         }
+        onRendered(invalid ? '' : abc);
       }, 200);
       return () => {
         clearTimeout(timer);

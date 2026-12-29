@@ -14,7 +14,7 @@ test('作品なしで曲を登録・公開し、検索から訂正して非公�
   await page.getByLabel('種別').selectOption('ARRANGEMENT');
   await button('保存').click();
   await expect(page.getByRole('alert')).toBeVisible();
-  await page.locator('input[name="originalWorkTitle"]').fill('Original Reel');
+  await page.locator('[name="originalWorkTitle"]').fill('Original Reel');
   await page.getByLabel('キー', { exact: true }).fill('D');
   await button('保存').click();
   await expect(page.getByText('非公開', { exact: true })).toBeVisible();
@@ -24,7 +24,17 @@ test('作品なしで曲を登録・公開し、検索から訂正して非公�
   await button('詳細・訂正').click();
   const score = 'X:1\nM:4/4\nL:1/8\nK:D\nDEFG A2 A2 | BAGF E2 D2 |]';
   const abc = page.getByLabel('代表譜（ABC記譜）');
+  await abc.fill('M:4/4\nL:1/8\nK:D\nC:| DEFG |');
+  await expect(page.getByText(/譜面を正しく読み取れません/)).toBeVisible();
+  await expect(button('保存')).toBeDisabled();
+  await abc.fill('M:4/4\nL:1/8\nK:D\nC :| DEFG |');
+  await expect(page.locator('[data-preview] .abcjs-notehead')).toHaveCount(5);
+  await abc.fill('M:4/4\nL:1/8\nK:D\nD5 E3 |]');
+  await expect(page.getByText(/譜面を正しく読み取れません/)).toBeVisible();
+  await expect(button('保存')).toBeDisabled();
   await abc.fill(score);
+  await page.getByLabel('原曲のクレジット').fill('A\nB');
+  await page.getByLabel('テンポ（BPM）').fill('120');
   await expect(page.locator('[data-preview] svg').first()).toBeVisible();
   await button('保存').click();
   await button('公開する').click();
@@ -42,9 +52,28 @@ test('作品なしで曲を登録・公開し、検索から訂正して非公�
   await expect(page.getByLabel('種別')).toHaveValue('ARRANGEMENT');
   await expect(page.getByLabel('キー', { exact: true })).toHaveValue('D');
   await page.getByLabel('曲名', { exact: true }).fill(title + ' II');
+  await page.getByLabel('テンポ（BPM）').fill('111');
+  const endpoint = `${stack.backendBaseUrl}/api/v1/tunes/*`;
+  await page.route(endpoint, (route) =>
+    route.continue({
+      headers: { ...route.request().headers(), authorization: 'Bearer e2e-invalid-token' },
+    }),
+  );
+  await button('保存').click();
+  await expect(page.getByLabel('管理APIの鍵')).toBeVisible();
+  await page.unroute(endpoint);
+  await page.getByLabel('管理APIの鍵').fill(stack.adminApiKey);
+  await button('開く').click();
+  await expect(page.getByLabel('曲名', { exact: true })).toHaveValue(title + ' II');
+  await expect(page.getByLabel('テンポ（BPM）')).toHaveValue('111');
+  await expect(abc).toHaveValue(score.replace('DEFG', 'GFED'));
   await button('保存').click();
   await expect(page.getByText(title + ' II', { exact: true })).toBeVisible();
   await captureWhole(page, 'admin-tune-published');
+  await button('詳細・訂正').click();
+  await expect(page.getByLabel('原曲のクレジット')).toHaveValue('A\nB');
+  await expect(page.getByLabel('テンポ（BPM）')).toHaveValue('111');
+  await button('戻る').click();
   await button('非公開にする').click();
   await button('非公開を確定').click();
   await expect(page.getByText('非公開', { exact: true })).toBeVisible();

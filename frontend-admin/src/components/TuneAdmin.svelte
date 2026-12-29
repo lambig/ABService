@@ -27,6 +27,14 @@
   const isDraft = (tune: Tune) => (tune.published ? false : true);
   const example = 'X:1\nM:4/4\nL:1/8\nK:D\nDEFG A2 A2 | BAGF E2 D2 |]';
   let abc = $state('');
+  const emptyDraft = () => ({ title: '', tuneKind: 'TRAD', tempo: undefined, text: {} });
+  let draft = $state<{
+    title: string;
+    tuneKind: string;
+    tempo: number | undefined;
+    text: Record<string, string>;
+  }>(emptyDraft());
+  let rendered = $state('');
   let selected = $state<Tune | null>(null);
   let mode = $state<'list' | 'edit' | 'delete' | 'publication'>('list');
   let originalError = $state('');
@@ -34,6 +42,9 @@
   const close = (): void => {
     mode = 'list';
     selected = null;
+    abc = '';
+    draft = emptyDraft();
+    rendered = '';
     error = null;
     originalError = '';
   };
@@ -42,6 +53,13 @@
     mode = next;
     selected = tune;
     abc = tune?.scoreAbc ?? '';
+    rendered = '';
+    draft = {
+      title: tune?.title ?? '',
+      tuneKind: tune?.tuneKind ?? 'TRAD',
+      tempo: tune?.defaultTempo ?? undefined,
+      text: Object.fromEntries(textFields.map(([key]) => [key, tune?.[key] ?? ''])),
+    };
     notice = '';
   };
   const run = async <T,>(
@@ -64,7 +82,7 @@
           ? '再認証してください。'
           : failure === null
             ? null
-            : mode !== 'delete' && failure.status === 409
+            : failure.problem?.type === 'urn:abservice:error:CONFLICTING_UPDATE'
               ? '別の操作で曲が変わりました。入力内容を控え、検索し直して最新の内容を確認してください。'
               : mode === 'delete' && failure.status === 409
                 ? '削除できません。参照している作品から先に紐付けを外してください。'
@@ -102,20 +120,17 @@
     current: AdminSession,
   ): void => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const value = (key: string): string => {
-      const raw = form.get(key);
-      return typeof raw === 'string' ? raw : '';
-    };
-    const tempo = value('defaultTempo');
     const fields: TuneFields = {
-      title: value('title'),
-      tuneKind: value('tuneKind'),
-      ...(abc.trim() === '' ? {} : { scoreAbc: abc.trim() }),
+      title: draft.title,
+      tuneKind: draft.tuneKind,
+      ...(abc.trim() === '' ? {} : { scoreAbc: abc }),
       ...Object.fromEntries(
-        textFields.flatMap(([key]) => (value(key).trim() === '' ? [] : [[key, value(key)]])),
+        textFields.flatMap(([key]) => {
+          const value = draft.text[key] ?? '';
+          return value === '' && selected?.[key] !== '' ? [] : [[key, value]];
+        }),
       ),
-      ...(tempo === '' ? {} : { defaultTempo: Number(tempo) }),
+      ...(draft.tempo === undefined ? {} : { defaultTempo: draft.tempo }),
     };
     const id = selected?.tuneId ?? null;
     void run(
@@ -257,19 +272,20 @@
         }}
       >
         <label
-          >曲名<input class={field} required name="title" value={selected?.title ?? ''} /></label
+          >曲名<textarea rows="1" class={field} required name="title" bind:value={draft.title}
+          ></textarea></label
         >
         <label
-          >種別<select name="tuneKind" class={field}>
+          >種別<select name="tuneKind" class={field} bind:value={draft.tuneKind}>
             {#each ['TRAD', 'ORIGINAL', 'ARRANGEMENT'] as kind (kind)}
-              <option value={kind} selected={kind === (selected?.tuneKind ?? 'TRAD')}>{kind}</option
-              >
+              <option value={kind}>{kind}</option>
             {/each}
           </select></label
         >
         {#each textFields as [key, label] (key)}
           <label
-            >{label}<input name={key} class={field} value={selected?.[key] ?? ''} />
+            >{label}<textarea rows="1" name={key} class={field} bind:value={draft.text[key]}
+            ></textarea>
             {#if key === 'originalWorkTitle'}<span class="text-muted-foreground text-sm"
                 >ARRANGEMENT の場合は必須です。</span
               >
@@ -282,7 +298,7 @@
             class={field}
             type="number"
             name="defaultTempo"
-            value={selected?.defaultTempo ?? ''}
+            bind:value={draft.tempo}
           /></label
         >
         <section class="min-w-0 space-y-2 sm:col-span-2">
@@ -302,14 +318,19 @@
             {selected?.published
               ? '譜面を外すには先に非公開にしてください。'
               : '譜面なしで保存できます。公開には代表譜が必要です。'}
-            M（拍子）、L（単位音長）、K（調）、単旋律の順に入力してください。譜面の調は上のキーとは個別に保存します。
+            M（拍子）、L（単位音長）、K（調）、単旋律の順に入力してください。譜面の調は上のキーとは個別に保存します。全体8192文字、旋律は各行256文字・音符1つ以上、調号は7個まで。音価は全音符から64分音符まで（付点は1つまで）。行頭の音符と反復終端は「C
+            :|」のように空けます。
           </p>
-          {#if abc.trim()}<ScorePreview source={abc.trim()} />{/if}
+          {#if abc.trim()}<ScorePreview
+              source={abc}
+              onRendered={(value: string) => {
+                rendered = value;
+              }}
+            />{/if}
         </section>
         <div class="flex gap-3 sm:col-span-2">
-          <Button type="submit">保存</Button><Button type="button" variant="outline" onclick={close}
-            >戻る</Button
-          >
+          <Button type="submit" disabled={abc.trim() !== '' && rendered !== abc}>保存</Button
+          ><Button type="button" variant="outline" onclick={close}>戻る</Button>
         </div>
       </form>
     {:else if selected !== null}
@@ -332,7 +353,12 @@
       </p>
       {#if mode === 'publication' && isDraft(tune)}
         {#if tune.scoreAbc}
-          <ScorePreview source={tune.scoreAbc} />
+          <ScorePreview
+            source={tune.scoreAbc}
+            onRendered={(value: string) => {
+              rendered = value;
+            }}
+          />
         {:else}
           <p class="text-destructive">「詳細・訂正」で代表譜を保存してから公開してください。</p>
         {/if}
@@ -345,7 +371,7 @@
             onclick={() =>
               void run(
                 current,
-                () => deleteTune(current, tune.tuneId),
+                () => deleteTune(current, tune),
                 () => {
                   finished(current, '削除しました。');
                 },
@@ -354,7 +380,7 @@
         {:else}
           <Button
             type="button"
-            disabled={isDraft(tune) && tune.scoreAbc === null}
+            disabled={isDraft(tune) && rendered !== tune.scoreAbc}
             onclick={() =>
               void run(
                 current,

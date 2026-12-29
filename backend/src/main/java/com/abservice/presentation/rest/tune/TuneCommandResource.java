@@ -164,13 +164,16 @@ public class TuneCommandResource {
      *
      * @param id
      *            削除対象のチューンID
+     * @param revision
+     *            確認した版
      * @return 204 No Content
      */
     @DELETE
     @Path("/{id}")
     @Executes(DeleteTuneService.class)
-    public Uni<Void> delete(@PathParam("id") String id) {
-        return deleteTuneService.execute(new DeleteTuneInput(id))
+    public Uni<Void> delete(@PathParam("id") String id,
+            @Parameter(required = true) @QueryParam("revision") @Nullable Integer revision) {
+        return deleteTuneService.execute(new DeleteTuneInput(id, revision))
                 .replaceWithVoid();
     }
 

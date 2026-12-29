@@ -73,7 +73,9 @@ class TuneRestIntegrationTest {
                 .post("/api/v1/tunes").then().statusCode(201).extract().path("tuneId");
 
         authorized().contentType(ContentType.JSON)
-                .body("{\"title\":\"更新後タイトル\",\"tuneKind\":\"ORIGINAL\",\"defaultComposerCredit\":\"新作曲者\"}")
+                .body("""
+                        {"title":"更新後タイトル","tuneKind":"ORIGINAL","defaultComposerCredit":"新作曲者","expectedRevision":0}
+                        """)
                 .when().put("/api/v1/tunes/" + tuneId).then().statusCode(200).body("tuneId", equalTo(tuneId))
                 .body("title", equalTo("更新後タイトル")).body("tuneKind", equalTo("ORIGINAL"));
 
@@ -84,7 +86,8 @@ class TuneRestIntegrationTest {
     @Test
     @DisplayName("存在しないIDの更新は404 problem+jsonを返す")
     void updateNotFound() {
-        authorized().contentType(ContentType.JSON).body("{\"title\":\"タイトル\",\"tuneKind\":\"TRAD\"}").when()
+        authorized().contentType(ContentType.JSON)
+                .body("{\"title\":\"タイトル\",\"tuneKind\":\"TRAD\",\"expectedRevision\":0}").when()
                 .put("/api/v1/tunes/" + UUID.randomUUID()).then().statusCode(404)
                 .contentType("application/problem+json")
                 .body("type", equalTo("urn:abservice:error:ENTITY_NOT_FOUND"));
@@ -97,7 +100,8 @@ class TuneRestIntegrationTest {
                 .body("{\"title\":\"タイトル\",\"tuneKind\":\"TRAD\"}").when().post("/api/v1/tunes").then()
                 .statusCode(201).extract().path("tuneId");
 
-        authorized().contentType(ContentType.JSON).body("{\"title\":\"   \",\"tuneKind\":\"TRAD\"}").when()
+        authorized().contentType(ContentType.JSON)
+                .body("{\"title\":\"   \",\"tuneKind\":\"TRAD\",\"expectedRevision\":0}").when()
                 .put("/api/v1/tunes/" + tuneId).then().statusCode(400).contentType("application/problem+json")
                 .body("type", equalTo("urn:abservice:error:VALIDATION_ERROR"))
                 .body("errors[0].field", equalTo("title"));
@@ -110,7 +114,7 @@ class TuneRestIntegrationTest {
                 .body("{\"title\":\"削除対象\",\"tuneKind\":\"TRAD\"}")
                 .when().post("/api/v1/tunes").then().statusCode(201).extract().path("tuneId");
 
-        authorized().when().delete("/api/v1/tunes/" + tuneId).then().statusCode(204);
+        authorized().queryParam("revision", 0).when().delete("/api/v1/tunes/" + tuneId).then().statusCode(204);
 
         authorized().when().get("/api/v1/tunes/" + tuneId).then().statusCode(404);
     }
@@ -122,9 +126,10 @@ class TuneRestIntegrationTest {
                 .body("{\"title\":\"べき等確認\",\"tuneKind\":\"TRAD\"}").when().post("/api/v1/tunes").then()
                 .statusCode(201).extract().path("tuneId");
 
-        authorized().when().delete("/api/v1/tunes/" + tuneId).then().statusCode(204);
-        authorized().when().delete("/api/v1/tunes/" + tuneId).then().statusCode(204);
-        authorized().when().delete("/api/v1/tunes/" + UUID.randomUUID()).then().statusCode(204);
+        authorized().queryParam("revision", 0).when().delete("/api/v1/tunes/" + tuneId).then().statusCode(204);
+        authorized().queryParam("revision", 0).when().delete("/api/v1/tunes/" + tuneId).then().statusCode(204);
+        authorized().queryParam("revision", 0).when().delete("/api/v1/tunes/" + UUID.randomUUID()).then()
+                .statusCode(204);
     }
 
     @Test
@@ -215,6 +220,14 @@ class TuneRestIntegrationTest {
         given().get(catalog).then().body("items[0].scoreAbc", equalTo(score));
         authorized().contentType(ContentType.JSON).body(fields).put(item).then().statusCode(409);
         authorized().contentType(ContentType.JSON).body(body).put(item).then().statusCode(400);
+        authorized().contentType(ContentType.JSON).body("""
+                {"title":"Example","tuneKind":"TRAD","expectedRevision":1}
+                """).put(item).then().statusCode(409);
+        authorized().contentType(ContentType.JSON).body("""
+                {"title":"Example","tuneKind":"TRAD","expectedRevision":2}
+                """).put(item).then().statusCode(400).body("errors[0].field", equalTo("scoreAbc"));
+        authorized().delete(item + "?revision=1").then().statusCode(409)
+                .body("type", equalTo("urn:abservice:error:CONFLICTING_UPDATE"));
         final String corrected = score.replace("DEFG", "GFED");
         authorized().contentType(ContentType.JSON).body(
                 Map.of(
@@ -232,7 +245,63 @@ class TuneRestIntegrationTest {
         authorized().post(item + "/unpublish?revision=3").then().statusCode(200).body("published", equalTo(false));
         given().get(catalog).then().statusCode(200).body("items", empty()).body("totalElements", equalTo(0));
         authorized().get(item).then().statusCode(200).body("published", equalTo(false));
-        authorized().post(path + "/" + UUID.randomUUID() + "/publish").then().statusCode(404);
+        authorized().post(path + "/" + UUID.randomUUID() + "/publish?revision=0").then().statusCode(404);
+    }
+
+    @Test
+    @DisplayName("譜面のない下書きでも更新・削除に確認した版が必要")
+    void draftRevision() {
+        final String item = "/api/v1/tunes/" + createTune("Draft");
+        authorized().contentType(ContentType.JSON).body("""
+                {"title":"Changed","tuneKind":"TRAD"}
+                """).put(item).then().statusCode(400);
+        authorized().delete(item).then().statusCode(400);
+        authorized().post(item + "/publish").then().statusCode(400);
+        authorized().get(item).then().statusCode(200).body("title", equalTo("Draft"));
+    }
+
+    @Test
+    @DisplayName("描画時に音符が消える行と異なる音価になる譜面を登録・公開中の更新で拒む")
+    void renderableScore() {
+        final String path = "/api/v1/tunes";
+        final String header = "M:4/4\nL:1/8\nK:D\n";
+        final String valid = header + "C :| DEFG |";
+        final var fields = Map.of(
+                "title",
+                "Example",
+                "tuneKind",
+                "TRAD",
+                "scoreAbc",
+                valid);
+        final String id = authorized().contentType(ContentType.JSON).body(fields).post(path)
+                .then().statusCode(201).extract().path("tuneId");
+        final String item = path + "/" + id;
+        authorized().post(item + "/publish?revision=0").then().statusCode(200);
+        List.of("C:| DEFG |", "D5 E3 |]").forEach(line -> {
+            authorized().contentType(ContentType.JSON).body(
+                    Map.of(
+                            "title",
+                            "Example",
+                            "tuneKind",
+                            "TRAD",
+                            "scoreAbc",
+                            header + line))
+                    .post(path).then().statusCode(400)
+                    .body("errors[0].field", equalTo("scoreAbc"));
+            authorized().contentType(ContentType.JSON).body(
+                    Map.of(
+                            "title",
+                            "Example",
+                            "tuneKind",
+                            "TRAD",
+                            "scoreAbc",
+                            header + line,
+                            "expectedRevision",
+                            1))
+                    .put(item).then().statusCode(400)
+                    .body("errors[0].field", equalTo("scoreAbc"));
+        });
+        authorized().get(item).then().statusCode(200).body("scoreAbc", equalTo(valid));
     }
 
     @Test
@@ -247,14 +316,14 @@ class TuneRestIntegrationTest {
         final String id = authorized().contentType(ContentType.JSON).body(body.replace("ARRANGEMENT", "TRAD"))
                 .post(path).then().statusCode(201).extract().path("tuneId");
         authorized().contentType(ContentType.JSON).body("""
-                {"title":"Example","tuneKind":"ARRANGEMENT","originalWorkTitle":"   "}
+                {"title":"Example","tuneKind":"ARRANGEMENT","originalWorkTitle":"   ","expectedRevision":0}
                 """).put(path + "/" + id).then().statusCode(400).body("errors[0].field", equalTo("originalWorkTitle"));
         authorized().get(path + "/" + id).then().statusCode(200).body("tuneKind", equalTo("TRAD"));
         authorized().contentType(ContentType.JSON).body("""
-                {"title":"Example","tuneKind":"ARRANGEMENT","originalWorkTitle":"Original"}
+                {"title":"Example","tuneKind":"ARRANGEMENT","originalWorkTitle":"Original","expectedRevision":0}
                 """).put(path + "/" + id).then().statusCode(200);
         authorized().contentType(ContentType.JSON).body("""
-                {"title":"Example","tuneKind":"ARRANGEMENT","originalWorkTitle":""}
+                {"title":"Example","tuneKind":"ARRANGEMENT","originalWorkTitle":"","expectedRevision":1}
                 """).put(path + "/" + id).then().statusCode(400).body("errors[0].field", equalTo("originalWorkTitle"));
         authorized().get(path + "/" + id).then().statusCode(200).body("originalWorkTitle", equalTo("Original"));
     }

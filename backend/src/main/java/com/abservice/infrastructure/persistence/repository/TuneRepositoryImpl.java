@@ -57,11 +57,19 @@ public class TuneRepositoryImpl implements TuneRepository {
             TuneTableRecord entity,
             boolean published,
             @Nullable Integer revision) {
-        TuneScore.validate(entity.getScoreAbc(), published)
-                .resolve(ValidationException::new);
         return Objects.equals(revision, entity.getVersion())
-                ? dataSource.persistAndFlush(entity.setPublished(published))
+                ? applyPublication(entity, published)
                 : stale();
+    }
+
+    private Uni<TuneTableRecord> applyPublication(TuneTableRecord entity, boolean published) {
+        TuneScore.validate(
+                published
+                        ? entity.getScoreAbc()
+                        : null,
+                published)
+                .resolve(ValidationException::new);
+        return dataSource.persistAndFlush(entity.setPublished(published));
     }
 
     private static <T> Uni<T> stale() {
@@ -97,18 +105,37 @@ public class TuneRepositoryImpl implements TuneRepository {
 
     private Uni<TuneTableRecord> replace(TuneTableRecord current, TuneTableRecord replacement,
             @Nullable String score, @Nullable Integer revision) {
+        return Objects.equals(revision, current.getVersion())
+                ? applyEdit(
+                        current,
+                        replacement,
+                        score)
+                : stale();
+    }
+
+    private Uni<TuneTableRecord> applyEdit(TuneTableRecord current, TuneTableRecord replacement,
+            @Nullable String score) {
         TuneScore.validate(score, current.isPublished())
                 .resolve(ValidationException::new);
-        return Optional.ofNullable(revision)
-                .map(current.getVersion()::equals)
-                .orElseGet(
-                        () -> Objects.isNull(
-                                Optional.ofNullable(score)
-                                        .orElse(current.getScoreAbc())))
-                                                ? dataSource.persistAndFlush(
-                                                        copyFields(current, replacement)
-                                                                .setScoreAbc(score))
-                                                : stale();
+        return dataSource.persistAndFlush(
+                copyFields(current, replacement)
+                        .setScoreAbc(score));
+    }
+
+    @Override
+    public Uni<Void> deleteAtRevision(Tune.Id id, @Nullable Integer revision) {
+        return dataSource.delete(
+                "domainId = ?1 and version = ?2",
+                id.value(),
+                revision)
+                .flatMap(
+                        count -> count == 0
+                                ? existsById(id)
+                                        .flatMap(
+                                                found -> found
+                                                        ? stale()
+                                                        : Uni.createFrom().voidItem())
+                                : Uni.createFrom().voidItem());
     }
 
     private static TuneTableRecord copyFields(TuneTableRecord current, TuneTableRecord replacement) {

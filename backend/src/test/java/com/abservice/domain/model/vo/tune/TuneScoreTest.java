@@ -19,9 +19,24 @@ class TuneScoreTest {
         assertThat(TuneScore.validate(HEADER + "|: \"Gm\"GA_Bc d2 z2 | ^F2 G2 A4 :|\n", true).resolve()).isTrue();
     }
 
+    @DisplayName("調号が七つの境界では旋法と主音の組合せを検査する")
+    @ParameterizedTest
+    @ValueSource(strings = {"Cb", "C#", "A#m", "Fblyd", "B#loc", "G#dor", "Dbmix"})
+    void supportedKeys(String key) {
+        assertThat(TuneScore.validate(HEADER.replace("Gdor", key) + "ABcd |", true).resolve()).isTrue();
+    }
+
+    @DisplayName("調号が七つを超えて別の調に化ける譜面は保存できない")
+    @ParameterizedTest
+    @ValueSource(strings = {"Fb", "B#", "G#maj", "Cbm", "D#mix", "Abphr"})
+    void unsupportedKeys(String key) {
+        assertThat(TuneScore.validate(HEADER.replace("Gdor", key) + "ABcd |", false).errors()).hasSize(1);
+    }
+
     @DisplayName("音符のない段、未対応の命令、複数曲は公開できない")
     @ParameterizedTest
-    @ValueSource(strings = {"", "  ", "z2 |", "xyz", "DEFG\nX:2\nK:C\nAB", "%%scale 0", "<script>", "A0"})
+    @ValueSource(strings = {"", "  ", "z2 |", "xyz", "DEFG\nX:2\nK:C\nAB", "%%scale 0", "<script>", "A0", "C:| DEFG |",
+            " C:|", "a:|", "D5 E3 |]", "D16", "D/16"})
     void rejectsUnrenderableScores(String body) {
         assertThat(TuneScore.validate(HEADER + body, true).errors()).hasSize(1);
     }
