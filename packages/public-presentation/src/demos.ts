@@ -27,7 +27,12 @@ const attach = (button: HTMLButtonElement, player: HTMLAudioElement, message: El
     player.hidden = false;
     button.hidden = true;
     player.focus();
-    void player.play().catch(failed);
+    // NOTE: 読み込み中の一時停止でも play は AbortError になるため、操作を維持し、実際の取得失敗は error で扱う。
+    void player.play().catch((reason: unknown) => {
+      const interrupted = typeof reason === "object" && reason !== null && "name" in reason && reason.name === "AbortError";
+      const handle = interrupted ? () => undefined : failed;
+      handle();
+    });
   });
   /* eslint-enable functional/immutable-data -- DOMの更新はここまで。 */
 };
