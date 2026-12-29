@@ -1,7 +1,20 @@
 import type { Page } from '@playwright/test';
 
 import { attributeOf } from './attributes.ts';
+import { acceptedCoverImage } from './cover-image.ts';
 import { expect } from './fixtures.ts';
+
+/** 既定画像や取得できないURLで通さず、シードしたジャケットの実体と照合する。 */
+export const expectJacketPreview = async (page: Page): Promise<void> => {
+  const image = await attributeOf(page.locator('meta[property="og:image"]'), 'content');
+  await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute('content', image);
+  const canonical = await attributeOf(page.locator('link[rel="canonical"]'), 'href');
+  const url = new URL(image);
+  expect(url.origin).toBe(new URL(canonical).origin);
+  const response = await page.request.get(url.pathname);
+  expect(response.ok()).toBe(true);
+  expect(await response.body()).toEqual(acceptedCoverImage.buffer);
+};
 
 /** 投稿先や端末には送らず、上下の各操作がブラウザに渡す値を検査する。 */
 export const expectPageShare = async (

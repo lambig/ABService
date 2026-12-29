@@ -13,7 +13,7 @@ import {
 import { coverImageAsset } from '../support/cover-image.ts';
 import { capture, captureFocused, captureWhole, clickWithEvidence } from '../support/evidence.ts';
 import { expect, test } from '../support/fixtures.ts';
-import { expectPageShare } from '../support/page-share.ts';
+import { expectJacketPreview, expectPageShare } from '../support/page-share.ts';
 
 /**
  * 公開サイトの作品（#123）のジャーニー。
@@ -315,6 +315,7 @@ test.describe('作品の詳細', () => {
     await card.click();
 
     await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'player');
+    await expectJacketPreview(page);
 
     const playerUrl = await page.locator('meta[name="twitter:player"]').getAttribute('content');
     expect(playerUrl).toContain(encodeURIComponent(showcase.audioUrl));
@@ -354,6 +355,10 @@ test.describe('作品の詳細', () => {
     );
     const previewImage = await attributeOf(page.locator('meta[property="og:image"]'), 'content');
     expect(previewImage).toContain(await attributeOf(bodyCover, 'src'));
+    await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute(
+      'content',
+      previewImage,
+    );
 
     await capture(page, '07-album-detail-without-audio');
     /*

@@ -3,18 +3,8 @@ import type { AlbumPresentation } from 'abservice-public-presentation';
 import { toEmbedUrl } from 'abservice-external-audio';
 
 /**
- * リンクプレビュー（#197 / #341）。
- *
- * <p>
- * 旧埋め込みを維持する作品だけ先頭の音源をプレイヤーカードにする。移行後・試聴終了後はカバー画像、無ければ
- * サイトの既定画像にする。**どのページも必ずどれかを持つ。** 層を分けて複数の `og:image` を並べると、
- * 読む側がどれを採るかで見え方が変わり、こちらからは決められない。
- * </p>
- *
- * <p>
- * 作品のページと、作品を紹介する記事のページは同じ扱いをする（参照先について同じ判断をするため）。
- * 作品を持たないページ（トップ・一覧・参照を持たない記事・404）は既定の画像になる。
- * </p>
+ * 作品詳細と単独紹介記事は、XとBlueskyに同じカバー画像を指定する（#756）。
+ * 旧プレイヤーカードでも画像を残す。作品を一つに絞れない場合や画像がない場合は既定画像を使う。
  */
 interface Props {
   /** プレビューの元になる作品。持たないページは省く */
@@ -38,15 +28,12 @@ const DEFAULT_IMAGE = '/og-default.png';
 const imageUrl = new URL(album?.coverImageUrl ?? DEFAULT_IMAGE, Astro.site).href;
 ---
 
+<meta property="og:image" content={imageUrl} />
+<meta name="twitter:image" content={imageUrl} />
+<meta name="twitter:card" content={playerUrl === null ? 'summary_large_image' : 'player'} />
 {
-  playerUrl === null ? (
+  playerUrl !== null && (
     <>
-      <meta property="og:image" content={imageUrl} />
-      <meta name="twitter:card" content="summary_large_image" />
-    </>
-  ) : (
-    <>
-      <meta name="twitter:card" content="player" />
       <meta name="twitter:player" content={playerUrl} />
       <meta name="twitter:player:width" content="435" />
       <meta name="twitter:player:height" content="166" />

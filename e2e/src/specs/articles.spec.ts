@@ -16,7 +16,7 @@ import {
 import { coverImageAsset } from '../support/cover-image.ts';
 import { capture, captureFocused, captureWhole, clickWithEvidence } from '../support/evidence.ts';
 import { expect, test } from '../support/fixtures.ts';
-import { expectPageShare } from '../support/page-share.ts';
+import { expectJacketPreview, expectPageShare } from '../support/page-share.ts';
 import { DEFAULT_PREVIEW_IMAGE } from '../support/site-marks.ts';
 
 /**
@@ -302,6 +302,7 @@ test.describe('記事の詳細', () => {
 
     /* 参照先の作品は外部音源を持つため、プレイヤーカードになる（#197） */
     await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'player');
+    await expectJacketPreview(page);
 
     const playerUrl = await page.locator('meta[name="twitter:player"]').getAttribute('content');
     expect(playerUrl).toContain(encodeURIComponent(showcase.audioUrl));
