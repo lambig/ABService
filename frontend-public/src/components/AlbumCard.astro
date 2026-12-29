@@ -21,7 +21,7 @@ const identifiers = [album.catalogNumber, album.isdn].filter((value) => value !=
 
 <a
   class="border-border hover:bg-muted/50 flex gap-4 rounded-md border p-4 transition-colors"
-  href={`/albums/${album.albumId}`}
+  href={`/albums/${album.slug}`}
 >
   {
     album.coverImageUrl ? (

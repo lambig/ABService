@@ -25,8 +25,10 @@ const checkedBuild = (generatePages = build) => buildPublic({ codeSha, publicRoo
   generation: generate, content: () => readContent(stack.backendBaseUrl), build: generatePages });
 const html = (path) => readFileSync(join(publicRoot, path), 'utf8');
 const initial = { generation: await generate(), content: await readContent(stack.backendBaseUrl) };
+const catalogNumber = 'GEN-' + Date.now();
+const albumPage = 'albums/' + catalogNumber.toLowerCase() + '/index.html';
 const albumId = await seedDraftAlbum({ title: 'Generation acceptance album', releaseDate: '2026-01-01',
-  artistDisplayName: 'Acceptance artist', artistSortKey: 'acceptance', catalogNumber: `GEN-${Date.now()}` });
+  artistDisplayName: 'Acceptance artist', artistSortKey: 'acceptance', catalogNumber });
 const articleId = await seedDraftArticle({ articleType: 'ALBUM', title: 'Generation acceptance article',
   body: 'Generation acceptance body', bodyFormat: 'PLAIN_TEXT', introShort: 'Generation acceptance introduction', albumId });
 try {
@@ -37,7 +39,9 @@ try {
   const first = await checkedBuild();
   assert.equal(first.generation, await generate());
   assert.match(html(`articles/${articleId}/index.html`), /Generation acceptance body/);
-  assert.ok(existsSync(join(publicRoot, `albums/${albumId}/index.html`)));
+  assert.ok(html(albumPage).includes('Generation acceptance album'));
+  assert.ok(html(`albums/${albumId}/index.html`).includes('0;url=/albums/' + catalogNumber.toLowerCase() + '/'));
+  assert.ok(html('albums/index.html').includes('href="/albums/' + catalogNumber.toLowerCase() + '"'));
   assert.ok(html('articles/index.html').includes(articleId));
 
   // A completed Astro build is still rejected when a save happened before its closing generation read.
@@ -59,6 +63,7 @@ try {
   assert.equal(await needsPublication(stack.backendBaseUrl, published), true);
   const latest = await checkedBuild();
   assert.equal(latest.generation, withdrawn);
+  assert.equal(existsSync(join(publicRoot, albumPage)), false);
   assert.equal(existsSync(join(publicRoot, `albums/${albumId}/index.html`)), false);
   assert.equal(existsSync(join(publicRoot, `articles/${articleId}/index.html`)), false);
   const pages = latest.files.filter(({ path }) => path.endsWith('.html')).map(({ path }) => html(path));

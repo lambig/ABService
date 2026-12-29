@@ -77,7 +77,7 @@ export const renderArticleHeader = (
 ): string =>
   `<h1 class="text-3xl font-semibold text-balance wrap-anywhere">${escape(article.title)}</h1>${article.publishedAt === null ? "" : `<p class="text-muted-foreground text-sm"><time datetime="${escape(article.publishedAt)}">${formatPublishedDate(article.publishedAt)}</time></p>`}${article.tags.length === 0 ? "" : `<ul class="text-muted-foreground flex flex-wrap gap-2 text-sm">${article.tags.map((tag) => `<li class="border-border rounded-full border px-2 py-0.5">${escape(tag)}</li>`).join("")}</ul>`}${renderEvents(article.events ?? [])}`;
 
-type MenuAlbum = Readonly<{ albumId: string; title: string; published: boolean }>;
+type MenuAlbum = Readonly<{ slug?: string; albumId: string; title: string; published: boolean }>;
 
 /** 手書きの「おしながき」節や新譜紹介には触れず、記事末尾にリンクだけを置く。 */
 export const renderMenuLinks = (
@@ -87,7 +87,7 @@ export const renderMenuLinks = (
   const visible = albums.filter((item) => item.published);
   return articleCategory(articleType) === "EVENT" && visible.length > 0
     ? `<ul aria-label="お品書き" class="divide-border divide-y rounded-lg border px-4">${visible.map(
-        (item) => `<li><a class="block py-3 underline underline-offset-4 wrap-anywhere" href="/albums/${encodeURIComponent(item.albumId)}">${escape(item.title)}</a></li>`,
+        (item) => `<li><a class="block py-3 underline underline-offset-4 wrap-anywhere" href="/albums/${encodeURIComponent(item.slug ?? item.albumId)}">${escape(item.title)}</a></li>`,
       ).join("")}</ul>`
     : "";
 };

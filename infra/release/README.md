@@ -45,7 +45,7 @@ GitHubの[caller contextと権限](https://docs.github.com/en/actions/reference/
 `index.html`・`sw.js`・宣言された `releases/<revision>/` だけを専用stagingへコピーする。
 dist全体を配らない。`audio/` のpreview音源・未version化のassets・検証APIは対象外。
 
-新しいrelease manifest v3は `listening` にコードSHA・archive ID・ファイルのhashを持つ。
+release manifest v3以降は `listening` にコードSHA・archive ID・ファイルのhashを持つ。
 private admin bucketの `/offline-player/` に、immutable shell → index → workerの順に配置する。
 公開中の旧ページを壊さないため旧shellは保持し、currentはinvalidationと公開データ世代照合後だけ進める。
 途中失敗は従来どおりpendingを残す。rebuild-publicはlisteningの記録と実体を保持する。
@@ -53,7 +53,9 @@ private admin bucketの `/offline-player/` に、immutable shell → index → w
 rollbackはpublic/admin/listeningを同じ記録へ戻し、listeningのarchiveも集合・hash・shell宣言を照合する。
 v2の既存記録には試聴アプリが無いため、その記録へ戻すとliveの `/offline-player/` prefixを削除し、
 `/offline-player` と `/offline-player/*` を失効する。archiveは保持する。v1は公開データ世代が無いため引き続き復元不可。
-この移行後のv3を旧helperで扱わない。手動復旧はv3対応のmainから起動する。
+公開URLの予約を扱う版では、初回の実行前に通常のデプロイ、手動操作、自動再生成の呼び出し元をすべてv4対応版へ更新し、
+公開の記録を読む常駐リスナーも稼働中なら更新・再起動し、旧版の実行が残っていないことを確認する。部分的な切り替えでは、旧版が予約を無視して別のページに同じURLを使う恐れがある。
+旧成果物へ戻す場合もv4対応版から操作する。旧版の処理が記録を読めない場合は記録を巻き戻さず、実行元の版を確認する。
 
 HTTPS経路と公開制御は [cohost-edge](../cohost-edge/README.md#offline-listening-route) を先に準備する。
 このルート追加はcohost-edge用で、legacy rootのCloudFrontへは自動導入しない。

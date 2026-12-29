@@ -1,4 +1,6 @@
 ---
+import LegacyRedirect from '$components/LegacyRedirect.astro';
+import { saveRedirects } from '$lib/navigation/public-paths';
 import { renderArticle } from 'abservice-public-presentation';
 import { PUBLIC_ASSET_BASE_PATH } from 'astro:env/client';
 import { defaultArtistName } from '$lib/site/site';
@@ -7,6 +9,7 @@ import SiteNav from '$components/SiteNav.astro';
 import {
   getAlbum,
   getArticle,
+  listAlbums,
   listArticles,
   type PublicAlbumDetail,
   type PublicArticleDetail,
@@ -19,19 +22,29 @@ import BaseLayout from '$layouts/BaseLayout.astro';
  */
 export const getStaticPaths = async () => {
   const articles = await listArticles();
-  const details = await Promise.all(articles.map((article) => getArticle(article.articleId)));
-  return Promise.all(
-    details.map(async (article) => {
-      const albums = await Promise.all(referencedAlbumIds(article).map((id) => getAlbum(id)));
-      return {
-        params: { articleId: article.articleId },
-        props: { article, albums },
-      };
+  saveRedirects(
+    'articles',
+    Object.fromEntries(articles.map(({ articleId, slug }) => [articleId, slug])),
+  );
+  const paths = new Map((await listAlbums()).map(({ albumId, slug }) => [albumId, slug]));
+  const pages = await Promise.all(
+    articles.map(async ({ articleId, slug }) => {
+      const detail = await getArticle(articleId);
+      const albums = await Promise.all(referencedAlbumIds(detail).map((id) => getAlbum(id)));
+      const menuAlbums = detail.menuAlbums.map((item) => ({
+        ...item,
+        slug: paths.get(item.albumId) ?? item.albumId,
+      }));
+      const article = { ...detail, menuAlbums };
+      const page = { params: { articleId: slug }, props: { article, albums, slug } };
+      return slug === articleId ? [page] : [page, { params: { articleId }, props: page.props }];
     }),
   );
+  return pages.flat();
 };
 
 interface Props {
+  readonly slug: string;
   readonly article: PublicArticleDetail;
   /** 参照先アルバム。ALBUM 種別で参照を持つときだけ値がある */
   readonly albums: readonly PublicAlbumDetail[];
@@ -51,9 +64,15 @@ const articleHtml = renderArticle(
  */
 ---
 
-<BaseLayout title={article.title} previewAlbum={albums.length === 1 ? albums[0] : undefined}>
-  <SiteNav slot="nav" />
+{
+  Astro.params.articleId === Astro.props.slug ? (
+    <BaseLayout title={article.title} previewAlbum={albums.length === 1 ? albums[0] : undefined}>
+      <SiteNav slot="nav" />
 
-  <Fragment set:html={articleHtml} />
-  <PageShare title={article.title} />
-</BaseLayout>
+      <Fragment set:html={articleHtml} />
+      <PageShare title={article.title} />
+    </BaseLayout>
+  ) : (
+    <LegacyRedirect path={'/articles/' + Astro.props.slug + '/'} />
+  )
+}

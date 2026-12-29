@@ -81,7 +81,11 @@ const albumPathOf = async (catalogNumber: string): Promise<string> => {
 };
 
 test('作品詳細の上下から作品を共有する', async ({ page }) => {
-  await expectPageShare(page, await albumPathOf(showcase.catalogNumber), showcase.title, true);
+  const legacy = await albumPathOf(showcase.catalogNumber);
+  const moved = await page.request.get(legacy, { maxRedirects: 0 });
+  expect(moved.status()).toBe(301);
+  expect(moved.headers()['location']).toBe('/albums/e2e-0001/');
+  await expectPageShare(page, '/albums/e2e-0001', showcase.title, true);
 });
 
 test.describe('作品の一覧', () => {
@@ -90,6 +94,7 @@ test.describe('作品の一覧', () => {
 
     const card = page.getByRole('link').filter({ hasText: showcase.title });
     await expect(card).toBeVisible();
+    await expect(card).toHaveAttribute('href', '/albums/e2e-0001');
 
     /* `showcase` は既定の名義のため、名義は出ない（#348） */
     await expect(card).not.toContainText(showcase.artistDisplayName);

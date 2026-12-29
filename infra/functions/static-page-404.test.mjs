@@ -115,3 +115,30 @@ test('missing/unreadable/oversized error artifact fails closed without disclosin
     assert.equal(result.headers['content-type'][0].value, 'text/plain; charset=utf-8');
   }
 });
+
+test('only a live UUID document redirects within its own section; removal restores the usual 404', async () => {
+  const id = '00000000-0000-4000-8000-000000000001';
+  const response = async (uri, method, status, slug) => {
+    const source = event(uri, status, method);
+    source.Records[0].cf.response.headers['x-amz-meta-public-slug'] = [{ value: slug }];
+    return renderStaticNotFound(source, async () => page);
+  };
+  for (const section of ['albums', 'articles']) {
+    const uri = '/' + section + '/' + id + '/index.html';
+    for (const method of ['GET', 'HEAD']) {
+      const result = await response(uri, method, '200', 'demo-12');
+      assert.equal(result.status, '301');
+      assert.equal(result.headers.location[0].value, '/' + section + '/demo-12/');
+      assert.equal(result.headers['cache-control'][0].value, 'no-store');
+      assert.equal(result.body, '');
+      assert.equal((await response(uri, method, '404', 'demo-12')).status, '404');
+    }
+    const japanese = encodeURIComponent('音けっと-2026-05-01');
+    const moved = await response(uri, 'GET', '200', japanese);
+    assert.equal(moved.headers.location[0].value, '/' + section + '/' + japanese + '/');
+    for (const slug of ['%2F', 'demo%0A', '%', '../another', 'page', id, '//example.test', 'bad\npath']) {
+      assert.equal((await response(uri, 'GET', '200', slug)).status, '200');
+    }
+    assert.equal((await response('/admin' + uri, 'GET', '200', 'demo')).status, '200');
+  }
+});
