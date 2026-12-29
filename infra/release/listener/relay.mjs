@@ -34,9 +34,11 @@ export const relay = ({ needed, dispatch, finished, sleep = wait, log = console.
   let running;
   let dirty;
   let run;
+  // A new notification may be a duplicate or a draft. Keep the budget until
+  // delivery advances, public content changes, or the listener is restarted.
+  let previous;
+  let attempts = 0;
   const drain = async () => {
-    let previous;
-    let attempts = 0;
     let failures = 0;
     let recheck = false;
     for (;;) {
@@ -53,14 +55,14 @@ export const relay = ({ needed, dispatch, finished, sleep = wait, log = console.
           recheck = true;
         }
         const target = await needed();
-        if (!target) {
-          if (dirty) continue;
-          return;
-        }
+        // A commit can arrive after the DB read but before its response.
+        // Discard this observation before deciding to stop or dispatch.
+        if (dirty) continue;
         if (target !== previous) {
           previous = target;
           attempts = 0;
         }
+        if (!target) return;
         failures = 0;
         if (attempts >= 5) {
           log('Public change still outstanding; inspect delivery and restart the listener');
@@ -95,11 +97,15 @@ export const relay = ({ needed, dispatch, finished, sleep = wait, log = console.
       }
     }
   };
-  return () => {
+  const wake = () => {
     dirty = true;
-    running ??= drain().finally(() => { running = undefined; });
+    running ??= drain().finally(() => {
+      running = undefined;
+      if (dirty) return wake();
+    });
     return running;
   };
+  return wake;
 };
 
 export const production = env => {

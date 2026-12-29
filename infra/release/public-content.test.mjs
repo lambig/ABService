@@ -211,3 +211,62 @@ test('unchanged public content bounds retries even if draft generations advance'
   await wake();
   assert.equal(sent, 5);
 });
+
+test('the final generation response cannot hide a new notification at the retry limit', async () => {
+  const { state, request } = fixture();
+  const active = { generation: id, content: await readContent(origin, request) };
+  state.generation = next;
+  state.site = [{ key: 'site.name', content: 'A' }];
+  const sent = [];
+  const waits = [];
+  let reads = 0;
+  const wake = relay({
+    log: () => {}, sleep: async ms => waits.push(ms),
+    needed: () => publicationTarget(origin, active, async (url, options) => {
+      const result = await request(url, options);
+      if (sent.length === 5 && url.pathname.endsWith('generation') && ++reads === 2) {
+        state.site[0].content = 'B';
+        state.generation = next.slice(0, -1) + '3';
+        void wake();
+      }
+      return result;
+    }),
+    dispatch: async () => sent.push(state.site[0].content),
+    finished: async () => {
+      if (state.site[0].content === 'B') active.generation = state.generation;
+      return true;
+    },
+  });
+  await wake();
+  assert.deepEqual(sent, ['A', 'A', 'A', 'A', 'A', 'B']);
+  assert.deepEqual(waits, [2000, 4000, 8000, 16000]);
+});
+
+test('exhaustion survives duplicate and draft wakes until a new target or convergence', async () => {
+  const { state, request } = fixture();
+  const active = { generation: id, content: await readContent(origin, request) };
+  state.generation = next;
+  state.article.tags = ['A'];
+  let sent = 0;
+  const waits = [];
+  const wake = relay({
+    log: () => {}, sleep: async ms => waits.push(ms),
+    needed: () => publicationTarget(origin, active, request),
+    dispatch: async () => ++sent,
+    finished: async () => {
+      if (sent > 5) active.generation = state.generation;
+      return true;
+    },
+  });
+  await wake();
+  assert.equal(sent, 5);
+  state.generation = next.slice(0, -1) + '3';
+  await wake();
+  await wake();
+  assert.equal(sent, 5);
+  state.article.tags = ['B'];
+  state.generation = next.slice(0, -1) + '4';
+  await wake();
+  assert.equal(sent, 6);
+  assert.deepEqual(waits, [2000, 4000, 8000, 16000]);
+});
