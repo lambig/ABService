@@ -6,6 +6,11 @@ import { expect } from './fixtures.ts';
 
 /** 既定画像や取得できないURLで通さず、シードしたジャケットの実体と照合する。 */
 export const expectJacketPreview = async (page: Page): Promise<void> => {
+  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
+    'content',
+    'summary_large_image',
+  );
+  await expect(page.locator('meta[name^="twitter:player"]')).toHaveCount(0);
   const image = await attributeOf(page.locator('meta[property="og:image"]'), 'content');
   await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute('content', image);
   const canonical = await attributeOf(page.locator('link[rel="canonical"]'), 'href');
