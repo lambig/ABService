@@ -1,12 +1,12 @@
 ---
-import type { PublicAlbumDetail } from '$lib/api/client';
+import type { AlbumPresentation } from 'abservice-public-presentation';
 import { toEmbedUrl } from 'abservice-external-audio';
 
 /**
  * リンクプレビュー（#197 / #341）。
  *
  * <p>
- * 出すのは常に1つだけ。外部音源があれば先頭をプレイヤーカードにし、無ければカバー画像、それも無ければ
+ * 旧埋め込みを維持する作品だけ先頭の音源をプレイヤーカードにする。移行後・試聴終了後はカバー画像、無ければ
  * サイトの既定画像にする。**どのページも必ずどれかを持つ。** 層を分けて複数の `og:image` を並べると、
  * 読む側がどれを採るかで見え方が変わり、こちらからは決められない。
  * </p>
@@ -18,12 +18,12 @@ import { toEmbedUrl } from 'abservice-external-audio';
  */
 interface Props {
   /** プレビューの元になる作品。持たないページは省く */
-  readonly album?: PublicAlbumDetail;
+  readonly album?: Pick<AlbumPresentation, 'externalAudios' | 'publicDemos' | 'coverImageUrl'>;
 }
 
 const { album } = Astro.props;
 
-const audio = album?.externalAudios[0];
+const audio = album?.publicDemos === undefined ? album?.externalAudios[0] : undefined;
 const playerUrl = audio === undefined ? null : toEmbedUrl(audio.url);
 
 /**

@@ -1,4 +1,5 @@
 import { renderMarkup, renderMarkupParts } from "abservice-markup";
+import { renderDemos, type Demo } from "./demos";
 import { toEmbedUrl } from "abservice-external-audio";
 import { formatCalendarDate, formatPrice } from "./format";
 import { allowedImage, escape, properNoun } from "./html";
@@ -22,6 +23,8 @@ export type AlbumPresentation = Readonly<{
   eventCircleName: string | null;
   eventNote: string | null;
   basePrice: Readonly<{ amount: number; currency: string }> | null;
+  /** 未指定なら従来の埋め込み、空なら試聴終了。 */
+  publicDemos?: readonly Demo[];
   externalAudios: readonly Readonly<{ url: string }>[];
   tracks: readonly Readonly<{
     trackNo: number;
@@ -183,8 +186,10 @@ export const renderAlbum = (
    * 作品の顔。音源があればプレイヤー（見出しは付けない。絵として置くもので、節ではない）。無ければ
    * カバー画像を同じ枠に入れ、音源の有無で体裁を変えない。どちらも無い作品は枠ごと出さない。
    */
+  const demos = renderDemos(album.publicDemos ?? [], album.title);
+  const section = demos === "" ? "" : `<section data-album-audio class="space-y-4">${demos}</section>`;
   const hero =
-    album.externalAudios.length > 0
+    album.publicDemos === undefined && album.externalAudios.length > 0
       ? `<section data-album-audio class="space-y-4">${album.externalAudios.map((item) => `<iframe class="${HERO_CLASS}" src="${escape(toEmbedUrl(item.url))}" title="${escape(album.title)} の試聴" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay"></iframe>`).join("")}</section>`
       : allowedImage(album.coverImageUrl)
         ? `<img data-album-cover class="${HERO_CLASS} object-cover" src="${escape(album.coverImageUrl)}" alt="" decoding="async" />`
@@ -210,5 +215,5 @@ export const renderAlbum = (
       ? `<p data-album-price class="text-muted-foreground text-sm">頒布価格 ${formatPrice(album.basePrice.amount, album.basePrice.currency)}</p>`
       : "";
   const body = options.bodyParts ?? renderBodyParts(album.description, album.descriptionFormat, assetBasePath);
-  return `<section data-public-album class="space-y-8" aria-label="${escape(album.title)}">${header}${hero}${body.lead}${tracks}${originalWork}${body.details}${distribution(album, subheading, price)}</section>`;
+  return `<section data-public-album class="space-y-8" aria-label="${escape(album.title)}">${header}${hero}${section}${body.lead}${tracks}${originalWork}${body.details}${distribution(album, subheading, price)}</section>`;
 };
