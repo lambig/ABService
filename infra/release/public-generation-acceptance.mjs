@@ -60,7 +60,7 @@ try {
   // A completed Astro build is still rejected when a save happened before its closing generation read.
   await assert.rejects(checkedBuild(async () => {
     build();
-    await upsertSiteContent({ key: 'test.generation', content: 'Changed during build', contentFormat: 'PLAIN_TEXT' });
+    await upsertSiteContent({ key: 'test.generation', content: 'Changed during build ' + tuneId, contentFormat: 'PLAIN_TEXT' });
   }), /changed during SSG/);
   assert.equal(existsSync(metadataPath), false);
 
