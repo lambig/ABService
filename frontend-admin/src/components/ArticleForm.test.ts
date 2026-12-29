@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 /** 管理APIとの継ぎ目だけを差し替え、保存中と失敗後の入力状態を確かめる。 */
 const {
   getArticle,
+  listAlbums,
+  changeArticleMenu,
   selectArticleDays,
   changeArticleDistribution,
   removeArticleTag,
@@ -15,6 +17,8 @@ const {
   listSiteContents,
 } = vi.hoisted(() => ({
   getArticle: vi.fn(),
+  listAlbums: vi.fn(),
+  changeArticleMenu: vi.fn(),
   selectArticleDays: vi.fn(),
   changeArticleDistribution: vi.fn(),
   removeArticleTag: vi.fn(),
@@ -26,6 +30,8 @@ const {
 
 vi.mock('$lib/api/client', () => ({
   getArticle,
+  listAlbums,
+  changeArticleMenu,
   selectArticleDays,
   changeArticleDistribution,
   removeArticleTag,
@@ -90,6 +96,7 @@ const detail = {
   distributionIds: [],
   events: [],
   eventDetails: [],
+  menuAlbums: [],
   tags: [],
 } satisfies AdminArticleDetail;
 
@@ -110,6 +117,60 @@ beforeEach(() => {
 });
 
 describe('記事の保存と入力状態', () => {
+  it('新譜紹介のない記事で掲載を切り替え、本文の編集中も保存後の世代を引き継ぐ', async () => {
+    const event = { ...detail, articleType: 'EVENT' };
+    const album = { albumId: 'one', title: '旧作', published: true };
+    getArticle.mockResolvedValueOnce({ kind: 'ok', value: event });
+    listAlbums.mockResolvedValueOnce({
+      kind: 'ok',
+      value: {
+        items: [
+          { ...album, publishedAt: '2026-01-01' },
+          { albumId: 'two', title: '未公開', publishedAt: null },
+        ],
+        page: 0,
+        totalPages: 1,
+      },
+    });
+    render(ArticleForm, { mode: 'edit' });
+    await userEvent.type(await screen.findByLabelText('タイトル'), '改');
+    await userEvent.click(screen.getByRole('button', { name: 'お品書きの作品を選ぶ' }));
+    const add = await screen.findByRole('button', { name: '旧作をお品書きに追加' });
+    expect(screen.queryByText('未公開')).toBeNull();
+    changeArticleMenu.mockResolvedValueOnce({
+      kind: 'ok',
+      value: { articleId: ARTICLE_ID, revision: 4 },
+    });
+    getArticle.mockResolvedValueOnce({
+      kind: 'ok',
+      value: { ...event, revision: 4, menuAlbums: [album] },
+    });
+    await userEvent.click(add);
+    expect(changeArticleMenu).toHaveBeenCalledWith(expect.anything(), ARTICLE_ID, 'one', 3, 'PUT');
+    const remove = await screen.findByRole('button', { name: '旧作をお品書きから外す' });
+    changeArticleMenu.mockResolvedValueOnce({
+      kind: 'ok',
+      value: { articleId: ARTICLE_ID, revision: 5 },
+    });
+    getArticle.mockResolvedValueOnce({ kind: 'ok', value: { ...event, revision: 5 } });
+    await userEvent.click(remove);
+    expect(changeArticleMenu).toHaveBeenLastCalledWith(
+      expect.anything(),
+      ARTICLE_ID,
+      'one',
+      4,
+      'DELETE',
+    );
+    await screen.findByText('掲載作品はありません。');
+    updateArticle.mockResolvedValueOnce({ kind: 'ok', value: { revision: 6 } });
+    await userEvent.click(screen.getByRole('button', { name: '保存する' }));
+    expect(updateArticle).toHaveBeenCalledWith(
+      expect.anything(),
+      ARTICLE_ID,
+      expect.objectContaining({ title: '記事改', articleType: 'EVENT' }),
+      5,
+    );
+  });
   it('イベント参加の新譜・新刊は見出しに依存せず、保存済みの指定を維持できる', async () => {
     getArticle.mockResolvedValueOnce({
       kind: 'ok',
@@ -293,33 +354,35 @@ describe('記事の保存と入力状態', () => {
       await screen.findByText(/記事の掲載日程を確認できません/);
     },
   );
-  it.each([{ events: [null] }, { eventDetails: [{ name: '春', days: [null] }] }])(
-    '掲載日の読み戻しに欠損があれば再取得まで保存を止める',
-    async (broken) => {
-      const { getDistribution } = await import('$lib/api/distributions');
-      vi.mocked(getDistribution).mockResolvedValueOnce({ kind: 'ok', value: occasion });
-      const linked = { ...detail, distributionIds: ['sale'] };
-      getArticle.mockResolvedValueOnce({ kind: 'ok', value: linked }).mockResolvedValueOnce({
-        kind: 'ok',
-        value: {
-          ...linked,
-          revision: 4,
-          events: [{ distributionId: 'sale', dayId: '15', visible: true }],
-          ...broken,
-        },
-      });
-      selectArticleDays.mockResolvedValueOnce({
-        kind: 'ok',
-        value: { articleId: ARTICLE_ID, distributionIds: ['sale'], revision: 4 },
-      });
-      render(ArticleForm, { mode: 'edit' });
-      await userEvent.click(await screen.findByText('掲載日程（0日選択）'));
-      await userEvent.click(await screen.findByLabelText(/A-15/));
-      await userEvent.click(screen.getByText('掲載日程を保存'));
-      await screen.findByText('参照の変更結果を確認できません');
-      expect(screen.getByRole('button', { name: '保存する' })).toHaveProperty('disabled', true);
-    },
-  );
+  it.each([
+    { menuAlbums: [null] },
+    { menuAlbums: undefined },
+    { events: [null] },
+    { eventDetails: [{ name: '春', days: [null] }] },
+  ])('掲載日の読み戻しに欠損があれば再取得まで保存を止める', async (broken) => {
+    const { getDistribution } = await import('$lib/api/distributions');
+    vi.mocked(getDistribution).mockResolvedValueOnce({ kind: 'ok', value: occasion });
+    const linked = { ...detail, distributionIds: ['sale'] };
+    getArticle.mockResolvedValueOnce({ kind: 'ok', value: linked }).mockResolvedValueOnce({
+      kind: 'ok',
+      value: {
+        ...linked,
+        revision: 4,
+        events: [{ distributionId: 'sale', dayId: '15', visible: true }],
+        ...broken,
+      },
+    });
+    selectArticleDays.mockResolvedValueOnce({
+      kind: 'ok',
+      value: { articleId: ARTICLE_ID, distributionIds: ['sale'], revision: 4 },
+    });
+    render(ArticleForm, { mode: 'edit' });
+    await userEvent.click(await screen.findByText('掲載日程（0日選択）'));
+    await userEvent.click(await screen.findByLabelText(/A-15/));
+    await userEvent.click(screen.getByText('掲載日程を保存'));
+    await screen.findByText('参照の変更結果を確認できません');
+    expect(screen.getByRole('button', { name: '保存する' })).toHaveProperty('disabled', true);
+  });
   it('掲載希望のある全日を選び、一部を外して保存し、読み直した編集世代を照合する', async () => {
     const { getDistribution } = await import('$lib/api/distributions');
     vi.mocked(getDistribution).mockResolvedValueOnce({ kind: 'ok', value: occasion });

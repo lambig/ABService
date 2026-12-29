@@ -45,6 +45,8 @@ import org.jspecify.annotations.Nullable;
  *            失効したものを含む紹介順の参照（参照なしなら空）
  * @param distributionIds
  *            記事が言及する頒布機会のID（管理用、昇順）
+ * @param menuAlbums
+ *            お品書きの掲載作品
  * @param tags
  *            記事に付いたタグの一覧（名前の昇順）
  * @param eventDetails
@@ -72,5 +74,6 @@ public record AdminAlbumArticleDetailResponse(
         List<String> distributionIds,
         List<AdminArticleTagResponse> tags,
         List<ArticleEventSelection> events,
-        List<ArticleEventDetail> eventDetails) implements AdminArticleDetailResponse {
+        List<ArticleEventDetail> eventDetails,
+        List<ArticleMenuItem> menuAlbums) implements AdminArticleDetailResponse {
 }

@@ -111,4 +111,16 @@ public class ArticleTableRecord extends AuditableTableRecord<ArticleTableRecord>
     @ElementCollection
     @CollectionTable(name = "article_event_day", joinColumns = @JoinColumn(name = "article_id"))
     private Set<ArticleEventDayKey> eventDays = new HashSet<>();
+
+    @ElementCollection
+    @CollectionTable(name = "article_menu_album", joinColumns = @JoinColumn(name = "article_id"))
+    @Column(name = "album_domain_id", nullable = false)
+    private Set<String> menuAlbumIds = new HashSet<>();
+
+    /** Hibernateが追跡している集合を維持して掲載対象を更新する。 */
+    public ArticleTableRecord setMenuAlbumIds(Set<String> ids) {
+        menuAlbumIds.retainAll(ids);
+        menuAlbumIds.addAll(ids);
+        return this;
+    }
 }

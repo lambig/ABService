@@ -128,4 +128,11 @@ public interface ArticleRepository extends Repository<Article, Article.Id> {
             DistributionOccasion.Id distributionId,
             Set<EventDay.Id> days,
             BusinessDateTime now);
+
+    /** 記事の世代とともに、お品書きの掲載指定を1件だけ変更する。 */
+    Uni<Revisioned> changeMenuAlbum(
+            Article.Id id,
+            Album.Id albumId,
+            boolean include,
+            BusinessDateTime now);
 }

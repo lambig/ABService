@@ -118,4 +118,7 @@ public sealed interface AdminArticleDetailResponse
      * @return タグの一覧
      */
     List<AdminArticleTagResponse> tags();
+
+    /** お品書きの掲載作品。 */
+    List<ArticleMenuItem> menuAlbums();
 }

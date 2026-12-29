@@ -25,6 +25,8 @@ import org.eclipse.microprofile.openapi.annotations.media.SchemaProperty;
  *            本文のマークアップ形式（列挙子名）
  * @param publishedAt
  *            公開日時（UTC。公開向けは公開中のものだけを返すため常に値を持つ）
+ * @param menuAlbums
+ *            お品書きの掲載作品
  * @param tags
  *            記事に付いたタグ名の一覧（名前の昇順）
  * @param events
@@ -39,5 +41,6 @@ public record PublicPlainArticleDetailResponse(
         String bodyFormat,
         Instant publishedAt,
         List<String> tags,
-        List<ArticleEventDetail> events) implements PublicArticleDetailResponse {
+        List<ArticleEventDetail> events,
+        List<ArticleMenuItem> menuAlbums) implements PublicArticleDetailResponse {
 }

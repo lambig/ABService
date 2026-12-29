@@ -81,4 +81,7 @@ public sealed interface PublicArticleDetailResponse
      * @return タグ名の一覧
      */
     List<String> tags();
+
+    /** お品書きの掲載作品。 */
+    List<ArticleMenuItem> menuAlbums();
 }

@@ -4,6 +4,7 @@
   import {
     renderArticle,
     renderArticleCategory,
+    renderMenuLinks,
     renderArticleHeader,
     renderArticleBody,
     renderArticleBodyParts,
@@ -31,6 +32,7 @@
     draft: ArticleDraft;
     previewTarget: (manual: boolean) => string | null;
     onRefresh: (article: AdminArticleDetail) => 'applied' | 'stale';
+    menuAlbums?: AdminArticleDetail['menuAlbums'];
     events?: AdminArticleDetail['eventDetails'];
     tags: readonly AdminArticleTag[];
     albumIds: readonly string[];
@@ -43,6 +45,7 @@
     previewTarget,
     onRefresh,
     events = [],
+    menuAlbums = [],
     tags,
     albumIds,
     publishedAt,
@@ -158,6 +161,7 @@
               {
                 ...draft,
                 events: visibleEvents,
+                menuAlbums: context.stale ? [] : menuAlbums,
                 publishedAt,
                 tags: tags.map((tag) => tag.name),
                 albums: context.albums.map((album) => ({
@@ -203,6 +207,10 @@
       ],
       ['[data-article-details]', parts.details],
       ['[data-article-menu]', parts.section],
+      [
+        '[data-menu-links]',
+        renderMenuLinks(draft.articleType, view.kind === 'ready' && view.stale ? [] : menuAlbums),
+      ],
     ] as const;
     regions.forEach(([selector, html]) => {
       const container = frameDocument?.querySelector(selector);

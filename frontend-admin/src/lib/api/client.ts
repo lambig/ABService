@@ -736,3 +736,17 @@ export const selectArticleDays = (
     session,
     { expectedRevision, dayIds: [...dayIds] } satisfies Schemas['SelectArticleDaysRequest'],
   );
+
+/** 掲載指定だけを記事の編集世代で更新する。 */
+export const changeArticleMenu = (
+  session: AdminSession,
+  articleId: string,
+  albumId: string,
+  revision: number,
+  method: 'PUT' | 'DELETE',
+): Promise<ApiResult<Schemas['ChangeArticleMenuResponse']>> =>
+  request<Schemas['ChangeArticleMenuResponse']>(
+    method,
+    `/api/v1/articles/${encodeURIComponent(articleId)}/menu/${encodeURIComponent(albumId)}?expectedRevision=${String(revision)}`,
+    session,
+  );

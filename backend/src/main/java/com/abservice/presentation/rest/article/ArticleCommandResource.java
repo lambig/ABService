@@ -1,5 +1,8 @@
 package com.abservice.presentation.rest.article;
 
+import com.abservice.application.service.article.ChangeArticleMenuInput;
+import com.abservice.application.service.article.ChangeArticleMenuService;
+import com.abservice.presentation.rest.article.response.ChangeArticleMenuResponse;
 import com.abservice.application.service.article.SelectArticleDaysService;
 import com.abservice.application.service.article.SelectArticleDaysInput;
 import com.abservice.presentation.rest.article.request.SelectArticleDaysRequest;
@@ -83,6 +86,7 @@ public class ArticleCommandResource {
     private final PublishArticleService publishArticleService;
     private final UnpublishArticleService unpublishArticleService;
     private final SetArticleAlbumService setArticleAlbumService;
+    private final ChangeArticleMenuService changeArticleMenuService;
     private final SelectArticleDaysService selectArticleDaysService;
     private final ChangeArticleDistributionService changeArticleDistributionService;
     private final RemoveArticleAlbumService removeArticleAlbumService;
@@ -102,6 +106,8 @@ public class ArticleCommandResource {
      *            記事へのAlbum参照設定ユースケース
      * @param removeArticleAlbumService
      *            記事のAlbum参照解除ユースケース
+     * @param changeArticleMenuService
+     *            お品書きの掲載変更
      * @param selectArticleDaysService
      *            記事に載せる日程の変更
      * @param changeArticleDistributionService
@@ -116,7 +122,9 @@ public class ArticleCommandResource {
             SetArticleAlbumService setArticleAlbumService,
             RemoveArticleAlbumService removeArticleAlbumService,
             ChangeArticleDistributionService changeArticleDistributionService,
+            ChangeArticleMenuService changeArticleMenuService,
             SelectArticleDaysService selectArticleDaysService) {
+        this.changeArticleMenuService = changeArticleMenuService;
         this.selectArticleDaysService = selectArticleDaysService;
         this.changeArticleDistributionService = changeArticleDistributionService;
         this.createArticleService = createArticleService;
@@ -474,5 +482,41 @@ public class ArticleCommandResource {
                         request.expectedRevision(),
                         request.dayIds()))
                 .map(ArticleCommandResource::toResponse);
+    }
+
+    /** お品書きの掲載作品を追加する。 */
+    @PUT
+    @Path("/{id}/menu/{albumId}")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Executes(ChangeArticleMenuService.class)
+    public Uni<ChangeArticleMenuResponse> addMenuAlbum(
+            @PathParam("id") String id,
+            @PathParam("albumId") String albumId,
+            @Parameter(required = true) @QueryParam("expectedRevision") Integer expectedRevision) {
+        return changeArticleMenuService.execute(
+                new ChangeArticleMenuInput(
+                        id,
+                        albumId,
+                        true,
+                        expectedRevision))
+                .map(result -> new ChangeArticleMenuResponse(result.articleId(), result.revision()));
+    }
+
+    /** お品書きの掲載作品を解除する。 */
+    @DELETE
+    @Path("/{id}/menu/{albumId}")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Executes(ChangeArticleMenuService.class)
+    public Uni<ChangeArticleMenuResponse> removeMenuAlbum(
+            @PathParam("id") String id,
+            @PathParam("albumId") String albumId,
+            @Parameter(required = true) @QueryParam("expectedRevision") Integer expectedRevision) {
+        return changeArticleMenuService.execute(
+                new ChangeArticleMenuInput(
+                        id,
+                        albumId,
+                        false,
+                        expectedRevision))
+                .map(result -> new ChangeArticleMenuResponse(result.articleId(), result.revision()));
     }
 }
