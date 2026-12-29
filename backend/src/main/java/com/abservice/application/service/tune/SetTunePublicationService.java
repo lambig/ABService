@@ -32,6 +32,6 @@ public class SetTunePublicationService implements CommandService<SetTunePublicat
                                         found -> Optional.of(found)
                                                 .filter(Boolean::booleanValue)
                                                 .orElseThrow(() -> EntityNotFoundException.of("Tune", id.value()))))
-                .replaceWith(new SetTunePublicationOutput());
+                .replaceWith(new SetTunePublicationOutput(input.published()));
     }
 }

@@ -6733,8 +6733,8 @@ export interface paths {
         /** Publish */
         post: {
             parameters: {
-                query?: {
-                    revision?: number;
+                query: {
+                    revision: number;
                 };
                 header?: never;
                 path: {
@@ -6744,12 +6744,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Created */
-                201: {
+                /** @description OK */
+                200: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["TunePublicationResponse"];
+                    };
                 };
                 /** @description 入力の検証に失敗した */
                 400: {
@@ -6825,8 +6827,8 @@ export interface paths {
         /** Unpublish */
         post: {
             parameters: {
-                query?: {
-                    revision?: number;
+                query: {
+                    revision: number;
                 };
                 header?: never;
                 path: {
@@ -6836,12 +6838,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Created */
-                201: {
+                /** @description OK */
+                200: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["TunePublicationResponse"];
+                    };
                 };
                 /** @description 入力の検証に失敗した */
                 400: {
@@ -7924,6 +7928,9 @@ export interface components {
             totalElements: number;
             /** Format: int32 */
             totalPages: number;
+        };
+        TunePublicationResponse: {
+            published: boolean;
         };
         TuneResponse: {
             tuneId: string;

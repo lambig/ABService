@@ -209,7 +209,7 @@ class TuneRestIntegrationTest {
         authorized().contentType(ContentType.JSON).body(fields).put(item).then().statusCode(200);
         given().get(catalog).then().body("items", empty());
         authorized().post(item + "/publish?revision=0").then().statusCode(409);
-        authorized().post(item + "/publish?revision=1").then().statusCode(204);
+        authorized().post(item + "/publish?revision=1").then().statusCode(200).body("published", equalTo(true));
         given().queryParam("title", "REEL").get(catalog).then().statusCode(200)
                 .body("totalElements", equalTo(1)).body("items[0].tuneId", equalTo(id));
         given().get(catalog).then().body("items[0].scoreAbc", equalTo(score));
@@ -229,7 +229,7 @@ class TuneRestIntegrationTest {
                 .put(item).then().statusCode(200);
         given().get(catalog).then().body("items[0].scoreAbc", equalTo(corrected));
         given().get(catalog).then().statusCode(200).body("items[0].title", equalTo("Jig 100%_A"));
-        authorized().post(item + "/unpublish?revision=3").then().statusCode(204);
+        authorized().post(item + "/unpublish?revision=3").then().statusCode(200).body("published", equalTo(false));
         given().get(catalog).then().statusCode(200).body("items", empty()).body("totalElements", equalTo(0));
         authorized().get(item).then().statusCode(200).body("published", equalTo(false));
         authorized().post(path + "/" + UUID.randomUUID() + "/publish").then().statusCode(404);

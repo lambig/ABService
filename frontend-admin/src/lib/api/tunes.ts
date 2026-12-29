@@ -21,7 +21,7 @@ export const saveTune = (session: AdminSession, tune: Tune | null, fields: TuneF
         expectedRevision: tune.revision,
       });
 export const changePublication = (session: AdminSession, tune: Tune) =>
-  requestNoContent(
+  request<Schemas['TunePublicationResponse']>(
     'POST',
     `${path(tune.tuneId)}/${tune.published ? 'unpublish' : 'publish'}?revision=${String(tune.revision)}`,
     session,

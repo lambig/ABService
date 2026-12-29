@@ -1,5 +1,7 @@
 package com.abservice.presentation.rest.tune;
 
+import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
+import com.abservice.presentation.rest.tune.response.TunePublicationResponse;
 import org.jspecify.annotations.Nullable;
 import jakarta.ws.rs.QueryParam;
 import com.abservice.application.service.tune.CreateTuneInput;
@@ -171,27 +173,32 @@ public class TuneCommandResource {
         return deleteTuneService.execute(new DeleteTuneInput(id))
                 .replaceWithVoid();
     }
+
     @POST
     @Path("/{id}/publish")
+    @Produces(MediaType.APPLICATION_JSON)
     @Executes(SetTunePublicationService.class)
-    public Uni<Void> publish(@PathParam("id") String id, @QueryParam("revision") @Nullable Integer revision) {
+    public Uni<TunePublicationResponse> publish(@PathParam("id") String id,
+            @Parameter(required = true) @QueryParam("revision") @Nullable Integer revision) {
         return publicationService.execute(
                 new SetTunePublicationInput(
                         id,
                         true,
                         revision))
-                .replaceWithVoid();
+                .map(output -> new TunePublicationResponse(output.published()));
     }
 
     @POST
     @Path("/{id}/unpublish")
+    @Produces(MediaType.APPLICATION_JSON)
     @Executes(SetTunePublicationService.class)
-    public Uni<Void> unpublish(@PathParam("id") String id, @QueryParam("revision") @Nullable Integer revision) {
+    public Uni<TunePublicationResponse> unpublish(@PathParam("id") String id,
+            @Parameter(required = true) @QueryParam("revision") @Nullable Integer revision) {
         return publicationService.execute(
                 new SetTunePublicationInput(
                         id,
                         false,
                         revision))
-                .replaceWithVoid();
+                .map(output -> new TunePublicationResponse(output.published()));
     }
 }

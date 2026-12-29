@@ -78,7 +78,7 @@ export const request = <T>(
  * </p>
  */
 export const requestNoContent = (
-  method: 'DELETE' | 'POST',
+  method: 'DELETE',
   path: string,
   session: AdminSession,
 ): Promise<ApiResult<void>> =>
