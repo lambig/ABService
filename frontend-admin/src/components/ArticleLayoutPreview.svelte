@@ -2,6 +2,7 @@
   import { onDestroy, untrack } from 'svelte';
   import { PUBLIC_ASSET_BASE_PATH } from 'astro:env/client';
   import {
+    connectDemos,
     renderArticle,
     renderArticleCategory,
     renderMenuLinks,
@@ -179,6 +180,7 @@
           ))
         : undefined);
       /* eslint-enable functional/immutable-data -- 全体のDOM反映はここまで。 */
+      container?.querySelectorAll('[data-public-album]').forEach(connectDemos);
     });
   });
   /** 種別・見出し・本文だけを更新し、同じ作品のプレイヤーとスクロール位置を保持する。 */
