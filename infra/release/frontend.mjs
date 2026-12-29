@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { needsPublication } from './public-content.mjs';
 import { listeningFiles } from './listening-artifacts.mjs';
 import { readGenerationSync, validateGeneration } from './generation.mjs';
 
@@ -79,8 +80,6 @@ export const invalidationPaths = (entries, site) => [...new Set(entries.flatMap(
     return [key, ...(directory === null ? [] : [directory, ...(directory === '/' ? [] : [directory.slice(0, -1)])])];
   }))].sort();
 
-// Scheduled runs use the same delivery lock as manual rebuilds. Observe a full
-// stable interval instead of treating any generation mismatch as a build request.
 export const rebuildCandidate = (status, previous) => {
   assert.equal(status.pending, false, 'Incomplete delivery requires manual recovery');
   if (status.codeSha === null || status.deliveredGeneration === null) return null;
@@ -88,15 +87,6 @@ export const rebuildCandidate = (status, previous) => {
   if (target.generation === validateGeneration(status.deliveredGeneration)) return null;
   if (previous && (target.codeSha !== previous.codeSha || target.generation !== previous.generation)) return null;
   return target;
-};
-
-export const observeEdits = async (read, seconds, wait = (ms) => new Promise(resolve => setTimeout(resolve, ms))) => {
-  assert.match(seconds ?? '', /^[1-9][0-9]{0,2}$/, 'Configure the quiet period in seconds');
-  assert.ok(Number(seconds) <= 600, 'Quiet period exceeds ten minutes');
-  const first = rebuildCandidate(read());
-  if (!first) return null;
-  await wait(Number(seconds) * 1000);
-  return rebuildCandidate(read(), first);
 };
 
 export const createDelivery = (config, aws = execute, generation = () => readGenerationSync(validSite(config.apiBaseUrl))) => {
@@ -247,7 +237,8 @@ export const createDelivery = (config, aws = execute, generation = () => readGen
     const entries = Object.fromEntries(sites.map((site) => [site, roots[site] ? archive(site, roots[site], id, codeSha) : null]));
     assert.deepEqual(entries.public.files, buildMetadata.files, 'Public artifacts changed while archiving');
     const record = validateManifest({ listening: previous?.listening ?? null, ...previous, ...entries,
-      public: { ...entries.public, generation: buildMetadata.generation }, version: 3, deliveredAt: new Date().toISOString() });
+      public: { ...entries.public, generation: buildMetadata.generation,
+        ...(buildMetadata.content && { content: buildMetadata.content }) }, version: 3, deliveredAt: new Date().toISOString() });
     write(`manifests/${id}.json`, record);
     return complete(affectedPrevious(previous, read('pending.json')), record, sites, roots, id);
   };
@@ -282,6 +273,14 @@ export const createDelivery = (config, aws = execute, generation = () => readGen
     return { savedGeneration, deliveredGeneration, codeSha: active?.public.codeSha ?? null,
       pending, needsRebuild: pending || savedGeneration !== deliveredGeneration };
   };
+  const observe = async (request) => {
+    const target = rebuildCandidate(status());
+    if (!target) return null;
+    const active = current().public;
+    assert.ok(active.content, 'Rebuild manually to establish the public content baseline');
+    if (!await needsPublication(validSite(config.apiBaseUrl), active, request)) return null;
+    return rebuildCandidate(status(), target);
+  };
   const recordCandidate = (record, id, target) => {
     releaseId(id); sha(target);
     assert.equal(record.version, 1);
@@ -295,7 +294,7 @@ export const createDelivery = (config, aws = execute, generation = () => readGen
     write(`candidates/${id}.json`, { version: 1, codeSha: target, repository: record.repository,
       branch: record.branch, tag: record.tag, ciRunId: record.ciRunId, ciAttempt: record.ciAttempt });
   };
-  return { preflight, acceptNormal, resolveCode, publish, rollback, status, recordCandidate };
+  return { preflight, acceptNormal, resolveCode, publish, rollback, status, observe, recordCandidate };
 };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -317,7 +316,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     },
     observe: async () => {
       validSite(env.API_BASE_URL);
-      const candidate = await observeEdits(delivery.status, env.QUIET_SECONDS);
+      const candidate = await delivery.observe();
       const output = candidate
         ? `rebuild=true\ngeneration=${candidate.generation}\ncode_sha=${candidate.codeSha}\n`
         : 'rebuild=false\n';
