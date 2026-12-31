@@ -13,7 +13,7 @@ import {
 import { coverImageAsset } from '../support/cover-image.ts';
 import { capture, captureFocused, captureWhole, clickWithEvidence } from '../support/evidence.ts';
 import { expect, test } from '../support/fixtures.ts';
-import { expectPageShare } from '../support/page-share.ts';
+import { expectJacketPreview, expectPageShare } from '../support/page-share.ts';
 
 /**
  * 公開サイトの作品（#123）のジャーニー。
@@ -305,7 +305,7 @@ test.describe('作品の詳細', () => {
     await captureFocused(page, page.locator(TRACK_LIST), '05a-album-detail-tracks');
   });
 
-  test('外部音源を持つ作品のリンクプレビューはプレイヤーカードで、カバー画像を本体に出さない', async ({
+  test('外部音源を持つ作品は共有カードにジャケットを表示し、作品内に試聴を残す', async ({
     page,
   }) => {
     /* 画像無しでも通る検査にしない。同じSSGの一覧で画像が実際に描けることを先に確認する。 */
@@ -314,10 +314,8 @@ test.describe('作品の詳細', () => {
     await expect(card.locator('img')).toHaveJSProperty('naturalWidth', coverImageAsset.width);
     await card.click();
 
-    await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'player');
-
-    const playerUrl = await page.locator('meta[name="twitter:player"]').getAttribute('content');
-    expect(playerUrl).toContain(encodeURIComponent(showcase.audioUrl));
+    await expectJacketPreview(page);
+    await expect(page.locator('[data-album-audio] iframe')).toBeVisible();
 
     /*
      * プレイヤー自身がアートワークを持つため、本体にはカバー画像を出さない（#197）。この作品は
@@ -354,6 +352,10 @@ test.describe('作品の詳細', () => {
     );
     const previewImage = await attributeOf(page.locator('meta[property="og:image"]'), 'content');
     expect(previewImage).toContain(await attributeOf(bodyCover, 'src'));
+    await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute(
+      'content',
+      previewImage,
+    );
 
     await capture(page, '07-album-detail-without-audio');
     /*

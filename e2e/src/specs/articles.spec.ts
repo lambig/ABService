@@ -16,7 +16,7 @@ import {
 import { coverImageAsset } from '../support/cover-image.ts';
 import { capture, captureFocused, captureWhole, clickWithEvidence } from '../support/evidence.ts';
 import { expect, test } from '../support/fixtures.ts';
-import { expectPageShare } from '../support/page-share.ts';
+import { expectJacketPreview, expectPageShare } from '../support/page-share.ts';
 import { DEFAULT_PREVIEW_IMAGE } from '../support/site-marks.ts';
 
 /**
@@ -297,14 +297,15 @@ test.describe('記事の詳細', () => {
     await expect(reference).not.toContainText(CURRENCY_SIGN);
   });
 
-  test('作品を紹介する記事のリンクプレビューは、参照先の作品のもの', async ({ page }) => {
+  test('外部音源を持つ作品の紹介記事は共有カードにジャケットを表示し、記事内に試聴を残す', async ({
+    page,
+  }) => {
     await page.goto(await articlePathOf(albumArticle.title));
 
-    /* 参照先の作品は外部音源を持つため、プレイヤーカードになる（#197） */
-    await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'player');
-
-    const playerUrl = await page.locator('meta[name="twitter:player"]').getAttribute('content');
-    expect(playerUrl).toContain(encodeURIComponent(showcase.audioUrl));
+    await expectJacketPreview(page);
+    const embed = page.locator('[data-album-audio] iframe');
+    await expect(embed).toBeVisible();
+    expect(await attributeOf(embed, 'src')).toContain(encodeURIComponent(showcase.audioUrl));
   });
 
   test('音源を持たない作品を紹介する記事のリンクプレビューは、その作品のカバー画像になる', async ({
@@ -312,7 +313,6 @@ test.describe('記事の詳細', () => {
   }) => {
     await page.goto(await articlePathOf(quietArticle.title));
 
-    /* 参照先が音源を持たないため、プレイヤーカードではなくカバー画像のカードになる（#197） */
     await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
       'content',
       'summary_large_image',

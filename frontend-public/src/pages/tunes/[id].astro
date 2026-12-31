@@ -29,8 +29,11 @@ const fields = [
       <div class="overflow-x-auto rounded bg-white text-black">
         <div data-score={tune.scoreAbc}></div>
       </div>
-      <details class="mt-3">
-        <summary class="cursor-pointer">ABC記譜を表示</summary>
+      <details class="group mt-3">
+        <summary class="cursor-pointer">
+          <span class="group-open:hidden">ABC記譜を表示</span>
+          <span class="hidden group-open:inline">ABC記譜を閉じる</span>
+        </summary>
         <pre class="overflow-x-auto py-3 text-sm">{tune.scoreAbc}</pre>
       </details>
     </section>
