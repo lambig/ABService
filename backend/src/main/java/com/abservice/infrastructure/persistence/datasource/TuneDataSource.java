@@ -1,6 +1,10 @@
 package com.abservice.infrastructure.persistence.datasource;
 
+import org.apache.commons.lang3.StringUtils;
+
 import com.abservice.application.query.SortSpec;
+import com.abservice.application.query.Audience;
+import org.jspecify.annotations.Nullable;
 import com.abservice.infrastructure.persistence.entity.TuneTableRecord;
 import io.quarkus.hibernate.reactive.panache.PanacheQuery;
 import io.quarkus.hibernate.reactive.panache.PanacheRepositoryBase;
@@ -114,7 +118,22 @@ public class TuneDataSource implements PanacheRepositoryBase<TuneTableRecord, Lo
             int page,
             int size,
             SortSpec sort) {
-        return findAll(SortOrders.of(sort))
+        return pagedQuery(
+                page,
+                size,
+                sort,
+                null,
+                Audience.ADMIN);
+    }
+
+    /** 件数と一覧に同じ公開条件を適用し、記号を含むタイトルも文字通り検索する。 */
+    public PanacheQuery<TuneTableRecord> pagedQuery(int page, int size, SortSpec sort,
+            @Nullable String title, Audience audience) {
+        return find(
+                "(published = true or ?1 = true) and locate(lower(?2), lower(title)) > 0",
+                SortOrders.of(sort),
+                audience == Audience.ADMIN,
+                StringUtils.stripToEmpty(title))
                 .page(Page.of(page, size));
     }
 

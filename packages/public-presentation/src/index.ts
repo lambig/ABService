@@ -145,6 +145,7 @@ export const renderSiteNav = (): string =>
     [
       ["/", "トップ"],
       ["/albums", "作品"],
+      ["/tunes", "チューン"],
       ["/articles", "記事"],
     ] as const
   )

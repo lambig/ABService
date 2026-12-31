@@ -12,8 +12,11 @@ import org.jspecify.annotations.Nullable;
  *
  * @param tuneId
  *            削除対象のチューンID
+ * @param expectedRevision
+ *            確認した版
  */
-public record DeleteTuneInput(@Nullable String tuneId) implements CommandService.Input<DeleteTuneInput> {
+public record DeleteTuneInput(@Nullable String tuneId,
+        @Nullable Integer expectedRevision) implements CommandService.Input<DeleteTuneInput> {
 
     @Override
     public Policy<DeleteTuneInput> policy() {
@@ -21,7 +24,6 @@ public record DeleteTuneInput(@Nullable String tuneId) implements CommandService
     }
 
     Result<Tune.Id> parsed() {
-        return Tune.Id.fromInput(tuneId())
-                .mapErrorFields(field -> "tuneId");
+        return UpdateTuneInput.requested(tuneId(), expectedRevision());
     }
 }

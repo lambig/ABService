@@ -1,5 +1,6 @@
 package com.abservice.domain.repository.tune;
 
+import org.jspecify.annotations.Nullable;
 import com.abservice.domain.model.aggregate.tune.Tune;
 import com.abservice.domain.model.vo.tune.TuneKind;
 import com.abservice.domain.model.vo.tune.TuneTitle;
@@ -16,6 +17,21 @@ import java.util.List;
  * </p>
  */
 public interface TuneRepository extends Repository<Tune, Tune.Id> {
+
+    /** 公開状態だけを変更し、対象がなければfalseを返す。 */
+    Uni<Boolean> setPublished(
+            Tune.Id id,
+            boolean published,
+            @Nullable Integer revision);
+
+    Uni<Void> deleteAtRevision(Tune.Id id, @Nullable Integer revision);
+
+    Uni<Tune> insertWithScore(Tune tune, @Nullable String score);
+
+    Uni<Tune> replaceWithScore(
+            Tune tune,
+            @Nullable String score,
+            @Nullable Integer revision);
 
     /**
      * タイトルでチューンを検索

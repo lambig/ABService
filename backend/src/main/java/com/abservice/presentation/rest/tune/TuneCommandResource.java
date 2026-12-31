@@ -1,5 +1,9 @@
 package com.abservice.presentation.rest.tune;
 
+import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
+import com.abservice.presentation.rest.tune.response.TunePublicationResponse;
+import org.jspecify.annotations.Nullable;
+import jakarta.ws.rs.QueryParam;
 import com.abservice.application.service.tune.CreateTuneInput;
 import com.abservice.application.service.tune.CreateTuneOutput;
 import com.abservice.application.service.tune.CreateTuneService;
@@ -8,6 +12,8 @@ import com.abservice.application.service.tune.DeleteTuneService;
 import com.abservice.application.service.tune.UpdateTuneInput;
 import com.abservice.application.service.tune.UpdateTuneOutput;
 import com.abservice.application.service.tune.UpdateTuneService;
+import com.abservice.application.service.tune.SetTunePublicationInput;
+import com.abservice.application.service.tune.SetTunePublicationService;
 import com.abservice.presentation.rest.CreatedResponses;
 import com.abservice.presentation.rest.openapi.CreatesResource;
 import com.abservice.presentation.rest.openapi.Executes;
@@ -48,6 +54,7 @@ public class TuneCommandResource {
 
     private final CreateTuneService createTuneService;
     private final UpdateTuneService updateTuneService;
+    private final SetTunePublicationService publicationService;
     private final DeleteTuneService deleteTuneService;
 
     /**
@@ -61,7 +68,8 @@ public class TuneCommandResource {
     public TuneCommandResource(
             CreateTuneService createTuneService,
             UpdateTuneService updateTuneService,
-            DeleteTuneService deleteTuneService) {
+            DeleteTuneService deleteTuneService, SetTunePublicationService publicationService) {
+        this.publicationService = publicationService;
         this.createTuneService = createTuneService;
         this.updateTuneService = updateTuneService;
         this.deleteTuneService = deleteTuneService;
@@ -101,7 +109,7 @@ public class TuneCommandResource {
                 request.originalWorkCredit(),
                 request.tuneType(),
                 request.defaultKey(),
-                request.defaultTempo());
+                request.defaultTempo(), request.scoreAbc());
     }
 
     private static CreateTuneResponse toResponse(CreateTuneOutput output) {
@@ -141,7 +149,7 @@ public class TuneCommandResource {
                 request.originalWorkCredit(),
                 request.tuneType(),
                 request.defaultKey(),
-                request.defaultTempo());
+                request.defaultTempo(), request.scoreAbc(), request.expectedRevision());
     }
 
     private static UpdateTuneResponse toResponse(UpdateTuneOutput output) {
@@ -156,13 +164,44 @@ public class TuneCommandResource {
      *
      * @param id
      *            削除対象のチューンID
+     * @param revision
+     *            確認した版
      * @return 204 No Content
      */
     @DELETE
     @Path("/{id}")
     @Executes(DeleteTuneService.class)
-    public Uni<Void> delete(@PathParam("id") String id) {
-        return deleteTuneService.execute(new DeleteTuneInput(id))
+    public Uni<Void> delete(@PathParam("id") String id,
+            @Parameter(required = true) @QueryParam("revision") @Nullable Integer revision) {
+        return deleteTuneService.execute(new DeleteTuneInput(id, revision))
                 .replaceWithVoid();
+    }
+
+    @POST
+    @Path("/{id}/publish")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Executes(SetTunePublicationService.class)
+    public Uni<TunePublicationResponse> publish(@PathParam("id") String id,
+            @Parameter(required = true) @QueryParam("revision") @Nullable Integer revision) {
+        return publicationService.execute(
+                new SetTunePublicationInput(
+                        id,
+                        true,
+                        revision))
+                .map(output -> new TunePublicationResponse(output.published()));
+    }
+
+    @POST
+    @Path("/{id}/unpublish")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Executes(SetTunePublicationService.class)
+    public Uni<TunePublicationResponse> unpublish(@PathParam("id") String id,
+            @Parameter(required = true) @QueryParam("revision") @Nullable Integer revision) {
+        return publicationService.execute(
+                new SetTunePublicationInput(
+                        id,
+                        false,
+                        revision))
+                .map(output -> new TunePublicationResponse(output.published()));
     }
 }

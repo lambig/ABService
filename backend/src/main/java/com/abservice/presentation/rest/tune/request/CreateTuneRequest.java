@@ -37,5 +37,6 @@ public record CreateTuneRequest(
         @Nullable String originalWorkCredit,
         @Nullable String tuneType,
         @Nullable String defaultKey,
-        @Nullable Integer defaultTempo) {
+        @Nullable Integer defaultTempo,
+        @Nullable String scoreAbc) {
 }

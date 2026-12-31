@@ -56,7 +56,7 @@ class DeleteTuneServiceIntegrationTest {
         final var tune = newTune("参照なしチューン");
         asserter.execute(() -> tuneRepository.save(tune));
 
-        asserter.execute(() -> deleteTuneService.execute(new DeleteTuneInput(tune.id().value())));
+        asserter.execute(() -> deleteTuneService.execute(new DeleteTuneInput(tune.id().value(), 0)));
 
         asserter.assertThat(
                 () -> tuneRepository.findById(tune.id()),
@@ -74,7 +74,7 @@ class DeleteTuneServiceIntegrationTest {
         asserter.execute(() -> referenceTune(album, tune));
 
         asserter.assertFailedWith(
-                () -> deleteTuneService.execute(new DeleteTuneInput(tune.id().value())),
+                () -> deleteTuneService.execute(new DeleteTuneInput(tune.id().value(), 0)),
                 BusinessRuleViolationException.class);
 
         asserter.assertThat(
@@ -93,7 +93,7 @@ class DeleteTuneServiceIntegrationTest {
         asserter.execute(() -> referenceTune(album, tune));
         asserter.execute(() -> dereferenceTune(album));
 
-        asserter.execute(() -> deleteTuneService.execute(new DeleteTuneInput(tune.id().value())));
+        asserter.execute(() -> deleteTuneService.execute(new DeleteTuneInput(tune.id().value(), 0)));
 
         asserter.assertThat(
                 () -> tuneRepository.findById(tune.id()),

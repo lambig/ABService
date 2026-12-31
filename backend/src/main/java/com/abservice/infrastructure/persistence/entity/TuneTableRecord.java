@@ -36,6 +36,12 @@ public class TuneTableRecord extends AuditableTableRecord<TuneTableRecord> {
     @Column(name = "domain_id", nullable = false, unique = true)
     private String domainId;
 
+    @Column(name = "published", nullable = false)
+    private boolean published;
+
+    @Column(name = "score_abc")
+    private String scoreAbc;
+
     @Column(name = "title", nullable = false, length = 255)
     private String title;
 

@@ -20,6 +20,41 @@ class TuneTest {
     class CreateTest {
 
         @Test
+        @DisplayName("空白の原曲名は新規登録できないが既存曲は読み込んで訂正できる")
+        void rejectNewBlankOriginalButAllowRepair() {
+            final var title = TuneTitle.of("Example");
+            assertThatThrownBy(
+                    () -> Tune.create(
+                            title,
+                            TuneKind.ARRANGEMENT,
+                            null,
+                            null,
+                            "　",
+                            null,
+                            null,
+                            null,
+                            null))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Original work title is required");
+            final var id = Tune.Id.generate();
+            final var existing = Tune
+                    .reconstruct(
+                            id,
+                            title,
+                            TuneKind.ARRANGEMENT,
+                            null,
+                            null,
+                            "　",
+                            null,
+                            null,
+                            null,
+                            null);
+            final var corrected = existing.changeOriginalWorkInfo("Original", null);
+            assertThat(corrected.originalWorkTitle()).isEqualTo("Original");
+            assertThat(corrected.id()).isEqualTo(id);
+        }
+
+        @Test
         @DisplayName("正常な値で生成できること")
         void createWithValidValuesShouldSucceed() {
             // Arrange

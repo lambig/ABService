@@ -15,7 +15,7 @@ import lombok.AllArgsConstructor;
  * チューン削除コマンドサービス
  *
  * <p>
- * べき等な削除ユースケースです。対象チューンの存在有無は確認せず、常に成功として扱います
+ * べき等な削除ユースケースです。削除済みの場合にも成功として扱い、確認後に更新された場合は競合を返します
  * （DELETEの一般的なべき等性に倣う）。ただしチューンIDの形式検証は行い、不正な形式は {@link ValidationException}
  * として扱います。
  * </p>
@@ -39,7 +39,7 @@ public class DeleteTuneService implements CommandService<DeleteTuneInput, Delete
     public Uni<DeleteTuneOutput> execute(DeleteTuneInput input) {
         return input.asValidated(DeleteTuneInput::parsed)
                 .flatMap(tuneDeletionService::deletable)
-                .flatMap(tuneRepository::deleteById)
+                .flatMap(id -> tuneRepository.deleteAtRevision(id, input.expectedRevision()))
                 .replaceWith(new DeleteTuneOutput());
     }
 }

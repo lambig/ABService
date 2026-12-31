@@ -1,0 +1,65 @@
+---
+import SiteNav from '$components/SiteNav.astro';
+import { listTunes } from '$lib/api/client';
+import BaseLayout from '$layouts/BaseLayout.astro';
+
+const tunes = (await listTunes()).toSorted((a, b) => a.title.localeCompare(b.title, 'ja'));
+---
+
+<BaseLayout title="チューン" description="曲名からチューンを探す">
+  <SiteNav slot="nav" />
+  <h1 class="py-6 text-3xl font-semibold">チューン</h1>
+  {
+    tunes.length === 0 ? (
+      <p>公開中のチューンはありません。</p>
+    ) : (
+      <section data-tune-list aria-label="曲名検索">
+        <label class="block text-sm font-medium">
+          曲名で絞り込む
+          <input
+            class="border-border mt-2 block w-full rounded border bg-transparent p-3"
+            type="search"
+          />
+        </label>
+        <p role="status" class="text-muted-foreground my-4 text-sm">
+          {tunes.length}件
+        </p>
+        <ul class="divide-border divide-y">
+          {tunes.map((tune) => (
+            <li data-title={tune.title}>
+              <a class="block py-4 hover:underline" href={`/tunes/${tune.tuneId}`}>
+                <span class="text-lg font-semibold">{tune.title}</span>
+                <span class="text-muted-foreground block text-sm">
+                  {[tune.tuneKind, tune.tuneType, tune.defaultComposerCredit, tune.defaultKey]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
+</BaseLayout>
+<script>
+  document.querySelectorAll('[data-tune-list]').forEach((list) => {
+    const input = list.querySelector('input');
+    const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-title]'));
+    const search = () => {
+      const term = input?.value.trim().toLowerCase() ?? '';
+      const visible = rows.filter((row) => {
+        const match = row.dataset.title?.toLowerCase().includes(term) === true;
+        row.toggleAttribute('hidden', match === false);
+        return match;
+      });
+      list
+        .querySelector('[role="status"]')
+        ?.replaceChildren(
+          visible.length === 0 ? '該当するチューンはありません。' : `${String(visible.length)}件`,
+        );
+    };
+    input?.addEventListener('input', search);
+    window.addEventListener('pageshow', search);
+  });
+</script>

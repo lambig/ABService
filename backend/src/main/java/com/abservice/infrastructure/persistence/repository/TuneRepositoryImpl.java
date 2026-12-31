@@ -1,5 +1,12 @@
 package com.abservice.infrastructure.persistence.repository;
 
+import com.abservice.infrastructure.persistence.entity.TuneTableRecord;
+import com.abservice.domain.exception.ValidationException;
+import com.abservice.domain.model.aggregate.tune.TuneScore;
+import org.jspecify.annotations.Nullable;
+import jakarta.persistence.OptimisticLockException;
+import java.util.Objects;
+
 import static com.abservice.lib.Iterables.toList;
 
 import com.abservice.domain.model.aggregate.tune.Tune;
@@ -32,21 +39,124 @@ public class TuneRepositoryImpl implements TuneRepository {
     }
 
     @Override
+    public Uni<Boolean> setPublished(
+            Tune.Id id,
+            boolean published,
+            @Nullable Integer revision) {
+        return dataSource.findByDomainId(id.value())
+                .onItem().ifNotNull()
+                .transformToUni(
+                        entity -> publish(
+                                entity,
+                                published,
+                                revision))
+                .map(Objects::nonNull);
+    }
+
+    private Uni<TuneTableRecord> publish(
+            TuneTableRecord entity,
+            boolean published,
+            @Nullable Integer revision) {
+        return Objects.equals(revision, entity.getVersion())
+                ? applyPublication(entity, published)
+                : stale();
+    }
+
+    private Uni<TuneTableRecord> applyPublication(TuneTableRecord entity, boolean published) {
+        TuneScore.validate(
+                published
+                        ? entity.getScoreAbc()
+                        : null,
+                published)
+                .resolve(ValidationException::new);
+        return dataSource.persistAndFlush(entity.setPublished(published));
+    }
+
+    private static <T> Uni<T> stale() {
+        return Uni.createFrom().failure(new OptimisticLockException("Tune changed"));
+    }
+
+    @Override
+    public Uni<Tune> insertWithScore(Tune tune, @Nullable String score) {
+        TuneScore.validate(score, false)
+                .resolve(ValidationException::new);
+        return dataSource.persistAndFlush(
+                TuneMapper.toEntity(tune)
+                        .setScoreAbc(score))
+                .map(TuneMapper::toDomain);
+    }
+
+    @Override
+    public Uni<Tune> replaceWithScore(
+            Tune tune,
+            @Nullable String score,
+            @Nullable Integer revision) {
+        final var replacement = TuneMapper.toEntity(tune);
+        return dataSource.findByDomainId(replacement.getDomainId())
+                .onItem().ifNull().failWith(() -> new OptimisticLockException("Tune removed"))
+                .flatMap(
+                        current -> replace(
+                                current,
+                                replacement,
+                                score,
+                                revision))
+                .map(TuneMapper::toDomain);
+    }
+
+    private Uni<TuneTableRecord> replace(TuneTableRecord current, TuneTableRecord replacement,
+            @Nullable String score, @Nullable Integer revision) {
+        return Objects.equals(revision, current.getVersion())
+                ? applyEdit(
+                        current,
+                        replacement,
+                        score)
+                : stale();
+    }
+
+    private Uni<TuneTableRecord> applyEdit(TuneTableRecord current, TuneTableRecord replacement,
+            @Nullable String score) {
+        TuneScore.validate(score, current.isPublished())
+                .resolve(ValidationException::new);
+        return dataSource.persistAndFlush(
+                copyFields(current, replacement)
+                        .setScoreAbc(score));
+    }
+
+    @Override
+    public Uni<Void> deleteAtRevision(Tune.Id id, @Nullable Integer revision) {
+        return dataSource.delete(
+                "domainId = ?1 and version = ?2",
+                id.value(),
+                revision)
+                .flatMap(
+                        count -> count == 0
+                                ? existsById(id)
+                                        .flatMap(
+                                                found -> found
+                                                        ? stale()
+                                                        : Uni.createFrom().voidItem())
+                                : Uni.createFrom().voidItem());
+    }
+
+    private static TuneTableRecord copyFields(TuneTableRecord current, TuneTableRecord replacement) {
+        return current.setTitle(replacement.getTitle())
+                .setTuneKind(replacement.getTuneKind())
+                .setDefaultComposerCredit(replacement.getDefaultComposerCredit())
+                .setDefaultArrangerCredit(replacement.getDefaultArrangerCredit())
+                .setOriginalWorkTitle(replacement.getOriginalWorkTitle())
+                .setOriginalWorkCredit(replacement.getOriginalWorkCredit())
+                .setTuneType(replacement.getTuneType())
+                .setDefaultKey(replacement.getDefaultKey())
+                .setDefaultTempo(replacement.getDefaultTempo());
+    }
+
+    @Override
     public Uni<Tune> save(Tune aggregate) {
         final var entity = TuneMapper.toEntity(aggregate);
         return dataSource.find("domainId", entity.getDomainId()).firstResult()
                 .onItem().ifNotNull().transformToUni(
                         existingEntity -> dataSource.persistAndFlush(
-                                existingEntity
-                                        .setTitle(entity.getTitle())
-                                        .setTuneKind(entity.getTuneKind())
-                                        .setDefaultComposerCredit(entity.getDefaultComposerCredit())
-                                        .setDefaultArrangerCredit(entity.getDefaultArrangerCredit())
-                                        .setOriginalWorkTitle(entity.getOriginalWorkTitle())
-                                        .setOriginalWorkCredit(entity.getOriginalWorkCredit())
-                                        .setTuneType(entity.getTuneType())
-                                        .setDefaultKey(entity.getDefaultKey())
-                                        .setDefaultTempo(entity.getDefaultTempo())))
+                                copyFields(existingEntity, entity)))
                 .onItem().ifNull().switchTo(() -> dataSource.persistAndFlush(entity))
                 .map(TuneMapper::toDomain);
     }

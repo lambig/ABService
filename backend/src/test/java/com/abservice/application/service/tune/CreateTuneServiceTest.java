@@ -23,7 +23,7 @@ class CreateTuneServiceTest {
                         null,
                         "ジグ",
                         "D",
-                        120));
+                        120, null));
 
         assertThat(result).isInstanceOf(Result.Success.class);
         assertThat(result.resolve().title().value()).isEqualTo("アイリッシュ・ワッシャーウーマン");
@@ -45,7 +45,7 @@ class CreateTuneServiceTest {
                         null,
                         null,
                         null,
-                        null));
+                        null, null));
 
         assertThat(result).isInstanceOf(Result.Failure.class);
         assertThat(((Result.Failure<?>) result).errors().stream().map(ErrorResult::code).toList())
@@ -65,7 +65,7 @@ class CreateTuneServiceTest {
                         null,
                         null,
                         null,
-                        null));
+                        null, null));
         final var arrangerOnly = CreateTuneService.validate(
                 new CreateTuneInput(
                         "タイトル",
@@ -76,7 +76,7 @@ class CreateTuneServiceTest {
                         null,
                         null,
                         null,
-                        null));
+                        null, null));
 
         assertThat(titleAndComposer.errors().stream().map(ErrorResult::field).toList())
                 .containsExactly(
@@ -99,7 +99,7 @@ class CreateTuneServiceTest {
                         null,
                         null,
                         null,
-                        null));
+                        null, null));
 
         assertThat(result).isInstanceOf(Result.Success.class);
         assertThat(result.resolve().defaultComposerCredit()).isNull();
@@ -119,7 +119,7 @@ class CreateTuneServiceTest {
                         null,
                         null,
                         null,
-                        null));
+                        null, null));
 
         assertThat(result).isInstanceOf(Result.Failure.class);
         assertThat(((Result.Failure<?>) result).errors().stream().map(ErrorResult::code).toList())

@@ -77,7 +77,7 @@ export const request = <T>(
  * まとめると、本体の無い応答を型 `T` に偽装することになる。
  * </p>
  */
-const requestNoContent = (
+export const requestNoContent = (
   method: 'DELETE',
   path: string,
   session: AdminSession,

@@ -140,7 +140,7 @@ class CommandInputContractTest {
                 new UnpublishAlbumInput(ID),
                 new DeleteArticleInput(ID),
                 new DeleteAlbumInput(ID),
-                new DeleteTuneInput(ID),
+                new DeleteTuneInput(ID, 0),
                 new SetArticleAlbumInput(
                         ID,
                         ID,
@@ -168,7 +168,7 @@ class CommandInputContractTest {
                 Arguments.of(new UnpublishAlbumInput(null), List.of("albumId", "albumId")),
                 Arguments.of(new DeleteArticleInput("bad"), List.of("articleId")),
                 Arguments.of(new DeleteAlbumInput(null), List.of("albumId", "albumId")),
-                Arguments.of(new DeleteTuneInput(" "), List.of("tuneId", "tuneId")),
+                Arguments.of(new DeleteTuneInput(" ", 0), List.of("tuneId", "tuneId")),
                 Arguments.of(
                         new SetArticleAlbumInput(
                                 null,

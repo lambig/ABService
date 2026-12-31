@@ -33,7 +33,7 @@ public class CreateTuneService implements CommandService<CreateTuneInput, Create
     @Override
     public Uni<CreateTuneOutput> execute(CreateTuneInput input) {
         return input.asValidated(CreateTuneService::validate)
-                .flatMap(tuneRepository::save)
+                .flatMap(tune -> tuneRepository.insertWithScore(tune, input.scoreAbc()))
                 .map(CreateTuneService::toOutput);
     }
 

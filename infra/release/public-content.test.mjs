@@ -8,6 +8,7 @@ const id = '11111111-1111-4111-8111-111111111111';
 const next = '22222222-2222-4222-8222-222222222222';
 const fixture = () => {
   const state = { generation: id, album: { albumId: id, tracks: ['first'] },
+    tunes: [],
     article: { articleId: next, tags: ['news'], events: ['day one'] },
     events: [{ name: 'event', expiresAt: '2099-01-02T00:00:00Z' }], site: [] };
   const request = async (url, options) => {
@@ -19,6 +20,7 @@ const fixture = () => {
       items: item && page === 1 ? [{ [key]: item[key] }] : [] });
     const result = {
       'public-data-generation': { generation: state.generation },
+      'published-tunes': { page, totalPages: state.tunes.length, items: state.tunes.slice(page, page + 1) },
       albums: list(state.album, 'albumId'), ['albums/' + id]: state.album,
       articles: list(state.article, 'articleId'), ['articles/' + next]: state.article,
       'events/upcoming': { items: state.events }, 'site-contents': { items: state.site },
@@ -53,6 +55,20 @@ test('addition, withdrawal and indirect detail changes are visible in both direc
     assert.equal(await needsPublication(origin, { generation: id, content: before }, request), true);
     assert.equal(changed(await readContent(origin, request), before), true);
   }
+});
+
+test('publishing, correcting and withdrawing a score change the anonymous projection', async () => {
+  const { state, request } = fixture();
+  const empty = await readContent(origin, request);
+  state.tunes.push({ tuneId: id, published: true, scoreAbc: 'D2' },
+    { tuneId: next, published: true, scoreAbc: 'E2' });
+  state.generation = next;
+  assert.equal(await needsPublication(origin, { generation: id, content: empty }, request), true);
+  const published = await readContent(origin, request);
+  state.tunes[1].scoreAbc = 'F2';
+  assert.ok(changed(published, await readContent(origin, request)));
+  state.tunes = [];
+  assert.deepEqual(await readContent(origin, request), empty);
 });
 
 test('comparison fails closed on mixed generations or unavailable details', async () => {

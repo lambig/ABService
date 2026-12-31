@@ -34,6 +34,7 @@ import com.abservice.presentation.rest.audio.ListeningPackageListenerQueryResour
 import com.abservice.presentation.rest.publication.PublicDataGenerationQueryResource;
 import com.abservice.presentation.rest.site.SiteContentCommandResource;
 import com.abservice.presentation.rest.site.SiteContentQueryResource;
+import com.abservice.presentation.rest.tune.PublishedTuneQueryResource;
 import com.abservice.presentation.rest.tune.TuneCommandResource;
 import com.abservice.presentation.rest.tune.TuneQueryResource;
 import io.github.lambig.textescape.TextEscape;
@@ -102,6 +103,7 @@ public final class DeclaredEndpoints {
             PublicDataGenerationQueryResource.class,
             SiteContentCommandResource.class,
             SiteContentQueryResource.class,
+            PublishedTuneQueryResource.class,
             TuneCommandResource.class,
             TuneQueryResource.class);
 

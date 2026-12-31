@@ -42,7 +42,7 @@ class UpdateTuneServiceTest {
                         null,
                         null,
                         null,
-                        null))
+                        null, null, null))
                 .resolve();
 
         assertThat(updated.title().value()).isEqualTo("新タイトル");
@@ -67,7 +67,7 @@ class UpdateTuneServiceTest {
                         null,
                         null,
                         null,
-                        null))
+                        null, null, null))
                 .resolve();
 
         assertThat(updated.id()).isEqualTo(existing.id());
@@ -88,7 +88,7 @@ class UpdateTuneServiceTest {
                         null,
                         null,
                         null,
-                        null));
+                        null, null, null));
 
         assertThat(result).isInstanceOf(Result.Failure.class);
         assertThat(((Result.Failure<?>) result).errors().stream().map(ErrorResult::code).toList())
@@ -110,7 +110,7 @@ class UpdateTuneServiceTest {
                         null,
                         null,
                         null,
-                        null));
+                        null, null, null));
         final var arrangerOnly = UpdateTuneService.validateAndApply(
                 existingTune(),
                 new UpdateTuneInput(
@@ -123,7 +123,7 @@ class UpdateTuneServiceTest {
                         null,
                         null,
                         null,
-                        null));
+                        null, null, null));
 
         assertThat(titleAndComposer.errors().stream().map(ErrorResult::field).toList())
                 .containsExactly(
