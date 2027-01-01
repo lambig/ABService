@@ -119,7 +119,8 @@
     return run(
       current,
       () => tuneUsages(current, tune.tuneId),
-      (rows) => {
+      ({ tune: latest, rows }) => {
+        selected = latest;
         usages = rows;
       },
     );
@@ -306,7 +307,7 @@
       {/if}
     {:else if mode === 'usages' && selected}
       {@const target = selected}
-      <h2 class="font-medium">{target.title} の使用箇所</h2>
+      <h2 class="font-medium">{usages === null ? '使用箇所' : target.title + ' の使用箇所'}</h2>
       <p class="text-muted-foreground text-sm break-all">ID {target.tuneId}</p>
       <div class="flex flex-wrap gap-3">
         <Button type="button" variant="outline" onclick={close}>戻る</Button>

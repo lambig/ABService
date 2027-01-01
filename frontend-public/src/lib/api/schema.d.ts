@@ -8064,7 +8064,7 @@ export interface components {
             synonyms: {
                 [key: string]: string;
             };
-            unnamed: boolean;
+            unnamed?: boolean;
         };
         TuneUsageResponse: {
             albumId: string;

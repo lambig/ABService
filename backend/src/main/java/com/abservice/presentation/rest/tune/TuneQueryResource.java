@@ -134,7 +134,9 @@ public class TuneQueryResource {
                 view.defaultTempo(), audience == Audience.ADMIN
                         ? view.synonyms()
                         : Map.of(),
-                view.unnamed());
+                audience == Audience.ADMIN
+                        ? view.unnamed()
+                        : null);
     }
 
     /**

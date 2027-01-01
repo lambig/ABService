@@ -717,6 +717,39 @@ test('別の無名曲を譜面で選び、片方にだけ名前を付ける', as
     await page.goto(stack.adminBaseUrl);
     await openEdit(page, title);
     await expect(shownTunes(track)).toHaveText(['Gan Ainm', '川の歌']);
+    await page.goto(stack.adminBaseUrl + '/tunes');
+    await page
+      .getByRole('listitem')
+      .filter({ hasText: first })
+      .getByRole('button', { name: '使用箇所' })
+      .click();
+    const heading = (text: string) => page.getByRole('heading', { name: text + ' の使用箇所' });
+    await expect(heading('Gan Ainm')).toBeVisible();
+    const path = url + '/' + first;
+    const setName = async (unnamed: boolean, expectedRevision: number) => {
+      const response = await request.put(path, {
+        headers,
+        data: {
+          tuneKind: 'TRAD',
+          unnamed,
+          ...(unnamed ? {} : { title: '港の歌' }),
+          scoreAbc: 'X:1\nM:4/4\nL:1/8\nK:D\nDEFG A2 A2 |]',
+          expectedRevision,
+        },
+      });
+      expect(response.status()).toBe(200);
+    };
+    await setName(false, 0);
+    await button('再確認').click();
+    await expect(heading('港の歌')).toBeVisible();
+    await expect(page.getByText('1曲目 · 1チューン目 · 正式名')).toBeVisible();
+    await setName(true, 1);
+    await revokeBrowserSession(page);
+    await button('再確認').click();
+    await page.getByLabel(API_KEY_LABEL).fill(stack.adminApiKey);
+    await button(OPEN_LABEL).click();
+    await expect(heading('Gan Ainm')).toBeVisible();
+    await expect(page.getByText('1曲目 · 1チューン目 · 無名曲')).toBeVisible();
   } finally {
     await deleteScratchAlbums();
     for (const id of [first, second]) {

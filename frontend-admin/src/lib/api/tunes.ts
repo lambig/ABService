@@ -1,4 +1,5 @@
 import { request, requestNoContent } from './client';
+import type { ApiResult } from './http';
 import type { components } from './schema';
 import type { AdminSession } from '$lib/session/credentials';
 type Schemas = components['schemas'];
@@ -8,10 +9,20 @@ export type TuneFields = Schemas['CreateTuneRequest'];
 const base = '/api/v1/tunes';
 const path = (id: string) => `${base}/${encodeURIComponent(id)}`;
 export type TuneUsage = Schemas['TuneUsageResponse'];
-export const tuneUsages = (session: AdminSession, id: string) =>
-  request<readonly TuneUsage[]>('GET', path(id) + '/usages', session);
 export const getTune = (session: AdminSession, id: string) =>
   request<Tune>('GET', path(id), session);
+export const tuneUsages = async (
+  session: AdminSession,
+  id: string,
+): Promise<ApiResult<{ tune: Tune; rows: readonly TuneUsage[] }>> => {
+  const rows = await request<readonly TuneUsage[]>('GET', path(id) + '/usages', session);
+  const tune = rows.kind === 'ok' ? await getTune(session, id) : rows;
+  return rows.kind !== 'ok'
+    ? rows
+    : tune.kind !== 'ok'
+      ? tune
+      : { kind: 'ok', value: { tune: tune.value, rows: rows.value } };
+};
 export const listTunes = (session: AdminSession, title: string, page: number) =>
   request<TunePage>(
     'GET',
