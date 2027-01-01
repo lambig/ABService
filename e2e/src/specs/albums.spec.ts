@@ -249,6 +249,17 @@ test.describe('作品の詳細', () => {
     await expect(track).toBeVisible();
     await expect(track).toContainText(joined.firstTuneTitle);
     await expect(track).toContainText(joined.secondTuneTitle);
+
+    /* 名前が同じでも、内訳は親のトラック名より一段下げて表示する。 */
+    const titleLeft = await track
+      .locator('div > div')
+      .evaluate((title) => title.getBoundingClientRect().left);
+    const tuneLefts = await track
+      .locator(TUNE_ROW)
+      .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().left));
+    expect(tuneLefts).toHaveLength(2);
+    expect(tuneLefts[0]).toBeGreaterThan(titleLeft);
+    expect(tuneLefts[1]).toBe(tuneLefts[0]);
   });
 
   test('名もクレジットも持たないチューンは、名にも曲目の行にも出ない', async ({ page }) => {
