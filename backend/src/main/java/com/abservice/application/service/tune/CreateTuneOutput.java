@@ -1,4 +1,5 @@
 package com.abservice.application.service.tune;
+import org.jspecify.annotations.Nullable;
 
 import com.abservice.application.service.CommandService;
 
@@ -18,6 +19,6 @@ import com.abservice.application.service.CommandService;
  */
 public record CreateTuneOutput(
         String tuneId,
-        String title,
+        @Nullable String title,
         String tuneKind) implements CommandService.Output {
 }

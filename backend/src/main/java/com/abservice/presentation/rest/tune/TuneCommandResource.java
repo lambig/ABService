@@ -1,4 +1,6 @@
 package com.abservice.presentation.rest.tune;
+import java.util.Optional;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import com.abservice.presentation.rest.tune.response.TunePublicationResponse;
@@ -52,6 +54,7 @@ public class TuneCommandResource {
     /** 作成したチューンの位置。クラスの {@code @Path} と対応する */
     private static final String TUNE_LOCATION = "/api/v1/tunes/${tuneId}";
 
+    private final String unnamedLabel;
     private final CreateTuneService createTuneService;
     private final UpdateTuneService updateTuneService;
     private final SetTunePublicationService publicationService;
@@ -68,7 +71,9 @@ public class TuneCommandResource {
     public TuneCommandResource(
             CreateTuneService createTuneService,
             UpdateTuneService updateTuneService,
-            DeleteTuneService deleteTuneService, SetTunePublicationService publicationService) {
+            DeleteTuneService deleteTuneService, SetTunePublicationService publicationService,
+            @ConfigProperty(name = "abservice.tune.unnamed-label") String unnamedLabel) {
+        this.unnamedLabel = unnamedLabel;
         this.publicationService = publicationService;
         this.createTuneService = createTuneService;
         this.updateTuneService = updateTuneService;
@@ -89,7 +94,7 @@ public class TuneCommandResource {
     @Executes(CreateTuneService.class)
     public Uni<RestResponse<CreateTuneResponse>> create(CreateTuneRequest request) {
         return createTuneService.execute(toInput(request))
-                .map(TuneCommandResource::toResponse)
+                .map(this::toResponse)
                 .map(tune -> CreatedResponses.at(locationOf(tune.tuneId()), tune));
     }
 
@@ -109,13 +114,15 @@ public class TuneCommandResource {
                 request.originalWorkCredit(),
                 request.tuneType(),
                 request.defaultKey(),
-                request.defaultTempo(), request.scoreAbc(), request.synonyms(), request.newSynonyms());
+                request.defaultTempo(), request.scoreAbc(), request.synonyms(), request.newSynonyms(),
+                request.unnamed());
     }
 
-    private static CreateTuneResponse toResponse(CreateTuneOutput output) {
+    private CreateTuneResponse toResponse(CreateTuneOutput output) {
         return new CreateTuneResponse(
                 output.tuneId(),
-                output.title(),
+                Optional.ofNullable(output.title())
+                        .orElse(unnamedLabel),
                 output.tuneKind());
     }
 
@@ -135,7 +142,7 @@ public class TuneCommandResource {
     @Executes(UpdateTuneService.class)
     public Uni<UpdateTuneResponse> update(@PathParam("id") String id, UpdateTuneRequest request) {
         return updateTuneService.execute(toInput(id, request))
-                .map(TuneCommandResource::toResponse);
+                .map(this::toResponse);
     }
 
     private static UpdateTuneInput toInput(String id, UpdateTuneRequest request) {
@@ -150,13 +157,14 @@ public class TuneCommandResource {
                 request.tuneType(),
                 request.defaultKey(),
                 request.defaultTempo(), request.scoreAbc(), request.expectedRevision(), request.synonyms(),
-                request.newSynonyms());
+                request.newSynonyms(), request.unnamed());
     }
 
-    private static UpdateTuneResponse toResponse(UpdateTuneOutput output) {
+    private UpdateTuneResponse toResponse(UpdateTuneOutput output) {
         return new UpdateTuneResponse(
                 output.tuneId(),
-                output.title(),
+                Optional.ofNullable(output.title())
+                        .orElse(unnamedLabel),
                 output.tuneKind());
     }
 

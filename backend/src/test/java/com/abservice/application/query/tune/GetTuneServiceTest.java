@@ -17,7 +17,7 @@ class GetTuneServiceTest {
         entity.setTitle("タイトル");
         entity.setTuneKind("TRAD");
 
-        final var result = GetTuneService.toResult(entity);
+        final var result = GetTuneService.toResult(entity, "Unnamed");
 
         assertThat(result).isInstanceOf(GetTuneResult.Found.class);
         assertThat(((GetTuneResult.Found) result).tune().title()).isEqualTo("タイトル");
@@ -26,6 +26,6 @@ class GetTuneServiceTest {
     @Test
     @DisplayName("nullはNotFoundを返す")
     void nullYieldsNotFound() {
-        assertThat(GetTuneService.toResult(null)).isInstanceOf(GetTuneResult.NotFound.class);
+        assertThat(GetTuneService.toResult(null, "Unnamed")).isInstanceOf(GetTuneResult.NotFound.class);
     }
 }

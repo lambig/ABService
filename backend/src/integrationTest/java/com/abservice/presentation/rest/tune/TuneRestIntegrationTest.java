@@ -182,6 +182,25 @@ class TuneRestIntegrationTest {
     }
 
     @Test
+    void unnamedFlagIsOnlyForEditors() {
+        final var body = Map.of(
+                "unnamed",
+                true,
+                "tuneKind",
+                "TRAD",
+                "scoreAbc",
+                "X:1\nM:4/4\nL:1/8\nK:D\nDEFG A2 A2 |");
+        final String id = authorized().contentType(ContentType.JSON).body(body)
+                .post("/api/v1/tunes").then().statusCode(201).extract().path("tuneId");
+        final String path = "/api/v1/tunes/" + id;
+        authorized().post(path + "/publish?revision=0").then().statusCode(200);
+        authorized().get(path).then().body("unnamed", equalTo(true));
+        final var response = given().get("/api/v1/published-tunes").then().statusCode(200)
+                .body("items[0].title", equalTo("Gan Ainm")).extract().asString();
+        assertThat(response).doesNotContain("unnamed");
+    }
+
+    @Test
     @DisplayName("作品なしで同名曲の片方を公開し、訂正後も公開、取下げ後は件数にも含めない")
     void independentPublication() {
         final String body = """

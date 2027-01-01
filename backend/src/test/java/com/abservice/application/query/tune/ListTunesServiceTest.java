@@ -95,7 +95,8 @@ class ListTunesServiceTest {
         final var result = ListTunesService.toResult(
                 tuple,
                 0,
-                20);
+                20,
+                "Unnamed");
 
         assertThat(result.items()).singleElement().satisfies(v -> assertThat(v.title()).isEqualTo("タイトル"));
         assertThat(result.page()).isZero();

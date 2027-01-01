@@ -1,4 +1,5 @@
 package com.abservice.infrastructure.persistence.datasource;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import com.abservice.application.query.SortSpec;
 import com.abservice.infrastructure.persistence.entity.AlbumExternalAudioTableRecord;
@@ -47,7 +48,11 @@ public class AlbumDataSource implements PanacheRepositoryBase<AlbumTableRecord, 
 
     private final Mutiny.SessionFactory sessionFactory;
 
-    public AlbumDataSource(Mutiny.SessionFactory sessionFactory) {
+    private final String unnamedLabel;
+
+    public AlbumDataSource(Mutiny.SessionFactory sessionFactory,
+            @ConfigProperty(name = "abservice.tune.unnamed-label") String unnamedLabel) {
+        this.unnamedLabel = unnamedLabel;
         this.sessionFactory = sessionFactory;
     }
 
@@ -318,14 +323,16 @@ public class AlbumDataSource implements PanacheRepositoryBase<AlbumTableRecord, 
                                         + "tt.track.domainId, tt.id.seq, tt.tuneTitle, "
                                         + "tt.composerCreditOverride, tt.arrangerCreditOverride, "
                                         + "tt.sourcePerformerCredit, tt.linkUrl, tt.tuneId, tt.synonymId, "
-                                        + "m.title, m.defaultComposerCredit, m.defaultArrangerCredit, m.synonyms, "
+                                        + "case when m.domainId is null then null "
+                                        + "else coalesce(m.title, :unnamedLabel) end, "
+                                        + "m.defaultComposerCredit, m.defaultArrangerCredit, m.synonyms, "
                                         + "case when m.published = true then m.domainId else null end) "
                                         + "FROM TrackTuneTableRecord tt "
                                         + "LEFT JOIN TuneTableRecord m ON m.domainId = tt.tuneId "
                                         + "WHERE tt.track.domainId IN (:trackIds) "
                                         + "ORDER BY tt.track.domainId, tt.id.seq",
                                 AlbumTrackTuneRow.class)
-                        .setParameter("trackIds", trackIds).getResultList());
+                        .setParameter("unnamedLabel", unnamedLabel).setParameter("trackIds", trackIds).getResultList());
     }
 
     /**

@@ -92,7 +92,8 @@ public class TuneRepositoryImpl implements TuneRepository {
                         toList(
                                 row -> new TuneNames(
                                         row.getDomainId(),
-                                        row.getTitle(),
+                                        Optional.ofNullable(row.getTitle())
+                                                .orElseGet(dataSource::unnamedLabel),
                                         row.getSynonyms())));
     }
 
@@ -166,12 +167,14 @@ public class TuneRepositoryImpl implements TuneRepository {
 
     private Uni<TuneTableRecord> checkedEdit(long count, TuneTableRecord current, TuneTableRecord replacement,
             @Nullable String score, Map<String, String> names) {
-        return count > 0
-                ? Uni.createFrom().failure(new BusinessRuleViolationException("作品で使用中の別名は削除できません"))
-                : applyEdit(
-                        current.setSynonyms(names),
-                        replacement,
-                        score);
+        return Boolean.logicalAnd(Objects.isNull(replacement.getTitle()), names.size() > 0)
+                ? Uni.createFrom().failure(new BusinessRuleViolationException("無名曲に変更するには別名を明示的に削除してください"))
+                : count > 0
+                        ? Uni.createFrom().failure(new BusinessRuleViolationException("作品で使用中の別名は削除できません"))
+                        : applyEdit(
+                                current.setSynonyms(names),
+                                replacement,
+                                score);
     }
 
     private Uni<TuneTableRecord> applyEdit(TuneTableRecord current, TuneTableRecord replacement,

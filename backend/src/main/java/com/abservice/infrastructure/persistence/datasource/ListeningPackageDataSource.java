@@ -1,4 +1,5 @@
 package com.abservice.infrastructure.persistence.datasource;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -37,7 +38,7 @@ public class ListeningPackageDataSource {
                 p.assetKey, p.contentType, p.byteLength, p.sha256,
                 t.domainId, t.trackNo, t.title, tt.id.seq,
                 coalesce(function('jsonb_extract_path_text' as String, m.synonyms, tt.synonymId),
-                    m.title, tt.tuneTitle))
+                    case when m.domainId is null then tt.tuneTitle else coalesce(m.title, :unnamedLabel) end))
             """
             + DISTRIBUTABLE_ALBUMS + """
                         LEFT JOIN PublishedAssetTableRecord p ON p.assetKey = a.coverImageKey
@@ -53,7 +54,11 @@ public class ListeningPackageDataSource {
 
     private final Mutiny.SessionFactory sessionFactory;
 
-    public ListeningPackageDataSource(Mutiny.SessionFactory sessionFactory) {
+    private final String unnamedLabel;
+
+    public ListeningPackageDataSource(Mutiny.SessionFactory sessionFactory,
+            @ConfigProperty(name = "abservice.tune.unnamed-label") String unnamedLabel) {
+        this.unnamedLabel = unnamedLabel;
         this.sessionFactory = sessionFactory;
     }
 
@@ -64,7 +69,8 @@ public class ListeningPackageDataSource {
      */
     public Uni<List<ListeningPackageRow>> snapshot() {
         return sessionFactory.withSession(
-                session -> session.createQuery(SNAPSHOT, ListeningPackageRow.class).getResultList());
+                session -> session.createQuery(SNAPSHOT, ListeningPackageRow.class)
+                        .setParameter("unnamedLabel", unnamedLabel).getResultList());
     }
 
     /**

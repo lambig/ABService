@@ -25,7 +25,7 @@ import org.jspecify.annotations.Nullable;
  * @param tuneId
  *            更新対象のチューンID
  * @param title
- *            チューンタイトル（必須・空不可）
+ *            正式名（無名曲の場合のみ省略）
  * @param tuneKind
  *            チューン種別（{@code com.abservice.domain.model.vo.tune.TuneKind}
  *            の列挙子名。必須）
@@ -57,7 +57,8 @@ public record UpdateTuneInput(
         @Nullable Integer defaultTempo,
         @Nullable String scoreAbc,
         @Nullable Integer expectedRevision, @Nullable Map<String, String> synonyms,
-        @Nullable List<String> newSynonyms) implements CommandService.Input<UpdateTuneInput> {
+        @Nullable List<String> newSynonyms,
+        @Nullable Boolean unnamed) implements CommandService.Input<UpdateTuneInput> {
     @Override
     public Policy<UpdateTuneInput> policy() {
         return new InputPolicy<>(UpdateTuneInput::validatedValues);
@@ -78,7 +79,7 @@ public record UpdateTuneInput(
                 originalWorkCredit(),
                 tuneType(),
                 defaultKey(),
-                defaultTempo(), scoreAbc(), synonyms(), newSynonyms())
+                defaultTempo(), scoreAbc(), synonyms(), newSynonyms(), unnamed())
                 .parsed();
     }
 

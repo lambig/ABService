@@ -1,4 +1,5 @@
 package com.abservice.application.query.tune;
+import java.util.Optional;
 
 import com.abservice.application.query.tune.model.TuneView;
 import com.abservice.infrastructure.persistence.entity.TuneTableRecord;
@@ -23,13 +24,14 @@ final class TuneViewMapper {
      *            チューンエンティティ
      * @return チューンの Read Model
      */
-    static TuneView toView(TuneTableRecord entity) {
+    static TuneView toView(TuneTableRecord entity, String unnamedLabel) {
         return new TuneView(
                 entity.getDomainId(),
                 entity.isPublished(),
                 entity.getScoreAbc(),
                 entity.getVersion(),
-                entity.getTitle(),
+                Optional.ofNullable(entity.getTitle())
+                        .orElse(unnamedLabel),
                 entity.getTuneKind(),
                 entity.getDefaultComposerCredit(),
                 entity.getDefaultArrangerCredit(),
@@ -37,6 +39,6 @@ final class TuneViewMapper {
                 entity.getOriginalWorkCredit(),
                 entity.getTuneType(),
                 entity.getDefaultKey(),
-                entity.getDefaultTempo(), entity.getSynonyms());
+                entity.getDefaultTempo(), entity.getSynonyms(), entity.getTitle() == null);
     }
 }

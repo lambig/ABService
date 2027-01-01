@@ -1,4 +1,6 @@
 package com.abservice.application.service.tune;
+import java.util.Objects;
+import com.abservice.lib.ErrorResult;
 import java.util.List;
 import java.util.Map;
 
@@ -24,7 +26,7 @@ import org.jspecify.annotations.Nullable;
  * </p>
  *
  * @param title
- *            チューンタイトル（必須・空不可）
+ *            正式名（無名曲の場合のみ省略）
  * @param tuneKind
  *            チューン種別（{@code com.abservice.domain.model.vo.tune.TuneKind}
  *            の列挙子名。必須）
@@ -54,15 +56,37 @@ public record CreateTuneInput(
         @Nullable String defaultKey,
         @Nullable Integer defaultTempo,
         @Nullable String scoreAbc, @Nullable Map<String, String> synonyms,
-        @Nullable List<String> newSynonyms) implements CommandService.Input<CreateTuneInput> {
+        @Nullable List<String> newSynonyms,
+        @Nullable Boolean unnamed) implements CommandService.Input<CreateTuneInput> {
     @Override
     public Policy<CreateTuneInput> policy() {
         return new InputPolicy<>(CreateTuneInput::parsed);
     }
 
+    private boolean namesAbsent() {
+        return List.of(
+                Objects.isNull(title()),
+                Optional.ofNullable(synonyms())
+                        .orElse(Map.of()).isEmpty(),
+                Optional.ofNullable(newSynonyms())
+                        .orElse(List.of()).isEmpty())
+                .stream().allMatch(Boolean.TRUE::equals);
+    }
+    private Result<TuneTitle> name() {
+        return Boolean.TRUE.equals(unnamed())
+                ? namesAbsent()
+                        ? Result.success(TuneTitle.withoutName())
+                        : Result.failure(
+                                new ErrorResult(
+                                        "title",
+                                        "無名曲には曲名や別名を指定できません",
+                                        "UNNAMED_TUNE_NAMES"))
+                : TuneTitle.fromInput(title());
+    }
+
     Result<Values> parsed() {
         return Result.zip(
-                TuneTitle.fromInput(title())
+                name()
                         .mapErrorFields(field -> "title"),
                 TuneKind.fromInput(tuneKind())
                         .flatMap(kind -> Tune.validateOriginalWork(kind, originalWorkTitle())),

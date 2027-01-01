@@ -30,7 +30,9 @@ public final class TuneMapper {
     public static Tune toDomain(TuneTableRecord entity) {
         return Tune.reconstruct(
                 new Tune.Id(entity.getDomainId()),
-                new TuneTitle(entity.getTitle()),
+                Optional.ofNullable(entity.getTitle())
+                        .map(TuneTitle::new)
+                        .orElseGet(TuneTitle::withoutName),
                 TuneKind.valueOf(entity.getTuneKind()),
                 Optional.ofNullable(entity.getDefaultComposerCredit())
                         .map(Credit::new)

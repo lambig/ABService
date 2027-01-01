@@ -1,7 +1,7 @@
 <script lang="ts">
   import { renderAbc } from 'abcjs';
 
-  const { source, onRendered }: { source: string; onRendered: (value: string) => void } = $props();
+  const { source, onRendered }: { source: string; onRendered?: (value: string) => void } = $props();
 
   let invalid = $state(false);
 
@@ -24,7 +24,7 @@
         } catch {
           invalid = true;
         }
-        onRendered(invalid ? '' : abc);
+        onRendered?.(invalid ? '' : abc);
       }, 200);
       return () => {
         clearTimeout(timer);

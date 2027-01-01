@@ -1,4 +1,5 @@
 package com.abservice.presentation.rest.tune.response;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
@@ -8,6 +9,8 @@ import org.jspecify.annotations.Nullable;
  *
  * @param tuneId
  *            チューンID（UUIDv7形式の文字列）
+ * @param unnamed
+ *            管理照会のみに含む無名曲の区別
  * @param title
  *            チューンタイトル
  * @param tuneKind
@@ -40,5 +43,6 @@ public record TuneResponse(
         @Nullable String originalWorkCredit,
         @Nullable String tuneType,
         @Nullable String defaultKey,
-        @Nullable Integer defaultTempo, Map<String, String> synonyms) {
+        @Nullable Integer defaultTempo, Map<String, String> synonyms,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Boolean unnamed) {
 }
