@@ -16,6 +16,8 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * アルバム管理向け Query REST エンドポイントの E2E 統合テスト
@@ -108,6 +110,35 @@ class AlbumAdminQueryRestIntegrationTest {
                 .body("tracks[0].tunes[0].sourcePerformerCredit", equalTo("Source B"))
                 .body("tracks[1].tunes[0].sourcePerformerCredit", equalTo("Source A"))
                 .body("tracks[0].tunes[0].composerCreditOverride", nullValue());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1.9", "\"1\"", "2147483648", "true", "blank"})
+    @DisplayName("整数以外や範囲外の所属・空白だけの見出しを拒み、元の所属と編集世代を保つ")
+    void invalidSectionDoesNotReplaceAlbum(String input) {
+        final String rows = """
+                "title":"見出しのある作品","releaseDate":"2026-01-01","artistDisplayName":"演奏者",
+                "tracks":[{"title":"A","sectionKey":1,"sectionTitle":"港"},
+                          {"title":"B","sectionKey":2,"sectionTitle":"港"}]
+                """;
+        final String albumId = authorized().contentType(ContentType.JSON)
+                .body("{" + rows + "}").post("/api/v1/albums/with-tracks").then().statusCode(201)
+                .extract().path("albumId");
+        final String path = "/api/v1/admin/albums/" + albumId;
+        final int revision = authorized().get(path).then().statusCode(200)
+                .extract().jsonPath().getInt("revision");
+        final String invalid = "blank".equals(input)
+                ? rows.replace("港", "\u00a0")
+                : rows.replace("\"sectionKey\":2", "\"sectionKey\":" + input);
+        authorized().contentType(ContentType.JSON).body("{" + invalid + "}")
+                .post("/api/v1/albums/with-tracks").then().statusCode(400);
+        authorized().contentType(ContentType.JSON)
+                .body("{\"expectedRevision\":" + revision + "," + invalid + "}")
+                .put("/api/v1/albums/" + albumId).then().statusCode(400);
+        authorized().get(path).then().statusCode(200)
+                .body("revision", equalTo(revision))
+                .body("tracks.sectionKey", equalTo(List.of(1, 2)))
+                .body("tracks.sectionTitle", equalTo(List.of("港", "港")));
     }
 
     @Test

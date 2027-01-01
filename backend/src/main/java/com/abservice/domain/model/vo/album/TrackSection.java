@@ -6,8 +6,8 @@ import com.abservice.lib.ErrorResult;
 import com.abservice.lib.Result;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -19,6 +19,9 @@ import org.jspecify.annotations.Nullable;
  *            見出し
  */
 public record TrackSection(Integer key, String title) implements ValueObject<TrackSection> {
+
+    /** 管理画面で trim 後に空になる見出しを保存しない。 */
+    private static final Pattern VISIBLE = Pattern.compile("[^\\p{Z}\\p{javaWhitespace}\\x{FEFF}]");
 
     public TrackSection {
         keyPolicy().verify(key, Objects::requireNonNull)
@@ -52,7 +55,7 @@ public record TrackSection(Integer key, String title) implements ValueObject<Tra
     private static Policy<String> titlePolicy() {
         return Policy.of(
                 value -> Optional.ofNullable(value)
-                        .filter(StringUtils::isNotBlank)
+                        .filter(text -> VISIBLE.matcher(text).find())
                         .filter(text -> text.length() <= 255)
                         .isPresent(),
                 () -> new ErrorResult(

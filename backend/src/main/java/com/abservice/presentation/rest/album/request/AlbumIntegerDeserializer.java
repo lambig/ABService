@@ -5,8 +5,8 @@ import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
 import java.io.IOException;
 /** Rejects coercion at the JSON boundary. */
-public final class AlbumRevisionDeserializer extends StdDeserializer<Integer> {
-    public AlbumRevisionDeserializer() {
+public final class AlbumIntegerDeserializer extends StdDeserializer<Integer> {
+    public AlbumIntegerDeserializer() {
         super(Integer.class);
     }
     @Override

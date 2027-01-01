@@ -1,6 +1,7 @@
 package com.abservice.presentation.rest.album.request;
 
 import com.abservice.application.service.album.TrackInput;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -37,7 +38,7 @@ public record TrackRequest(
         @Nullable String title,
         @Nullable String artistDisplayName,
         @Nullable String artistSortKey,
-        @Nullable Integer sectionKey,
+        @JsonDeserialize(using = AlbumIntegerDeserializer.class) @Nullable Integer sectionKey,
         @Nullable String sectionTitle,
         @Nullable List<@Nullable TrackTuneRequest> tunes) {
 
