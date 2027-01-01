@@ -1,4 +1,8 @@
 package com.abservice.presentation.rest.tune;
+import static com.abservice.lib.Iterables.toList;
+import com.abservice.application.query.tune.ListTuneUsagesService;
+import com.abservice.presentation.rest.tune.response.TuneUsageResponse;
+import java.util.List;
 import java.util.Map;
 
 import com.abservice.application.query.Audience;
@@ -45,16 +49,23 @@ public class TuneQueryResource {
 
     private final GetTuneService getTuneService;
     private final ListTunesService listTunesService;
+    private final ListTuneUsagesService usages;
 
     /**
+     * @param usages
+     *            参照元の照会
      * @param getTuneService
      *            チューン詳細照会ユースケース
      * @param listTunesService
      *            チューン一覧照会ユースケース
      */
-    public TuneQueryResource(GetTuneService getTuneService, ListTunesService listTunesService) {
+    public TuneQueryResource(
+            GetTuneService getTuneService,
+            ListTunesService listTunesService,
+            ListTuneUsagesService usages) {
         this.getTuneService = getTuneService;
         this.listTunesService = listTunesService;
+        this.usages = usages;
     }
 
     /**
@@ -71,6 +82,26 @@ public class TuneQueryResource {
     public Uni<TuneResponse> get(@PathParam("id") String id) {
         return getTuneService.query(new GetTuneQuery(id))
                 .map(result -> toDetail(result, id));
+    }
+
+    /** 指定IDを参照する作品と曲順を返す。 */
+    @GET
+    @Path("/{id}/usages")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Executes(ListTuneUsagesService.class)
+    public Uni<List<TuneUsageResponse>> usages(@PathParam("id") String id) {
+        return usages.query(new ListTuneUsagesService.UsagesQuery(id))
+                .map(ListTuneUsagesService.UsagesResult::items).map(toList(TuneQueryResource::usage));
+    }
+
+    private static TuneUsageResponse usage(ListTuneUsagesService.Usage row) {
+        return new TuneUsageResponse(
+                row.albumId(),
+                row.title(),
+                row.published(),
+                row.trackNo(),
+                row.seq(),
+                row.synonymId());
     }
 
     private static TuneResponse toDetail(GetTuneResult result, String id) {

@@ -173,6 +173,7 @@
                     title: track.displayTitle,
                     tunes: trackDraftOf(track).tunes.map((row, index) => ({
                       ...displayTune(row),
+                      publishedTuneId: track.tunes[index]?.publishedTuneId ?? null,
                       seq: index + 1,
                       linkUrl: row.linkUrl === '' ? null : row.linkUrl,
                     })),

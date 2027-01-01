@@ -193,7 +193,7 @@ public record AlbumView(
             @Nullable String sourcePerformerCredit,
             @Nullable String linkUrl, @Nullable String tuneId, @Nullable String synonymId, @Nullable String masterTitle,
             @Nullable String defaultComposerCredit, @Nullable String defaultArrangerCredit,
-            @Nullable Map<String, String> synonyms) {
+            @Nullable Map<String, String> synonyms, @Nullable String publishedTuneId) {
         public @Nullable String displayTitle() {
             return Optional.ofNullable(synonymId)
                     .map(this::alias)

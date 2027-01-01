@@ -156,6 +156,63 @@ class AlbumTuneLinkRestIntegrationTest {
     }
 
     @Test
+    void publicLinksFollowPublicationAndOnlyAdminsCanFindDrafts() {
+        final var id = publishedTune();
+        final var other = publishedTune();
+        final var live = album();
+        final var draft = album();
+        final Map<String, String> names = authorized().get(TUNES + id).then().extract().path("synonyms");
+        final var alias = names.keySet().iterator().next();
+        final var rows = """
+                {"tuneId":"%s","synonymId":"%s"},{"tuneTitle":"朝の曲"},{"tuneId":"%s"}
+                """.formatted(
+                id,
+                alias,
+                id);
+        save(
+                live,
+                track(live),
+                0,
+                rows).then().statusCode(200);
+        save(
+                draft,
+                track(draft),
+                0,
+                rows).then().statusCode(200);
+        authorized().post(ALBUMS + live + "/publish").then().statusCode(200);
+        final var path = TUNES + id + "/usages";
+        given().get(path).then().statusCode(401);
+        authorized().get(path).then().statusCode(200)
+                .body(
+                        "albumId",
+                        equalTo(
+                                List.of(
+                                        live,
+                                        live,
+                                        draft,
+                                        draft)))
+                .body(
+                        "seq",
+                        equalTo(
+                                List.of(
+                                        1,
+                                        3,
+                                        1,
+                                        3)))
+                .body("[0].synonymId", equalTo(alias)).body("[0].published", equalTo(true))
+                .body("[2].published", equalTo(false));
+        authorized().get(TUNES + other + "/usages").then().statusCode(200).body("size()", equalTo(0));
+        given().get(ALBUMS + live).then().statusCode(200)
+                .body(ROW + "publishedTuneId", equalTo(id)).body(ROW + "tuneTitle", equalTo("公開曲の別名"))
+                .body("tracks[0].tunes[1].publishedTuneId", nullValue())
+                .body("tracks[0].tunes[2].publishedTuneId", equalTo(id));
+        authorized().post(TUNES + id + "/unpublish?revision=1").then().statusCode(200);
+        final var withdrawn = given().get(ALBUMS + live).then().statusCode(200)
+                .body(ROW + "tuneTitle", equalTo("公開曲の別名")).extract().response();
+        assertThat(withdrawn.asString()).doesNotContain(id, alias);
+    }
+
+    @Test
     void linkWaitsForWithdrawalWithoutDeadlock() throws Exception {
         final var id = publishedTune();
         final var album = album();

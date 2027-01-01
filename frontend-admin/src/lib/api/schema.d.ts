@@ -6920,6 +6920,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tunes/{id}/usages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Usages */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TuneUsageResponse"][];
+                    };
+                };
+                /** @description 認証されていない */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 権限が足りない */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+                /** @description 想定外の失敗 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7123,6 +7188,7 @@ export interface components {
             synonyms: {
                 [key: string]: string;
             } | null;
+            publishedTuneId: string | null;
         };
         AlbumClassificationResponse: {
             kind: string;
@@ -7962,6 +8028,7 @@ export interface components {
             arrangerCreditOverride: string | null;
             sourcePerformerCredit: string | null;
             linkUrl: string | null;
+            publishedTuneId: string | null;
         };
         TuneListResponse: {
             items: components["schemas"]["TuneResponse"][];
@@ -7996,6 +8063,16 @@ export interface components {
             synonyms: {
                 [key: string]: string;
             };
+        };
+        TuneUsageResponse: {
+            albumId: string;
+            title: string;
+            published: boolean;
+            /** Format: int32 */
+            trackNo: number;
+            /** Format: int32 */
+            seq: number;
+            synonymId: string | null;
         };
         /** Format: uuid */
         UUID: string;

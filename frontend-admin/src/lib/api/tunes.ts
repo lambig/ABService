@@ -7,6 +7,9 @@ export type TunePage = Schemas['TuneListResponse'];
 export type TuneFields = Schemas['CreateTuneRequest'];
 const base = '/api/v1/tunes';
 const path = (id: string) => `${base}/${encodeURIComponent(id)}`;
+export type TuneUsage = Schemas['TuneUsageResponse'];
+export const tuneUsages = (session: AdminSession, id: string) =>
+  request<readonly TuneUsage[]>('GET', path(id) + '/usages', session);
 export const getTune = (session: AdminSession, id: string) =>
   request<Tune>('GET', path(id), session);
 export const listTunes = (session: AdminSession, title: string, page: number) =>

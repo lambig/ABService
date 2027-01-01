@@ -5,14 +5,10 @@ import org.jspecify.annotations.Nullable;
 /**
  * トラック内のチューン構成1件（REST の公開出力契約）
  *
- * <p>
- * 項目の集合は公開向けと管理向けで同じため、要求元で型を分けない。公開サイトはチューン名とクレジットを曲目に並べ、管理画面は 同じ値を編集する。
- * </p>
+ * 公開中の曲だけ詳細ページの識別子を持つ。別名や非公開の曲の識別子は渡さない。
  *
- * <p>
- * チューンIDは返さない。{@code Tune} マスタとの同定を行わないため、常に値を持たない項目になる。
- * </p>
- *
+ * @param publishedTuneId
+ *            公開曲へのリンク先
  * @param seq
  *            トラック内での登場順（1, 2, 3, ...）
  * @param tuneTitle
@@ -32,5 +28,5 @@ public record TrackTuneResponse(
         @Nullable String composerCreditOverride,
         @Nullable String arrangerCreditOverride,
         @Nullable String sourcePerformerCredit,
-        @Nullable String linkUrl) {
+        @Nullable String linkUrl, @Nullable String publishedTuneId) {
 }

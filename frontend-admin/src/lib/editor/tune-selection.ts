@@ -7,11 +7,11 @@ export type TuneSearch = (term: string, page: number) => Promise<ApiResult<TuneP
 
 export const selectionOf = (item: Tune, synonymId = ''): Master => ({
   tuneId: item.tuneId,
-  masterTitle: item.title,
   synonymId,
-  synonyms: item.synonyms,
+  masterTitle: item.title,
   defaultComposerCredit: item.defaultComposerCredit ?? '',
   defaultArrangerCredit: item.defaultArrangerCredit ?? '',
+  synonyms: item.synonyms,
 });
 
 const refreshed = (row: TuneDraft, items: ReadonlyMap<string, Tune>): TuneDraft => {
