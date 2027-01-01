@@ -18,11 +18,6 @@ import org.jspecify.annotations.Nullable;
  * 振り直す作業が要求側に生まれ、番号の重複・欠番という失敗も入力の側に生まれる。
  * </p>
  *
- * <p>
- * {@code tuneId} も受け取らない。{@code Tune} マスタとの同定を行わないため、チューンの手がかりは
- * {@code tuneTitle} だけである。
- * </p>
- *
  * @param tuneTitle
  *            チューン名（nullable）
  * @param composerCreditOverride
@@ -39,7 +34,7 @@ public record TrackTuneRequest(
         @Nullable String composerCreditOverride,
         @Nullable String arrangerCreditOverride,
         @Nullable String sourcePerformerCredit,
-        @Nullable String linkUrl) {
+        @Nullable String linkUrl, @Nullable String tuneId, @Nullable String synonymId) {
 
     /**
      * アプリケーション層の入力DTOへ変換する
@@ -78,6 +73,6 @@ public record TrackTuneRequest(
                 composerCreditOverride,
                 arrangerCreditOverride,
                 sourcePerformerCredit,
-                linkUrl);
+                linkUrl, tuneId, synonymId);
     }
 }

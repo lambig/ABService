@@ -189,6 +189,33 @@ describe('タブ内の入力復旧', () => {
     expect(articleRecoveryValues({ ...ARTICLE, body: 4 })).toBeNull();
   });
 
+  it('別名の選択を下書きから復元し、別名の壊れた値は行ごと未同定に戻さず拒む', () => {
+    const master = {
+      tuneId: 't',
+      synonymId: 's',
+      masterTitle: '正式名',
+      synonyms: { s: '別名' },
+      defaultComposerCredit: '作者',
+      defaultArrangerCredit: '',
+    };
+    const values = {
+      draft: ALBUM,
+      audios: [],
+      coverImageUrl: null,
+      tuneLinks: true,
+      tracks: [{ ...EMPTY_TRACK, tunes: [{ ...EMPTY_TUNE, master }] }],
+    };
+    expect(albumRecoveryValues(values)).toEqual(values);
+    expect(
+      albumRecoveryValues({
+        ...values,
+        tracks: [
+          { ...EMPTY_TRACK, tunes: [{ ...EMPTY_TUNE, master: { ...master, synonyms: { s: 1 } } }] },
+        ],
+      }),
+    ).toBeNull();
+  });
+
   it('作品の曲目・チューン・外部音源の未完成値と順序を保持し、未知の欄を落とす', () => {
     const values = {
       draft: { ...ALBUM, 'event.date': '2026-', 'basePrice.amount': '-' },

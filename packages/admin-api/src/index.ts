@@ -197,6 +197,7 @@ const updateRequestOf = (
   coverImageKey: string | null,
 ): UpdateAlbumRequest => ({
   expectedRevision: detail.revision,
+  replaceTuneLinks: true,
   title: detail.title,
   releaseDate: detail.releaseDate,
   artistDisplayName: detail.artistDisplayName,
@@ -229,6 +230,8 @@ const updateRequestOf = (
     ...present('sectionKey', track.sectionKey),
     ...present('sectionTitle', track.sectionTitle),
     tunes: track.tunes.map((tune) => ({
+      ...present('tuneId', tune.tuneId),
+      ...present('synonymId', tune.synonymId),
       ...present('tuneTitle', tune.tuneTitle),
       ...present('composerCreditOverride', tune.composerCreditOverride),
       ...present('arrangerCreditOverride', tune.arrangerCreditOverride),

@@ -109,7 +109,7 @@ public class TuneCommandResource {
                 request.originalWorkCredit(),
                 request.tuneType(),
                 request.defaultKey(),
-                request.defaultTempo(), request.scoreAbc());
+                request.defaultTempo(), request.scoreAbc(), request.synonyms(), request.newSynonyms());
     }
 
     private static CreateTuneResponse toResponse(CreateTuneOutput output) {
@@ -149,7 +149,8 @@ public class TuneCommandResource {
                 request.originalWorkCredit(),
                 request.tuneType(),
                 request.defaultKey(),
-                request.defaultTempo(), request.scoreAbc(), request.expectedRevision());
+                request.defaultTempo(), request.scoreAbc(), request.expectedRevision(), request.synonyms(),
+                request.newSynonyms());
     }
 
     private static UpdateTuneResponse toResponse(UpdateTuneOutput output) {

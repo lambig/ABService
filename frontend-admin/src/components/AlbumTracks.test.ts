@@ -28,6 +28,7 @@ const NO_MESSAGES = (): readonly string[] => [];
 const propsOf = (tracks: readonly TrackDraft[]) => ({
   tracks,
   disabled: false,
+  searchTunes: () => Promise.resolve(undefined),
   messagesOf: NO_MESSAGES,
   rejections: 0,
   onEdit: (): void => undefined,

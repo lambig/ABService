@@ -402,11 +402,11 @@ public final class AlbumMapper {
      * @return TrackTune
      */
     private static TrackTune trackTuneToDomain(TrackTuneTableRecord entity) {
-        return TrackTune.reconstruct(
+        return TrackTune.reconstructSelected(
                 entity.getId().getSeq(),
-                Optional.ofNullable(entity.getTuneId())
+                new TrackTune.Selection(Optional.ofNullable(entity.getTuneId())
                         .map(Tune.Id::new)
-                        .orElse(null),
+                        .orElse(null), entity.getSynonymId()),
                 Optional.ofNullable(entity.getTuneTitle())
                         .map(TrackTuneTitle::new)
                         .orElse(null),
@@ -437,7 +437,7 @@ public final class AlbumMapper {
         return new TrackTuneTableRecord()
                 .setId(new TrackTuneId(trackEntity.getTrackId(), trackTune.seq()))
                 .setTrack(trackEntity)
-                .setTuneId(
+                .setSynonymId(trackTune.synonymId()).setTuneId(
                         Optional.ofNullable(trackTune.tuneId())
                                 .map(Tune.Id::value)
                                 .orElse(null))

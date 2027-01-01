@@ -1,4 +1,5 @@
 package com.abservice.presentation.rest.album;
+import com.abservice.presentation.rest.album.response.AdminTrackTuneResponse;
 
 import com.abservice.application.query.album.GetAlbumPreconditionsResult;
 import com.abservice.application.query.album.GetAlbumResult;
@@ -328,8 +329,17 @@ final class AlbumQueryResponses {
                                 track.artistSortKey(),
                                 track.sectionKey(),
                                 track.sectionTitle(),
-                                toTrackTuneResponses(track),
+                                adminTunes(track),
                                 track.name()))
+                .toList();
+    }
+
+    private static List<AdminTrackTuneResponse> adminTunes(AlbumView.TrackView track) {
+        return track.tunes().stream().map(
+                tune -> new AdminTrackTuneResponse(tune.seq(), tune.tuneTitle(),
+                        tune.composerCreditOverride(), tune.arrangerCreditOverride(), tune.sourcePerformerCredit(),
+                        tune.linkUrl(), tune.tuneId(), tune.synonymId(), tune.masterTitle(),
+                        tune.defaultComposerCredit(), tune.defaultArrangerCredit(), tune.synonyms()))
                 .toList();
     }
 
@@ -338,9 +348,9 @@ final class AlbumQueryResponses {
                 .map(
                         tune -> new TrackTuneResponse(
                                 tune.seq(),
-                                tune.tuneTitle(),
-                                tune.composerCreditOverride(),
-                                tune.arrangerCreditOverride(),
+                                tune.displayTitle(),
+                                tune.composer(),
+                                tune.arranger(),
                                 tune.sourcePerformerCredit(),
                                 tune.linkUrl()))
                 .toList();

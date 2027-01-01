@@ -2263,6 +2263,15 @@ export interface paths {
                         "application/problem+json": components["schemas"]["ProblemDetail"];
                     };
                 };
+                /** @description 対象が存在しない */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetail"];
+                    };
+                };
                 /** @description 業務ルールに反する、または他の操作と競合した */
                 409: {
                     headers: {
@@ -7095,8 +7104,25 @@ export interface components {
             /** Format: int32 */
             sectionKey: number | null;
             sectionTitle: string | null;
-            tunes: components["schemas"]["TrackTuneResponse"][];
+            tunes: components["schemas"]["AdminTrackTuneResponse"][];
             displayTitle: string;
+        };
+        AdminTrackTuneResponse: {
+            /** Format: int32 */
+            seq: number;
+            tuneTitle: string | null;
+            composerCreditOverride: string | null;
+            arrangerCreditOverride: string | null;
+            sourcePerformerCredit: string | null;
+            linkUrl: string | null;
+            tuneId: string | null;
+            synonymId: string | null;
+            masterTitle: string | null;
+            defaultComposerCredit: string | null;
+            defaultArrangerCredit: string | null;
+            synonyms: {
+                [key: string]: string;
+            } | null;
         };
         AlbumClassificationResponse: {
             kind: string;
@@ -7302,6 +7328,10 @@ export interface components {
             /** Format: int32 */
             defaultTempo?: number;
             scoreAbc?: string;
+            synonyms?: {
+                [key: string]: string;
+            };
+            newSynonyms?: string[];
         };
         CreateTuneResponse: {
             tuneId: string;
@@ -7921,6 +7951,8 @@ export interface components {
             arrangerCreditOverride?: string;
             sourcePerformerCredit?: string;
             linkUrl?: string;
+            tuneId?: string;
+            synonymId?: string;
         };
         TrackTuneResponse: {
             /** Format: int32 */
@@ -7961,6 +7993,9 @@ export interface components {
             defaultKey: string | null;
             /** Format: int32 */
             defaultTempo: number | null;
+            synonyms: {
+                [key: string]: string;
+            };
         };
         /** Format: uuid */
         UUID: string;
@@ -8010,6 +8045,7 @@ export interface components {
             originalWorkNote?: string;
             tracks?: components["schemas"]["TrackRequest"][];
             externalAudios?: components["schemas"]["ExternalAudioRequest"][];
+            replaceTuneLinks?: boolean;
         };
         UpdateAlbumResponse: {
             albumId: string;
@@ -8050,6 +8086,10 @@ export interface components {
             scoreAbc?: string;
             /** Format: int32 */
             expectedRevision: number;
+            synonyms?: {
+                [key: string]: string;
+            };
+            newSynonyms?: string[];
         };
         UpdateTuneResponse: {
             tuneId: string;

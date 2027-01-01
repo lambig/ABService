@@ -77,7 +77,8 @@ public record UpdateAlbumInput(
         @Nullable BasePriceInput basePrice,
         @Nullable String originalWorkNote,
         @Nullable List<@Nullable TrackInput> tracks,
-        @Nullable List<@Nullable ExternalAudioInput> externalAudios) implements CommandService.Input<UpdateAlbumInput> {
+        @Nullable List<@Nullable ExternalAudioInput> externalAudios,
+        @Nullable Boolean replaceTuneLinks) implements CommandService.Input<UpdateAlbumInput> {
 
     /**
      * 頒布の基準額の入力DTO

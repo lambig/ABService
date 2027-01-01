@@ -35,6 +35,7 @@
     text: Record<string, string>;
   }>(emptyDraft());
   let rendered = $state('');
+  let aliases = $state<{ id: string | null; title: string }[]>([]);
   let selected = $state<Tune | null>(null);
   let mode = $state<'list' | 'edit' | 'delete' | 'publication'>('list');
   let originalError = $state('');
@@ -52,6 +53,7 @@
     close();
     mode = next;
     selected = tune;
+    aliases = Object.entries(tune?.synonyms ?? {}).map(([id, title]) => ({ id, title }));
     abc = tune?.scoreAbc ?? '';
     rendered = '';
     draft = {
@@ -122,6 +124,10 @@
     event.preventDefault();
     const fields: TuneFields = {
       title: draft.title,
+      synonyms: Object.fromEntries(
+        aliases.flatMap(({ id, title }) => (id === null ? [] : [[id, title]])),
+      ),
+      newSynonyms: aliases.filter(({ id }) => id === null).map(({ title }) => title),
       tuneKind: draft.tuneKind,
       ...(abc.trim() === '' ? {} : { scoreAbc: abc }),
       ...Object.fromEntries(
@@ -275,6 +281,33 @@
           >曲名<textarea rows="1" class={field} required name="title" bind:value={draft.title}
           ></textarea></label
         >
+        <fieldset class="space-y-2">
+          <legend>別名（シノニム）</legend>
+          <p class="text-muted-foreground text-sm">
+            訂正はこの別名を選んだ作品に反映されます。使用中の別名は作品で選択を変更してから削除してください。
+          </p>
+          {#each aliases as alias, index (index)}
+            <div class="flex items-end gap-2">
+              <label class="flex-1"
+                >別名 {index + 1}<input class={field} required bind:value={alias.title} /></label
+              >
+              <Button
+                type="button"
+                variant="outline"
+                onclick={() => {
+                  aliases = aliases.filter((_, i) => i !== index);
+                }}>別名を削除</Button
+              >
+            </div>
+          {/each}
+          <Button
+            type="button"
+            variant="outline"
+            onclick={() => {
+              aliases = [...aliases, { id: null, title: '' }];
+            }}>別名を追加</Button
+          >
+        </fieldset>
         <label
           >種別<select name="tuneKind" class={field} bind:value={draft.tuneKind}>
             {#each ['TRAD', 'ORIGINAL', 'ARRANGEMENT'] as kind (kind)}

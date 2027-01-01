@@ -1,4 +1,6 @@
 package com.abservice.presentation.rest.tune.request;
+import java.util.List;
+import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
@@ -38,5 +40,5 @@ public record CreateTuneRequest(
         @Nullable String tuneType,
         @Nullable String defaultKey,
         @Nullable Integer defaultTempo,
-        @Nullable String scoreAbc) {
+        @Nullable String scoreAbc, @Nullable Map<String, String> synonyms, @Nullable List<String> newSynonyms) {
 }

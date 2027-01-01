@@ -41,6 +41,9 @@ public class TrackTuneTableRecord extends AuditableTableRecord<TrackTuneTableRec
     @Column(name = "tune_id")
     private String tuneId;
 
+    @Column(name = "synonym_id")
+    private String synonymId;
+
     @Column(name = "tune_title", length = 255)
     private String tuneTitle;
 

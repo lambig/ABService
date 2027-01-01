@@ -266,6 +266,12 @@ describe('曲目', () => {
         tunes: [
           {
             seq: 1,
+            tuneId: null,
+            synonymId: null,
+            masterTitle: null,
+            synonyms: null,
+            defaultComposerCredit: null,
+            defaultArrangerCredit: null,
             tuneTitle: 'チューン1',
             composerCreditOverride: 'Trad.',
             arrangerCreditOverride: null,

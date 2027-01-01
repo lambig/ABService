@@ -1,4 +1,6 @@
 package com.abservice.presentation.rest.tune.request;
+import java.util.List;
+import java.util.Map;
 
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
@@ -40,5 +42,6 @@ public record UpdateTuneRequest(
         @Nullable String defaultKey,
         @Nullable Integer defaultTempo,
         @Nullable String scoreAbc,
-        @Schema(required = true) @Nullable Integer expectedRevision) {
+        @Schema(required = true) @Nullable Integer expectedRevision, @Nullable Map<String, String> synonyms,
+        @Nullable List<String> newSynonyms) {
 }

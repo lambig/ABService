@@ -1,4 +1,5 @@
 package com.abservice.domain.repository.tune;
+import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 import com.abservice.domain.model.aggregate.tune.Tune;
@@ -18,6 +19,13 @@ import java.util.List;
  */
 public interface TuneRepository extends Repository<Tune, Tune.Id> {
 
+    Uni<Void> claimForDeletion(Tune.Id id);
+
+    Uni<List<TuneNames>> claimForReference(List<String> ids);
+
+    record TuneNames(String id, String title, Map<String, String> synonyms) {
+    }
+
     /** 公開状態だけを変更し、対象がなければfalseを返す。 */
     Uni<Boolean> setPublished(
             Tune.Id id,
@@ -26,12 +34,13 @@ public interface TuneRepository extends Repository<Tune, Tune.Id> {
 
     Uni<Void> deleteAtRevision(Tune.Id id, @Nullable Integer revision);
 
-    Uni<Tune> insertWithScore(Tune tune, @Nullable String score);
+    Uni<Tune> insertWithScore(Tune tune, @Nullable String score, @Nullable Map<String, String> synonyms,
+            @Nullable List<String> newSynonyms);
 
     Uni<Tune> replaceWithScore(
             Tune tune,
             @Nullable String score,
-            @Nullable Integer revision);
+            @Nullable Integer revision, @Nullable Map<String, String> synonyms, @Nullable List<String> newSynonyms);
 
     /**
      * タイトルでチューンを検索

@@ -41,7 +41,9 @@ public class UpdateTuneService implements CommandService<UpdateTuneInput, Update
                         tune -> tuneRepository.replaceWithScore(
                                 tune,
                                 input.scoreAbc(),
-                                input.expectedRevision()))
+                                input.expectedRevision(),
+                                input.synonyms(),
+                                input.newSynonyms()))
                 .map(UpdateTuneService::toOutput);
     }
 

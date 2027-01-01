@@ -1,3 +1,4 @@
+import { revokeBrowserSession } from '../support/admin-sessions.ts';
 import type { Locator, Page } from '@playwright/test';
 
 import { openAllSections } from '../support/album-editor.ts';
@@ -472,4 +473,166 @@ test.describe('管理画面の曲目', () => {
 
     await captureWhole(page, '39v-admin-track-original-work-note');
   });
+});
+
+test('既存の曲目から同名異曲を選び、並べ替えと再保存を経て解除できる', async ({
+  page,
+  request,
+}) => {
+  const name = 'Link ' + String(Date.now());
+  const url = stack.backendBaseUrl + '/api/v1/tunes';
+  const headers = { Authorization: 'Bearer ' + stack.adminApiKey };
+  const create = async (composer: string): Promise<string> => {
+    const response = await request.post(url, {
+      headers,
+      data: {
+        title: name,
+        tuneKind: 'TRAD',
+        defaultComposerCredit: composer,
+        newSynonyms: ['別の呼び名'],
+      },
+    });
+    expect(response.status()).toBe(201);
+    return ((await response.json()) as { tuneId: string }).tuneId;
+  };
+  const first = await create('作者甲');
+  const second = await create('作者乙');
+  try {
+    const title = await openAlbumFor(page, '同名異曲');
+    const button = (label: string) => page.getByRole('button', { name: label, exact: true });
+    const save = async (): Promise<void> => {
+      await button(SAVE_LABEL).click();
+      await expect(page.getByRole('table')).toBeVisible();
+      await openEdit(page, title);
+    };
+    await addTrack(page, '曲目一');
+    await addTune(page, 0, '元の記述');
+    await page.getByLabel(/1チューン目の出典演奏/).fill('参照した演奏');
+    await addTune(page, 1, '再登場');
+    await addTune(page, 2, '未同定');
+    await addTrack(page, '曲目二');
+    await save();
+    await button(openTrackLabel(1)).click();
+    const search = async (term: string): Promise<void> => {
+      await page.getByLabel('正式名で検索').fill(term);
+      await button('候補を検索').click();
+    };
+    const choose = async (): Promise<void> => {
+      await search(name.toLowerCase());
+      await expect(button('この曲を選ぶ')).toHaveCount(2);
+      await page
+        .locator('[data-tune] li')
+        .filter({ hasText: second })
+        .getByRole('button', { name: 'この曲を選ぶ' })
+        .click();
+    };
+    await button(openTuneLabel(1)).click();
+    await search(name + ' absent');
+    await expect(editor(page).getByText('0件', { exact: true })).toBeVisible();
+    await choose();
+    await page.getByLabel('表示する曲名').selectOption({ label: '別名 · 別の呼び名' });
+    await expect(page.getByLabel(tuneTitleLabel(1))).toHaveCount(0);
+    await captureFocused(page, page.getByLabel('表示する曲名'), '183-selected-synonym');
+    await button(openTuneLabel(2)).click();
+    await choose();
+    await save();
+    const expected = [
+      '別の呼び名（作曲: 作者乙 / 出典演奏: 参照した演奏）',
+      name + '（作曲: 作者乙）',
+      '未同定',
+    ];
+    await expect(shownTunes(trackRows(page).first())).toHaveText(expected);
+    await page.getByLabel(ORIGINAL_WORK_NOTE_LABEL).fill('追記');
+    await trackRows(page).last().getByRole('button', { name: UP_LABEL }).click();
+    await save();
+    await expect(shownTunes(trackRows(page).last())).toHaveText(expected);
+    await button(openTrackLabel(2)).click();
+    await button(openTuneLabel(1)).click();
+    await button('紐付けを解除').click();
+    await expect(page.getByLabel(tuneTitleLabel(1))).toHaveValue('元の記述');
+    await save();
+    await expect(shownTunes(trackRows(page).last())).toHaveText([
+      '元の記述（出典演奏: 参照した演奏）',
+      ...expected.slice(1),
+    ]);
+  } finally {
+    await deleteScratchAlbums();
+    for (const id of [first, second]) {
+      expect((await request.delete(url + '/' + id + '?revision=0', { headers })).status()).toBe(
+        204,
+      );
+    }
+  }
+});
+
+test('候補検索の失効から入力を保って復帰し、元の曲名を直して訂正後の別名で復元する', async ({
+  page,
+  request,
+}) => {
+  const name = 'Restore ' + String(Date.now());
+  const url = stack.backendBaseUrl + '/api/v1/tunes';
+  const headers = { Authorization: 'Bearer ' + stack.adminApiKey };
+  const fields = { title: name, tuneKind: 'TRAD' };
+  const created = await request.post(url, {
+    headers,
+    data: { ...fields, newSynonyms: ['旧表記'] },
+  });
+  expect(created.status()).toBe(201);
+  const { tuneId } = (await created.json()) as { tuneId: string };
+  const path = url + '/' + tuneId;
+  const button = (label: string) => page.getByRole('button', { name: label, exact: true });
+  const choose = async () => {
+    await page.getByLabel('正式名で検索').fill(name);
+    await button('候補を検索').click();
+    await button('この曲を選ぶ').click();
+  };
+  try {
+    const title = await openAlbumFor(page, '候補の復旧');
+    await addTrack(page, '入力を維持');
+    await addTune(page, 0, '字'.repeat(256));
+    await revokeBrowserSession(page);
+    await button('候補を検索').click();
+    await page.getByLabel(API_KEY_LABEL).fill(stack.adminApiKey);
+    await button(OPEN_LABEL).click();
+    await button(openTrackLabel(1)).click();
+    await button(openTuneLabel(1)).click();
+    await expect(page.getByLabel(tuneTitleLabel(1))).toHaveValue('字'.repeat(256));
+    await choose();
+    await button(SAVE_LABEL).click();
+    await expect(page.getByText(/紐付け前の曲名に誤り/)).toBeVisible();
+    await button('紐付けを解除').click();
+    await page.getByLabel(tuneTitleLabel(1)).fill('元の記述');
+    await choose();
+    await page.getByLabel('表示する曲名').selectOption({ label: '別名 · 旧表記' });
+    const detail = await request.get(path, { headers });
+    const { synonyms } = (await detail.json()) as { synonyms: Record<string, string> };
+    const updated = await request.put(path, {
+      headers,
+      data: {
+        ...fields,
+        expectedRevision: 0,
+        defaultComposerCredit: '新しい名義',
+        synonyms: Object.fromEntries(Object.keys(synonyms).map((id) => [id, '新表記'])),
+      },
+    });
+    expect(updated.status()).toBe(200);
+    await page.reload();
+    await button('退避した入力を復元する').click();
+    await openAllSections(page);
+    const check = async () => {
+      await expect(shownTunes(trackRows(page).first())).toHaveText(['新表記（作曲: 新しい名義）']);
+    };
+    await check();
+    await button(SAVE_LABEL).click();
+    await expect(page.getByRole('table')).toBeVisible();
+    await openEdit(page, title);
+    await check();
+  } finally {
+    await deleteScratchAlbums();
+    const detail = await request.get(path, { headers });
+    const { revision } = (await detail.json()) as { revision: number };
+    expect(
+      (await request.delete(path + '?revision=' + String(revision), { headers })).status(),
+    ).toBe(204);
+  }
 });

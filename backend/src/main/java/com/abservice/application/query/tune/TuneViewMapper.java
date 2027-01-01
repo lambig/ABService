@@ -37,6 +37,6 @@ final class TuneViewMapper {
                 entity.getOriginalWorkCredit(),
                 entity.getTuneType(),
                 entity.getDefaultKey(),
-                entity.getDefaultTempo());
+                entity.getDefaultTempo(), entity.getSynonyms());
     }
 }

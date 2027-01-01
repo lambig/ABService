@@ -166,7 +166,7 @@ export const updateAlbum = (
       'PUT',
       `/api/v1/albums/${encodeURIComponent(albumId)}`,
       session,
-      { ...resolved, expectedRevision },
+      { ...resolved, expectedRevision, replaceTuneLinks: true },
     ),
   );
 

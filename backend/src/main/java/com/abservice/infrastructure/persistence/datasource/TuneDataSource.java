@@ -1,4 +1,5 @@
 package com.abservice.infrastructure.persistence.datasource;
+import jakarta.persistence.LockModeType;
 
 import org.apache.commons.lang3.StringUtils;
 
@@ -52,6 +53,32 @@ public class TuneDataSource implements PanacheRepositoryBase<TuneTableRecord, Lo
      */
     public Uni<List<TuneTableRecord>> findByIds(Collection<String> domainIds) {
         return list("domainId in ?1", domainIds);
+    }
+
+    /** 作品に含む参照を一定の順序で取得する。空の一覧は呼出元で除く。 */
+    public Uni<List<TuneTableRecord>> claimReferences(List<String> ids) {
+        return sessionFactory.withSession(
+                session -> session.createQuery(
+                        "FROM TuneTableRecord t WHERE t.domainId IN (:ids) ORDER BY t.domainId",
+                        TuneTableRecord.class).setParameter("ids", ids)
+                        .setLockMode(LockModeType.PESSIMISTIC_READ).getResultList());
+    }
+
+    public Uni<TuneTableRecord> claimEdit(String id) {
+        return sessionFactory.withSession(
+                session -> session.createQuery(
+                        "FROM TuneTableRecord t WHERE t.domainId = :id",
+                        TuneTableRecord.class)
+                        .setParameter("id", id).setLockMode(LockModeType.PESSIMISTIC_WRITE).getSingleResultOrNull());
+    }
+
+    /** ロックを獲得した後の文で、直前に確定した作品の参照も調べる。 */
+    public Uni<Long> countSynonymUses(String id, List<String> removed) {
+        return sessionFactory.withSession(
+                session -> session.createQuery(
+                        "SELECT count(tt) FROM TrackTuneTableRecord tt WHERE tt.tuneId = :id "
+                                + "AND tt.synonymId IN (:removed)",
+                        Long.class).setParameter("id", id).setParameter("removed", removed).getSingleResult());
     }
 
     /**

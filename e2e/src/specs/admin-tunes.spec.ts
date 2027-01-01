@@ -1,5 +1,5 @@
 import { stack } from '../support/config.ts';
-import { captureWhole } from '../support/evidence.ts';
+import { captureFocused, captureWhole } from '../support/evidence.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { workerTag } from '../support/worker.ts';
 
@@ -16,12 +16,17 @@ test('作品なしで曲を登録・公開し、検索から訂正して非公�
   await expect(page.getByRole('alert')).toBeVisible();
   await page.locator('[name="originalWorkTitle"]').fill('Original Reel');
   await page.getByLabel('キー', { exact: true }).fill('D');
+  await button('別名を追加').click();
+  await page.getByLabel('別名 1').fill('別題');
   await button('保存').click();
   await expect(page.getByText('非公開', { exact: true })).toBeVisible();
   await button('公開する').click();
   await expect(button('公開を確定')).toBeDisabled();
   await button('戻る').click();
   await button('詳細・訂正').click();
+  await expect(page.getByLabel('別名 1')).toHaveValue('別題');
+  await captureFocused(page, page.getByLabel('別名 1'), '183-master-synonym');
+  await page.getByLabel('別名 1').fill('訂正した別題');
   const score = 'X:1\nM:4/4\nL:1/8\nK:D\nDEFG A2 A2 | BAGF E2 D2 |]';
   const abc = page.getByLabel('代表譜（ABC記譜）');
   await abc.fill('M:4/4\nL:1/8\nK:D\nC:| DEFG |');
@@ -48,6 +53,7 @@ test('作品なしで曲を登録・公開し、検索から訂正して非公�
   await expect(page.getByText('1件', { exact: true })).toBeVisible();
   await button('詳細・訂正').click();
   await expect(abc).toHaveValue(score);
+  await expect(page.getByLabel('別名 1')).toHaveValue('訂正した別題');
   await abc.fill(score.replace('DEFG', 'GFED'));
   await expect(page.getByLabel('種別')).toHaveValue('ARRANGEMENT');
   await expect(page.getByLabel('キー', { exact: true })).toHaveValue('D');

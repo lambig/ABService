@@ -90,7 +90,7 @@ class TrackAssemblyServiceTest {
                 null,
                 null,
                 null,
-                null);
+                null, null, null);
     }
 
     private static TuneFields tuneCredited(String composer, String arranger) {
@@ -99,7 +99,7 @@ class TrackAssemblyServiceTest {
                 composer,
                 arranger,
                 null,
-                null);
+                null, null, null);
     }
 
     @Test

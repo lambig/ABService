@@ -35,12 +35,16 @@ public class ListeningPackageDataSource {
                 a.description, a.descriptionFormat, a.originalWorkNote,
                 r.audioId, r.byteLength, r.sha256, r.sampleRate, r.totalSamples,
                 p.assetKey, p.contentType, p.byteLength, p.sha256,
-                t.domainId, t.trackNo, t.title, tt.id.seq, tt.tuneTitle)
-            """ + DISTRIBUTABLE_ALBUMS + """
-                LEFT JOIN PublishedAssetTableRecord p ON p.assetKey = a.coverImageKey
-                LEFT JOIN a.tracks t
-                LEFT JOIN t.trackTunes tt
-            """ + "WHERE " + DISTRIBUTABLE
+                t.domainId, t.trackNo, t.title, tt.id.seq,
+                coalesce(function('jsonb_extract_path_text' as String, m.synonyms, tt.synonymId),
+                    m.title, tt.tuneTitle))
+            """
+            + DISTRIBUTABLE_ALBUMS + """
+                        LEFT JOIN PublishedAssetTableRecord p ON p.assetKey = a.coverImageKey
+                        LEFT JOIN a.tracks t
+                        LEFT JOIN t.trackTunes tt
+                        LEFT JOIN TuneTableRecord m ON m.domainId = tt.tuneId
+                    """ + "WHERE " + DISTRIBUTABLE
             + "\nORDER BY a.catalogNumber DESC NULLS LAST, a.domainId DESC, t.trackNo, tt.id.seq";
 
     /** 配布対象の作品に関連付いた音源か。snapshot と同じ絞り込みで、URL解決を現在のパッケージの範囲に閉じる。 */

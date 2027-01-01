@@ -106,7 +106,7 @@ export const createEditorRecovery = <T>(
   const retained =
     continued &&
     loaded.value?.snapshot !== null &&
-    JSON.stringify(loaded.value?.snapshot?.values) === JSON.stringify(initial.values) &&
+    JSON.stringify(loaded.value?.snapshot?.values) === JSON.stringify(decode(initial.values)) &&
     loaded.value?.snapshot?.revision === initial.revision;
   const state = writable({
     pending: retained ? null : (loaded.value?.snapshot ?? null),

@@ -364,12 +364,19 @@ class ListeningPackageRestIntegrationTest {
 
     /** 1曲目は曲名を持ち、2曲目は曲名を持たずチューン名だけを持つ。 */
     private static String albumWithTracks(String title, String extraFields) {
+        final String tune = authorized().contentType(ContentType.JSON).body("""
+                {"title":"正式名","tuneKind":"TRAD","newSynonyms":["Reel"]}
+                """).post("/api/v1/tunes").then().statusCode(201).extract().path("tuneId");
+        final Map<String, String> synonyms = authorized().get("/api/v1/tunes/" + tune)
+                .then().statusCode(200).extract().path("synonyms");
         return authorized().contentType(ContentType.JSON)
                 .body(
                         "{\"title\":\"" + title + "\"," + extraFields + "\"releaseDate\":\"2026-01-01\","
                                 + "\"artistDisplayName\":\"Fixture\",\"tracks\":["
                                 + "{\"title\":\"1曲目\"},"
-                                + "{\"tunes\":[{\"tuneTitle\":\"Reel\"},{\"tuneTitle\":\"Jig\"}]}]}")
+                                + """
+                                        {"tunes":[{"tuneId":"%s","synonymId":"%s"},{"tuneTitle":"Jig"}]}]}
+                                        """.formatted(tune, synonyms.keySet().iterator().next()))
                 .post("/api/v1/albums/with-tracks").then().statusCode(201).extract().path("albumId");
     }
 
