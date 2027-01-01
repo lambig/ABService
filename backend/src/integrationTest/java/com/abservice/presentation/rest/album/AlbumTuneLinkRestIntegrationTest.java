@@ -124,13 +124,57 @@ class AlbumTuneLinkRestIntegrationTest {
                 "保存した元の記述",
                 "synonyms",
                 "masterTitle");
-        given().get("/api/v1/published-tunes/" + id).then().statusCode(404);
+        final var control = publishedTune();
+        final var catalog = given().get("/api/v1/published-tunes").then().statusCode(200)
+                .body("totalElements", equalTo(1)).body("items.tuneId", equalTo(List.of(control))).extract().response();
+        assertThat(catalog.asString()).doesNotContain(
+                id,
+                "非選択",
+                "公開曲の別名");
         save(album, track, revision, """
                 {"tuneTitle":"保存した元の記述"}
                 """).then().statusCode(200);
         authorized().delete(TUNES + id + "?revision=1").then().statusCode(204);
         authorized().delete(TUNES + id + "?revision=1").then().statusCode(204);
         given().get(ALBUMS + album).then().statusCode(200).body(ROW + "tuneTitle", equalTo("保存した元の記述"));
+    }
+
+    private static String publishedTune() {
+        final var id = authorized().contentType(ContentType.JSON).body(
+                Map.of(
+                        "title",
+                        "朝の曲",
+                        "tuneKind",
+                        "TRAD",
+                        "newSynonyms",
+                        List.of("公開曲の別名"),
+                        "scoreAbc",
+                        "X:1\nM:4/4\nL:1/8\nK:D\nDEFG A2 A2 |"))
+                .post("/api/v1/tunes").then().statusCode(201).extract().<String>path("tuneId");
+        authorized().post(TUNES + id + "/publish?revision=0").then().statusCode(200);
+        return id;
+    }
+
+    @Test
+    void linkWaitsForWithdrawalWithoutDeadlock() throws Exception {
+        final var id = publishedTune();
+        final var album = album();
+        final var track = track(album);
+        compete(
+                () -> authorized().post(TUNES + id + "/unpublish?revision=1"),
+                () -> save(
+                        album,
+                        track,
+                        0,
+                        "{\"tuneId\":\"" + id + "\"}"),
+                200,
+                200);
+        verifyRace(
+                album,
+                track,
+                id,
+                true);
+        given().get("/api/v1/published-tunes").then().statusCode(200).body("totalElements", equalTo(0));
     }
 
     @Test
@@ -160,6 +204,24 @@ class AlbumTuneLinkRestIntegrationTest {
                 {"tuneId":"%s"}
                 """.formatted(id));
         final Supplier<Response> delete = () -> authorized().delete(TUNES + id + "?revision=0");
+        compete(
+                linkingFirst
+                        ? link
+                        : delete,
+                linkingFirst
+                        ? delete
+                        : link,
+                firstStatus,
+                secondStatus);
+        verifyRace(
+                album,
+                track,
+                id,
+                linkingFirst);
+    }
+
+    private static void compete(Supplier<Response> leading, Supplier<Response> following,
+            int firstStatus, int secondStatus) throws Exception {
         final var config = ConfigProvider.getConfig();
         try (var db = DriverManager.getConnection(
                 config.getValue("quarkus.datasource.jdbc.url", String.class),
@@ -169,15 +231,9 @@ class AlbumTuneLinkRestIntegrationTest {
             db.setAutoCommit(false);
             // 先行操作が曲を確保した後、最初の書き込みの世代更新で待たせる。
             statement.execute("SELECT * FROM public_data_generation FOR UPDATE");
-            final var first = CompletableFuture.supplyAsync(
-                    linkingFirst
-                            ? link
-                            : delete);
+            final var first = CompletableFuture.supplyAsync(leading);
             awaitBlocked(statement, 1);
-            final var second = CompletableFuture.supplyAsync(
-                    linkingFirst
-                            ? delete
-                            : link);
+            final var second = CompletableFuture.supplyAsync(following);
             awaitBlocked(statement, 2);
             db.commit();
             first.get(10, TimeUnit.SECONDS).then().statusCode(firstStatus);
@@ -189,11 +245,6 @@ class AlbumTuneLinkRestIntegrationTest {
                 assertThat(rows.getInt(1)).isZero();
             }
         }
-        verifyRace(
-                album,
-                track,
-                id,
-                linkingFirst);
     }
 
     private static void verifyRace(

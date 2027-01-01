@@ -1,16 +1,18 @@
 <script lang="ts">
   import { Button } from '$components/ui/button/index.js';
-  import { applySessionResult, storedSession } from '$lib/session/credentials';
+  import { type TuneSearch, selectionOf, unresolved } from '$lib/editor/tune-selection';
   import { isFirstPage, isLastPage } from '$lib/api/list-page';
-  import { listTunes, type Tune, type TunePage } from '$lib/api/tunes';
+  import { type Tune, type TunePage } from '$lib/api/tunes';
   import type { TuneDraft } from '$lib/api/track-form';
 
   const {
     tune,
+    searchTunes,
     disabled,
     onChange,
   }: {
     tune: TuneDraft;
+    searchTunes: TuneSearch;
     disabled: boolean;
     onChange: (next: TuneDraft) => void;
   } = $props();
@@ -19,33 +21,18 @@
   let busy = $state(false);
   let error = $state('');
   const search = async (index: number): Promise<void> => {
-    const current = storedSession();
     busy = true;
     error = '';
     page = null;
-    const result = current === null ? null : await listTunes(current, term, index);
-    const applied =
-      current !== null &&
-      result !== null &&
-      applySessionResult(current, result, () => {
-        page = result.kind === 'ok' ? result.value : null;
-        error = result.kind === 'failed' ? result.message : '';
-        return result.kind !== 'unauthorized';
-      });
-    error = applied === true ? error : 'セッションが終了しました。再認証してください。';
+    const result = await searchTunes(term, index);
+    page = result?.kind === 'ok' ? result.value : null;
+    error = result?.kind === 'failed' ? result.message : '';
     busy = false;
   };
   const select = (item: Tune): void => {
     onChange({
       ...tune,
-      master: {
-        tuneId: item.tuneId,
-        masterTitle: item.title,
-        synonymId: '',
-        synonyms: item.synonyms,
-        defaultComposerCredit: item.defaultComposerCredit ?? '',
-        defaultArrangerCredit: item.defaultArrangerCredit ?? '',
-      },
+      master: selectionOf(item),
     });
     page = null;
   };
@@ -73,15 +60,22 @@
   {#if tune.master}
     {@const master = tune.master}
     <p class="break-all">{master.masterTitle} · {master.tuneId}</p>
+    {#if unresolved(master)}
+      <p role="alert">選んだ曲か別名を確認できません。紐付けを解除して選び直してください。</p>
+    {/if}
     <label class="block"
       >表示する曲名
       <select
         class={field}
+        disabled={master.masterTitle === ''}
         value={master.synonymId}
         onchange={(event) => {
           onChange({ ...tune, master: { ...master, synonymId: event.currentTarget.value } });
         }}
       >
+        {#if unresolved(master) && master.synonymId}<option disabled value={master.synonymId}
+            >確認できない選択</option
+          >{/if}
         <option value="">正式名 · {master.masterTitle}</option>
         {#each Object.entries(master.synonyms) as [id, title] (id)}
           <option value={id}>別名 · {title}</option>

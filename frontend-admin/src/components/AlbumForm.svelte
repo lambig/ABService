@@ -1,4 +1,11 @@
 <script lang="ts">
+  import {
+    type TuneSearch,
+    reloadSelections,
+    refreshTracks,
+    unresolved,
+  } from '$lib/editor/tune-selection';
+  import { listTunes } from '$lib/api/tunes';
   import EditorRecovery from '$components/EditorRecovery.svelte';
   import { albumRecoveryValues, type AlbumRecoveryValues } from '$lib/editor/recovery-values';
   import type { RecoveryHandle, RecoverySnapshot } from '$lib/editor/editor-recovery';
@@ -374,6 +381,52 @@
   let recovery = $state<RecoveryHandle | undefined>();
   let continuedRecovery = $state(false);
   let recoveryChoice = $state<'pending' | 'ready'>('ready');
+  let refreshing = $state(false);
+  const refreshMasters = async (): Promise<void> => {
+    const current = view;
+    const refresh =
+      current.kind === 'editing'
+        ? async () => {
+            refreshing = true;
+            const result = await reloadSelections(current.session, current.tracks);
+            refreshing = false;
+            applySessionResult(
+              current.session,
+              result.expired ?? { kind: 'ok', value: null },
+              () => {
+                view =
+                  result.expired === undefined
+                    ? view === current
+                      ? { ...current, tracks: result.tracks }
+                      : view
+                    : {
+                        kind: 'locked',
+                        message: failureTextOf(result.expired),
+                        pending: pendingOf(view),
+                      };
+              },
+            );
+          }
+        : null;
+    await refresh?.();
+  };
+  const searchTunes: TuneSearch = async (term, index) => {
+    const current = view;
+    const search =
+      current.kind === 'editing'
+        ? async () => {
+            const result = await listTunes(current.session, term, index);
+            return applySessionResult(current.session, result, () => {
+              view =
+                result.kind === 'unauthorized'
+                  ? { kind: 'locked', message: failureTextOf(result), pending: pendingOf(view) }
+                  : view;
+              return result;
+            });
+          }
+        : null;
+    return search?.();
+  };
   const restoreInput = (snapshot: RecoverySnapshot<AlbumRecoveryValues>): void => {
     const current = view;
     view =
@@ -381,6 +434,7 @@
         ? {
             ...current,
             ...snapshot.values,
+            tracks: refreshTracks(snapshot.values.tracks, new Map()),
             target:
               current.target === null
                 ? null
@@ -393,6 +447,7 @@
             },
           }
         : current;
+    void refreshMasters();
   };
 
   /** 失敗した結果 */
@@ -529,6 +584,7 @@
       ? open(session)
       : settled(() => {
           view = editing(session, pending);
+          void refreshMasters();
         });
   };
 
@@ -792,16 +848,15 @@
     event.preventDefault();
 
     const current = view;
-    void (current.kind === 'editing' &&
-    recoveryChoice === 'ready' &&
-    current.submission.kind !== 'saving' &&
-    current.upload.kind !== 'sending'
-      ? submitWith(
-          current.session,
-          current.target,
-          albumFieldsOf(current.draft, current.audios, current.tracks),
-        )
-      : Promise.resolve());
+    void (saveBlocked
+      ? undefined
+      : current.kind === 'editing'
+        ? submitWith(
+            current.session,
+            current.target,
+            albumFieldsOf(current.draft, current.audios, current.tracks),
+          )
+        : Promise.resolve());
   };
 
   const submitWith = async (
@@ -939,7 +994,7 @@
   );
   const refusedMessage = $derived(submission.kind === 'refused' ? submission.message : null);
   const saving = $derived(submission.kind === 'saving');
-  const blocked = $derived([saving, recoveryChoice === 'pending'].some(Boolean));
+  const blocked = $derived([refreshing, saving, recoveryChoice === 'pending'].some(Boolean));
   const conflicted = $derived(submission.kind === 'conflicted');
 
   const audios = $derived<readonly ExternalAudioDraft[]>(
@@ -984,6 +1039,10 @@
    * 画面には新しい画像が出ているのに保存されたのは古い画像、という食い違いが残る。
    */
   const busy = $derived([blocked, sendingCover].some(Boolean));
+  const missingSelection = $derived(
+    tracks.some((track) => track.tunes.some((row) => row.master && unresolved(row.master))),
+  );
+  const saveBlocked = $derived([busy, missingSelection].some(Boolean));
 
   const messagesOf = (path: AlbumFieldPath): readonly string[] => errors.byField.get(path) ?? [];
 
@@ -1104,6 +1163,14 @@
         recoveryChoice = pending ? 'pending' : 'ready';
       }}
     />
+    {#if refreshing}
+      <p role="status">選んだ曲の最新情報を確認しています。</p>
+    {:else if missingSelection}
+      <p role="alert">確認できない曲か別名があります。再取得するか、曲目で選び直してください。</p>
+      <Button type="button" variant="outline" disabled={busy} onclick={refreshMasters}
+        >曲を再取得</Button
+      >
+    {/if}
     <form id={ALBUM_FORM_ID} class="max-w-2xl space-y-8" onsubmit={submit}>
       <!--
       送ったのはクリックした時点の入力である。保存中も入力を受け付けると、その後の変更は要求に
@@ -1259,6 +1326,7 @@
       }}
     >
       <AlbumTracks
+        {searchTunes}
         {tracks}
         {rejections}
         disabled={busy}
@@ -1350,7 +1418,7 @@
           class="bg-background/95 border-border pointer-events-auto ml-auto flex flex-wrap items-center gap-4 border-t py-3 backdrop-blur lg:w-56 lg:flex-col lg:items-start lg:gap-3 lg:rounded-md lg:border lg:px-4 lg:py-4"
           data-album-actions
         >
-          <Button type="submit" form={ALBUM_FORM_ID} disabled={busy}>
+          <Button type="submit" form={ALBUM_FORM_ID} disabled={saveBlocked}>
             {saving ? '保存しています…' : SAVE_LABELS[mode]}
           </Button>
           <a class="text-sm underline underline-offset-4" href={ALBUM_LIST_PATH}>やめる</a>

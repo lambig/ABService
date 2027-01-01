@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { TuneSearch } from '$lib/editor/tune-selection';
   import TunePicker from './TunePicker.svelte';
   import { Button } from '$components/ui/button/index.js';
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
@@ -32,6 +33,7 @@
     readonly draft: TrackDraft;
     /** 入力を触らせない間（保存中・画像の送信中） */
     readonly disabled: boolean;
+    readonly searchTunes: TuneSearch;
     /** 位置に割り当てられた誤り */
     readonly messagesOf: (path: string) => readonly string[];
     /**
@@ -64,6 +66,7 @@
     messagesOf,
     rejections,
     onDraft,
+    searchTunes,
     onTunesRepositioned,
   }: Props = $props();
 
@@ -323,7 +326,19 @@
         </div>
 
         {#if shownTune === index}
+          {#if tune.master}
+            {#each tuneMessages(index, 'tuneTitle') as message (message)}
+              <p
+                class="text-destructive text-sm"
+                role="alert"
+                data-field={tunePathOf(trackIndex, index, 'tuneTitle')}
+              >
+                紐付け前の曲名に誤りがあります。{message} 紐付けを解除して元の曲名を直し、もう一度曲を選んでください。
+              </p>
+            {/each}
+          {/if}
           <TunePicker
+            {searchTunes}
             {tune}
             {disabled}
             onChange={(next: TuneDraft) => {

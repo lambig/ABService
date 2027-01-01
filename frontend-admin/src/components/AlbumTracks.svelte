@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { TuneSearch } from '$lib/editor/tune-selection';
   import AlbumTrackEditor from '$components/AlbumTrackEditor.svelte';
   import { Button } from '$components/ui/button/index.js';
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
@@ -49,6 +50,7 @@
     readonly tracks: readonly TrackDraft[];
     /** 入力を触らせない間（保存中・画像の送信中） */
     readonly disabled: boolean;
+    readonly searchTunes: TuneSearch;
     /** 位置に割り当てられた誤り */
     readonly messagesOf: (path: string) => readonly string[];
     /**
@@ -83,7 +85,8 @@
     readonly onReposition: (tracks: readonly TrackDraft[], within: number | null) => void;
   };
 
-  const { tracks, disabled, messagesOf, rejections, onEdit, onReposition }: Props = $props();
+  const { tracks, disabled, searchTunes, messagesOf, rejections, onEdit, onReposition }: Props =
+    $props();
 
   /**
    * 人が選んだ行と、その選択がどの検証結果に対するものか。
@@ -397,6 +400,7 @@
               {/each}
             </div>
             <AlbumTrackEditor
+              {searchTunes}
               trackIndex={index}
               draft={track}
               {disabled}

@@ -47,7 +47,7 @@ public class TuneRepositoryImpl implements TuneRepository {
             Tune.Id id,
             boolean published,
             @Nullable Integer revision) {
-        return dataSource.findByDomainId(id.value())
+        return dataSource.claimEdit(id.value())
                 .onItem().ifNotNull()
                 .transformToUni(
                         entity -> publish(
