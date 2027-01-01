@@ -29,8 +29,9 @@ describe('畳んだチューンの行', () => {
         tuneTitle: '前半',
         composerCreditOverride: '作曲者',
         arrangerCreditOverride: '編曲者',
+        sourcePerformerCredit: '元の奏者',
       }),
-    ).toBe('前半（作曲: 作曲者 / 編曲: 編曲者）');
+    ).toBe('前半（作曲: 作曲者 / 編曲: 編曲者 / 出典演奏: 元の奏者）');
   });
 
   /*
@@ -48,6 +49,7 @@ describe('畳んだチューンの行', () => {
         tuneTitle: '前半',
         composerCreditOverride: null,
         arrangerCreditOverride: null,
+        sourcePerformerCredit: null,
       }),
     ).toBe(tuneSummaryOf({ ...EMPTY_TUNE, tuneTitle: '前半' }));
   });

@@ -189,6 +189,7 @@ final class AlbumViewMapper {
                                 tune.tuneTitle(),
                                 tune.composerCreditOverride(),
                                 tune.arrangerCreditOverride(),
+                                tune.sourcePerformerCredit(),
                                 tune.linkUrl()))
                 .toList();
     }

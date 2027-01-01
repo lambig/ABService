@@ -229,12 +229,15 @@ test.describe('作品の詳細', () => {
     await expect(track).toContainText(showcaseTracks.titledWithTune.composerCredit);
   });
 
-  test('作曲と編曲の両方のクレジットが並ぶ', async ({ page }) => {
+  test('作曲・編曲と出典演奏が区別して並ぶ', async ({ page }) => {
     await page.goto(await albumPathOf(showcase.catalogNumber));
 
     const track = trackRowOf(page, showcaseTracks.titledWithArrangedTune.name);
     await expect(track).toContainText(showcaseTracks.titledWithArrangedTune.composerCredit);
     await expect(track).toContainText(showcaseTracks.titledWithArrangedTune.arrangerCredit);
+    await expect(track).toContainText(
+      `出典演奏: ${showcaseTracks.titledWithArrangedTune.sourcePerformerCredit}`,
+    );
   });
 
   test('トラック名を持たないトラックは、チューン名を繋いだものが名になる', async ({ page }) => {

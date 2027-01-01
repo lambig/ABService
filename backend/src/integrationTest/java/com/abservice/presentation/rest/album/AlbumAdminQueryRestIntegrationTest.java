@@ -78,14 +78,35 @@ class AlbumAdminQueryRestIntegrationTest {
                         "{\"title\":\"管理Query曲目\",\"releaseDate\":\"2026-01-01\","
                                 + "\"artistDisplayName\":\"テストアーティスト\",\"tracks\":["
                                 + "{\"title\":\"1曲目\",\"tunes\":["
-                                + "{\"tuneTitle\":\"チューン1\",\"arrangerCreditOverride\":\"Arranger\"}]}]}")
+                                + "{\"tuneTitle\":\"チューン1\",\"arrangerCreditOverride\":\"Arranger\","
+                                + "\"sourcePerformerCredit\":\"Source A\"}]}]}")
                 .when().post("/api/v1/albums/with-tracks").then().statusCode(201)
                 .extract().path("albumId");
 
-        authorized().when().get("/api/v1/admin/albums/" + albumId).then().statusCode(200)
+        final var detail = authorized().when().get("/api/v1/admin/albums/" + albumId).then().statusCode(200)
                 .body("publishedAt", nullValue()).body("tracks[0].title", equalTo("1曲目"))
                 .body("tracks[0].tunes[0].tuneTitle", equalTo("チューン1"))
-                .body("tracks[0].tunes[0].arrangerCreditOverride", equalTo("Arranger"));
+                .body("tracks[0].tunes[0].arrangerCreditOverride", equalTo("Arranger"))
+                .body("tracks[0].tunes[0].composerCreditOverride", nullValue())
+                .body("tracks[0].tunes[0].sourcePerformerCredit", equalTo("Source A"))
+                .extract().jsonPath();
+
+        authorized().contentType(ContentType.JSON)
+                .body("""
+                        {"expectedRevision":%d,"title":"管理Query曲目","releaseDate":"2026-01-01",
+                         "artistDisplayName":"今回の演奏者","tracks":[
+                           {"trackId":"%s","title":"1曲目","tunes":[
+                             {"tuneTitle":"チューン1","sourcePerformerCredit":"Source B"}]},
+                           {"title":"2曲目","tunes":[
+                             {"tuneTitle":"チューン1","sourcePerformerCredit":"Source A"}]}]}
+                        """.formatted(detail.getInt("revision"), detail.getString("tracks[0].trackId")))
+                .when().put("/api/v1/albums/" + albumId).then().statusCode(200);
+        authorized().when().post("/api/v1/albums/" + albumId + "/publish").then().statusCode(200);
+        given().when().get("/api/v1/albums/" + albumId).then().statusCode(200)
+                .body("artistDisplayName", equalTo("今回の演奏者"))
+                .body("tracks[0].tunes[0].sourcePerformerCredit", equalTo("Source B"))
+                .body("tracks[1].tunes[0].sourcePerformerCredit", equalTo("Source A"))
+                .body("tracks[0].tunes[0].composerCreditOverride", nullValue());
     }
 
     /*

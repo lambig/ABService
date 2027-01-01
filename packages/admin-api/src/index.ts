@@ -84,6 +84,7 @@ export interface TuneSeed {
   readonly tuneTitle?: string;
   readonly composerCreditOverride?: string;
   readonly arrangerCreditOverride?: string;
+  readonly sourcePerformerCredit?: string;
 }
 
 /** 記事の種別 */
@@ -227,6 +228,7 @@ const updateRequestOf = (
       ...present('tuneTitle', tune.tuneTitle),
       ...present('composerCreditOverride', tune.composerCreditOverride),
       ...present('arrangerCreditOverride', tune.arrangerCreditOverride),
+      ...present('sourcePerformerCredit', tune.sourcePerformerCredit),
       ...present('linkUrl', tune.linkUrl),
     })),
   })),
@@ -364,6 +366,7 @@ export const adminApi = (connection: AdminApiConnection) => {
           tuneTitle: tune.tuneTitle,
           composerCreditOverride: tune.composerCreditOverride,
           arrangerCreditOverride: tune.arrangerCreditOverride,
+          sourcePerformerCredit: tune.sourcePerformerCredit,
         })),
       })),
       externalAudios: (album.externalAudioUrls ?? []).map((url) => ({ url })),

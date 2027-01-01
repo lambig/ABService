@@ -113,6 +113,7 @@ export const showcaseTracks = {
     tuneTitle: 'E2E 編曲チューン',
     composerCredit: 'E2E 作曲者',
     arrangerCredit: 'E2E 編曲者',
+    sourcePerformerCredit: 'E2E 出典奏者',
     get name(): string {
       return this.title;
     },
@@ -404,6 +405,7 @@ const showcaseSeed: AlbumSeed = {
           tuneTitle: showcaseTracks.titledWithArrangedTune.tuneTitle,
           composerCreditOverride: showcaseTracks.titledWithArrangedTune.composerCredit,
           arrangerCreditOverride: showcaseTracks.titledWithArrangedTune.arrangerCredit,
+          sourcePerformerCredit: showcaseTracks.titledWithArrangedTune.sourcePerformerCredit,
         },
       ],
     },

@@ -112,6 +112,7 @@ class DeleteTuneServiceIntegrationTest {
                                                         null,
                                                         null,
                                                         null,
+                                                        null,
                                                         null))))
                 .flatMap(albumRepository::save);
     }

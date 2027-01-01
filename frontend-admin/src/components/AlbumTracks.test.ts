@@ -12,6 +12,7 @@ const trackOf = (trackId: string | null, title: string, tuneTitles: readonly str
     tuneTitle,
     composerCreditOverride: '',
     arrangerCreditOverride: '',
+    sourcePerformerCredit: '',
     linkUrl: '',
   })),
 });
@@ -64,6 +65,22 @@ describe('曲目の一覧', () => {
     render(AlbumTracks, propsOf(TRACKS));
 
     expect(screen.queryAllByLabelText(/トラック名/u)).toEqual([]);
+  });
+
+  it('出典演奏は内訳曲に記録し、作曲者や今回の演奏者を補わない', async () => {
+    const onEdit = vi.fn();
+    render(AlbumTracks, { ...propsOf(TRACKS), onEdit });
+    await userEvent.click(screen.getByRole('button', { name: '1曲目を開く' }));
+    await userEvent.click(screen.getByRole('button', { name: '1チューン目を開く' }));
+    await userEvent.type(screen.getByLabelText(/出典演奏/u), '甲');
+
+    expect(onEdit).toHaveBeenCalledWith([
+      {
+        ...TRACKS[0],
+        tunes: [{ ...TRACKS[0]?.tunes[0], sourcePerformerCredit: '甲' }],
+      },
+      ...TRACKS.slice(1),
+    ]);
   });
 
   it('開いた行だけが入力に変わる', async () => {

@@ -82,6 +82,7 @@ class TrackTest {
                                     TrackTuneTitle.of("チューン1"),
                                     null,
                                     null,
+                                    null,
                                     null)));
 
             // Assert
@@ -101,6 +102,7 @@ class TrackTest {
                         List.of(
                                 TrackTune.create(
                                         1,
+                                        null,
                                         null,
                                         null,
                                         null,
@@ -185,6 +187,7 @@ class TrackTest {
                                     TrackTuneTitle.of("チューン1"),
                                     null,
                                     null,
+                                    null,
                                     null)));
 
             // Act
@@ -256,6 +259,7 @@ class TrackTest {
                     null,
                     null,
                     null,
+                    null,
                     null);
 
             // Act
@@ -281,10 +285,12 @@ class TrackTest {
                     null,
                     null,
                     null,
+                    null,
                     null);
             final var tune2 = TrackTune.create(
                     2,
                     Tune.Id.generate(),
+                    null,
                     null,
                     null,
                     null,
@@ -330,10 +336,12 @@ class TrackTest {
                     null,
                     null,
                     null,
+                    null,
                     null);
             final var tune2 = TrackTune.create(
                     1,
                     Tune.Id.generate(),
+                    null,
                     null,
                     null,
                     null,
@@ -367,6 +375,7 @@ class TrackTest {
                     null,
                     null,
                     null,
+                    null,
                     null);
             final var trackWithTune = track.addTune(tune);
 
@@ -392,6 +401,7 @@ class TrackTest {
                     null,
                     null,
                     null,
+                    null,
                     null);
             final var tune2 = TrackTune.create(
                     2,
@@ -399,10 +409,12 @@ class TrackTest {
                     null,
                     null,
                     null,
+                    null,
                     null);
             final var tune3 = TrackTune.create(
                     3,
                     Tune.Id.generate(),
+                    null,
                     null,
                     null,
                     null,
@@ -472,6 +484,7 @@ class TrackTest {
                     null,
                     null,
                     null,
+                    null,
                     null);
             final var trackWithTune = track.addTune(originalTune);
 
@@ -505,10 +518,12 @@ class TrackTest {
                     null,
                     null,
                     null,
+                    null,
                     null);
             final var tune2 = TrackTune.create(
                     2,
                     Tune.Id.generate(),
+                    null,
                     null,
                     null,
                     null,
@@ -580,6 +595,7 @@ class TrackTest {
                 TrackTuneTitle.of("Original"),
                 Credit.of("Composer"),
                 null,
+                null,
                 null);
         final var original = Track.create(
                 1,
@@ -590,6 +606,7 @@ class TrackTest {
                 1,
                 Tune.Id.generate(),
                 TrackTuneTitle.of("Corrected"),
+                null,
                 null,
                 null,
                 null);
@@ -625,6 +642,7 @@ class TrackTest {
                     null,
                     null,
                     null,
+                    null,
                     null);
             final var trackWithTune = track.addTune(tune);
 
@@ -637,6 +655,7 @@ class TrackTest {
                         TrackTune.create(
                                 2,
                                 Tune.Id.generate(),
+                                null,
                                 null,
                                 null,
                                 null,

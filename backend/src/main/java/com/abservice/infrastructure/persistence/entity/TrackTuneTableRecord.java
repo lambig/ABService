@@ -50,6 +50,9 @@ public class TrackTuneTableRecord extends AuditableTableRecord<TrackTuneTableRec
     @Column(name = "arranger_credit_override", length = 255)
     private String arrangerCreditOverride;
 
+    @Column(name = "source_performer_credit", length = 255)
+    private String sourcePerformerCredit;
+
     @Column(name = "link_url", length = 500)
     private String linkUrl;
 }

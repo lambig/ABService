@@ -151,6 +151,7 @@
     tuneTitle: '曲名',
     composerCreditOverride: '作曲',
     arrangerCreditOverride: '編曲',
+    sourcePerformerCredit: '出典演奏（元になった演奏者）',
     linkUrl: 'リンクURL',
   } as const satisfies Record<TuneField, string>;
 
@@ -175,6 +176,7 @@
   const TUNE_ROWS: readonly (readonly TuneField[])[] = [
     ['tuneTitle'],
     ['composerCreditOverride', 'arrangerCreditOverride'],
+    ['sourcePerformerCredit'],
     ['linkUrl'],
   ];
 

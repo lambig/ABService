@@ -400,6 +400,9 @@ public final class AlbumMapper {
                 Optional.ofNullable(entity.getArrangerCreditOverride())
                         .map(Credit::new)
                         .orElse(null),
+                Optional.ofNullable(entity.getSourcePerformerCredit())
+                        .map(Credit::new)
+                        .orElse(null),
                 Optional.ofNullable(entity.getLinkUrl())
                         .map(Url::new)
                         .orElse(null));
@@ -432,6 +435,10 @@ public final class AlbumMapper {
                                 .orElse(null))
                 .setArrangerCreditOverride(
                         Optional.ofNullable(trackTune.arrangerCreditOverride())
+                                .map(Credit::value)
+                                .orElse(null))
+                .setSourcePerformerCredit(
+                        Optional.ofNullable(trackTune.sourcePerformerCredit())
                                 .map(Credit::value)
                                 .orElse(null))
                 .setLinkUrl(

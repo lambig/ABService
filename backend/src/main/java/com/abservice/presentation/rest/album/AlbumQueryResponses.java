@@ -337,6 +337,7 @@ final class AlbumQueryResponses {
                                 tune.tuneTitle(),
                                 tune.composerCreditOverride(),
                                 tune.arrangerCreditOverride(),
+                                tune.sourcePerformerCredit(),
                                 tune.linkUrl()))
                 .toList();
     }

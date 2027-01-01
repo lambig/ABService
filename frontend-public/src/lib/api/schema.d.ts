@@ -7910,6 +7910,7 @@ export interface components {
             tuneTitle?: string;
             composerCreditOverride?: string;
             arrangerCreditOverride?: string;
+            sourcePerformerCredit?: string;
             linkUrl?: string;
         };
         TrackTuneResponse: {
@@ -7918,6 +7919,7 @@ export interface components {
             tuneTitle: string | null;
             composerCreditOverride: string | null;
             arrangerCreditOverride: string | null;
+            sourcePerformerCredit: string | null;
             linkUrl: string | null;
         };
         TuneListResponse: {

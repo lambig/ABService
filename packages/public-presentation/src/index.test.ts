@@ -323,6 +323,7 @@ describe("公開記事の描画", () => {
                 tuneTitle: "<tune>",
                 composerCreditOverride: "<composer>",
                 arrangerCreditOverride: "<arranger>",
+                sourcePerformerCredit: "<source>",
               },
             ],
           },
@@ -333,7 +334,7 @@ describe("公開記事の描画", () => {
     expect(html).not.toContain("<script");
     expect(html).toContain("&lt;tune&gt;");
     expect(html).toContain("&lt;composer&gt;");
-    expect(html).toContain("&lt;arranger&gt;");
+    expect(html).toContain("&lt;arranger&gt; / 出典演奏: &lt;source&gt;");
   });
   it("外枠のサイト文言をエスケープし、フッターの有無と見出しの役割を保つ", () => {
     const html = renderPageFrame(

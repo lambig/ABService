@@ -54,6 +54,9 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
     /** nullの場合はTune側のデフォルトを使用 */
     @Nullable
     private final Credit arrangerCreditOverride;
+    /** この録音で手掛かりとした演奏者。Tuneの既定値は使わない。 */
+    @Nullable
+    private final Credit sourcePerformerCredit;
     /** 外部リンク（the session、自サイト等） */
     @Nullable
     private final Url linkUrl;
@@ -72,18 +75,20 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
 
     private TrackTune(Integer seq, Tune.@Nullable Id tuneId, @Nullable TrackTuneTitle tuneTitle,
             @Nullable Credit composerCreditOverride, @Nullable Credit arrangerCreditOverride,
+            @Nullable Credit sourcePerformerCredit,
             @Nullable Url linkUrl) {
         this.seq = seq;
         this.tuneId = tuneId;
         this.tuneTitle = tuneTitle;
         this.composerCreditOverride = composerCreditOverride;
         this.arrangerCreditOverride = arrangerCreditOverride;
+        this.sourcePerformerCredit = sourcePerformerCredit;
         this.linkUrl = linkUrl;
     }
 
     private static TrackTune factory(@Nullable Integer seq, Tune.@Nullable Id tuneId,
             @Nullable TrackTuneTitle tuneTitle, @Nullable Credit composerCreditOverride,
-            @Nullable Credit arrangerCreditOverride, @Nullable Url linkUrl) {
+            @Nullable Credit arrangerCreditOverride, @Nullable Credit sourcePerformerCredit, @Nullable Url linkUrl) {
         return Policy.<Stub>all(
                 Policy.of(
                         self -> self.seq() != null,
@@ -98,6 +103,7 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
                                 tuneTitle,
                                 composerCreditOverride,
                                 arrangerCreditOverride,
+                                sourcePerformerCredit,
                                 linkUrl),
                         Stub::asTrackTune)
                 .resolve(Policy::illegalArgument);
@@ -105,13 +111,13 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
 
     @NullUnmarked
     private record Stub(Integer seq, Tune.Id tuneId, TrackTuneTitle tuneTitle, Credit composerCreditOverride,
-            Credit arrangerCreditOverride, Url linkUrl) {
+            Credit arrangerCreditOverride, Credit sourcePerformerCredit, Url linkUrl) {
 
         @AggregateFactory
         @NonNull
         TrackTune asTrackTune() {
             return new TrackTune(Objects.requireNonNull(seq), tuneId(), tuneTitle(), composerCreditOverride(),
-                    arrangerCreditOverride(), linkUrl());
+                    arrangerCreditOverride(), sourcePerformerCredit(), linkUrl());
         }
     }
 
@@ -138,12 +144,15 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
      *            作曲者クレジット上書き（nullable）
      * @param arrangerCreditOverride
      *            アレンジャークレジット上書き（nullable）
+     * @param sourcePerformerCredit
+     *            この構成曲の元になった演奏者（nullable）
      * @param linkUrl
      *            リンクURL（nullable）
      * @return 新規TrackTune
      */
     public static TrackTune create(Integer seq, Tune.@Nullable Id tuneId, @Nullable TrackTuneTitle tuneTitle,
             @Nullable Credit composerCreditOverride, @Nullable Credit arrangerCreditOverride,
+            @Nullable Credit sourcePerformerCredit,
             @Nullable Url linkUrl) {
         return TrackTune.factory(
                 seq,
@@ -151,6 +160,7 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
                 tuneTitle,
                 composerCreditOverride,
                 arrangerCreditOverride,
+                sourcePerformerCredit,
                 linkUrl);
     }
 
@@ -167,12 +177,15 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
      *            作曲者クレジット上書き（nullable）
      * @param arrangerCreditOverride
      *            アレンジャークレジット上書き（nullable）
+     * @param sourcePerformerCredit
+     *            この構成曲の元になった演奏者（nullable）
      * @param linkUrl
      *            リンクURL（nullable）
      * @return 再構成されたTrackTune
      */
     public static TrackTune reconstruct(Integer seq, Tune.@Nullable Id tuneId, @Nullable TrackTuneTitle tuneTitle,
             @Nullable Credit composerCreditOverride, @Nullable Credit arrangerCreditOverride,
+            @Nullable Credit sourcePerformerCredit,
             @Nullable Url linkUrl) {
         return TrackTune.factory(
                 seq,
@@ -180,6 +193,7 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
                 tuneTitle,
                 composerCreditOverride,
                 arrangerCreditOverride,
+                sourcePerformerCredit,
                 linkUrl);
     }
 
@@ -204,12 +218,15 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
      *            作曲者クレジット（nullable）
      * @param arrangerCreditOverride
      *            アレンジャークレジット（nullable）
+     * @param sourcePerformerCredit
+     *            この構成曲の元になった演奏者（nullable）
      * @param linkUrl
      *            リンクURL（nullable）
      * @return 成功時は {@code TrackTune}、失敗時はエラー
      */
     public static Result<TrackTune> fromInput(@Nullable Integer seq, @Nullable String tuneTitle,
             @Nullable String composerCreditOverride, @Nullable String arrangerCreditOverride,
+            @Nullable String sourcePerformerCredit,
             @Nullable String linkUrl) {
         return Result.zip(
                 seqPolicy().verify(seq, Function.identity()),
@@ -221,15 +238,23 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
                         optional(Credit::fromInput, arrangerCreditOverride)
                                 .withErrorField("arrangerCreditOverride"),
                         OptionalFields::new),
-                optional(Url::fromInput, linkUrl)
-                        .withErrorField("linkUrl"),
-                (validSeq, fields, url) -> TrackTune.create(
+                Result.zip(
+                        optional(Credit::fromInput, sourcePerformerCredit)
+                                .withErrorField("sourcePerformerCredit"),
+                        optional(Url::fromInput, linkUrl)
+                                .withErrorField("linkUrl"),
+                        References::new),
+                (validSeq, fields, references) -> TrackTune.create(
                         validSeq,
                         null,
                         fields.tuneTitle().orElse(null),
                         fields.composerCreditOverride().orElse(null),
                         fields.arrangerCreditOverride().orElse(null),
-                        url.orElse(null)));
+                        references.sourcePerformerCredit().orElse(null),
+                        references.linkUrl().orElse(null)));
+    }
+
+    private record References(Optional<Credit> sourcePerformerCredit, Optional<Url> linkUrl) {
     }
 
     private record OptionalFields(Optional<TrackTuneTitle> tuneTitle, Optional<Credit> composerCreditOverride,
@@ -286,6 +311,7 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
                 newTuneTitle,
                 composerCreditOverride,
                 arrangerCreditOverride,
+                sourcePerformerCredit,
                 linkUrl);
     }
 
@@ -303,6 +329,7 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
                 tuneTitle,
                 newComposerCreditOverride,
                 arrangerCreditOverride,
+                sourcePerformerCredit,
                 linkUrl);
     }
 
@@ -320,6 +347,7 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
                 tuneTitle,
                 composerCreditOverride,
                 newArrangerCreditOverride,
+                sourcePerformerCredit,
                 linkUrl);
     }
 
@@ -337,6 +365,7 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
                 tuneTitle,
                 composerCreditOverride,
                 arrangerCreditOverride,
+                sourcePerformerCredit,
                 newLinkUrl);
     }
 }

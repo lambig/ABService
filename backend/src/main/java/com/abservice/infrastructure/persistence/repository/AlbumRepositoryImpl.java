@@ -270,6 +270,10 @@ public class AlbumRepositoryImpl implements AlbumRepository {
                 Optional.ofNullable(source.arrangerCreditOverride())
                         .map(Credit::value)
                         .orElse(null));
+        target.setSourcePerformerCredit(
+                Optional.ofNullable(source.sourcePerformerCredit())
+                        .map(Credit::value)
+                        .orElse(null));
         target.setLinkUrl(
                 Optional.ofNullable(source.linkUrl())
                         .map(Url::value)
