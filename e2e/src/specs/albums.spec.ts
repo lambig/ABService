@@ -233,6 +233,9 @@ test.describe('作品の詳細', () => {
     await page.goto(await albumPathOf(showcase.catalogNumber));
 
     const track = trackRowOf(page, showcaseTracks.titledWithArrangedTune.name);
+    await expect(page.locator('[data-track-section]').filter({ has: track })).toContainText(
+      'E2E 第一部',
+    );
     await expect(track).toContainText(showcaseTracks.titledWithArrangedTune.composerCredit);
     await expect(track).toContainText(showcaseTracks.titledWithArrangedTune.arrangerCredit);
     await expect(track).toContainText(
@@ -303,9 +306,9 @@ test.describe('作品の詳細', () => {
      * 既定は畳んだ状態（#415）。長い曲目が本文と頒布情報の間を押し広げないため。開くまで行は見えない。
      */
     await expect(page.locator('[data-album-tracks]')).not.toHaveAttribute('open');
-    await expect(page.locator(TRACK_LIST)).toBeHidden();
+    await expect(page.locator(TRACK_LIST).first()).toBeHidden();
     await openTracks(page);
-    await expect(page.locator(TRACK_LIST)).toBeVisible();
+    await expect(page.locator(TRACK_LIST).first()).toBeVisible();
 
     /*
      * 曲目の見出しの下の一覧を、名だけ取り出して並びごと突き合わせる。組み合わせは8通りあり、
@@ -316,7 +319,7 @@ test.describe('作品の詳細', () => {
     expect(names).toEqual(showcaseTrackNames);
 
     /* 曲目は詳細（05）とは別の見どころのため、その枝番に置く。8件あるので一覧の先頭へ寄せて撮る */
-    await captureFocused(page, page.locator(TRACK_LIST), '05a-album-detail-tracks');
+    await captureFocused(page, page.locator('[data-album-tracks]'), '05a-album-detail-tracks');
   });
 
   test('外部音源を持つ作品は共有カードにジャケットを表示し、作品内に試聴を残す', async ({
@@ -395,7 +398,7 @@ test.describe('作品の詳細', () => {
      * 曲目の側に置くと、システムが対応を主張したことになる（#89）。曲目全体を指す一文のため、
      * 置き場は曲目の直後（#415）。
      */
-    await expect(page.locator(TRACK_LIST)).not.toContainText(showcase.originalWorkNote);
+    await expect(page.locator('[data-album-tracks]')).not.toContainText(showcase.originalWorkNote);
     const tracksBox = await page.locator('[data-album-tracks]').boundingBox();
     const noteBox = await note.boundingBox();
     expect(noteBox?.y).toBeGreaterThanOrEqual((tracksBox?.y ?? 0) + (tracksBox?.height ?? 0));

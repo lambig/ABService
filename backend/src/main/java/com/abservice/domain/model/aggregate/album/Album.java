@@ -844,6 +844,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                                 trackNo.getAndIncrement(),
                                 track.title(),
                                 track.artistCredit(),
+                                track.section(),
                                 track.getTunes()))
                 .toList();
     }
@@ -912,6 +913,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                                 trackNo.getAndIncrement(),
                                 row.title(),
                                 row.artistCredit(),
+                                row.section(),
                                 row.tunes()))
                 .toList();
     }

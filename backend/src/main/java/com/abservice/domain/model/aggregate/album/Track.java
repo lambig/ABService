@@ -24,6 +24,7 @@ import com.abservice.domain.model.EntityId;
 import com.abservice.domain.model.entity.DomainEntity;
 import com.abservice.domain.model.policy.Policy;
 import com.abservice.domain.model.vo.album.TrackName;
+import com.abservice.domain.model.vo.album.TrackSection;
 import com.abservice.domain.model.vo.album.TrackTitle;
 import com.abservice.domain.model.vo.album.TrackTuneTitle;
 import com.abservice.domain.model.vo.credit.ArtistCredit;
@@ -68,6 +69,9 @@ public final class Track implements DomainEntity<Track, Track.Id> {
     /** nullの場合はAlbumのartistCreditを継承 */
     @Nullable
     private final ArtistCredit artistCredit;
+    /** 作品内で共有する見出し。所属しない曲は未指定。 */
+    @Nullable
+    private final TrackSection section;
     /** トラック内のチューンのリスト */
     @NonNull
     private final List<TrackTune> tunes;
@@ -86,17 +90,18 @@ public final class Track implements DomainEntity<Track, Track.Id> {
 
     @DomainConstructor
     private Track(@NonNull Id id, @NonNull Integer trackNo, @Nullable TrackTitle title,
-            @Nullable ArtistCredit artistCredit, @NonNull List<TrackTune> tunes) {
+            @Nullable ArtistCredit artistCredit, @Nullable TrackSection section, @NonNull List<TrackTune> tunes) {
         this.id = id;
         this.trackNo = trackNo;
         this.title = title;
         this.artistCredit = artistCredit;
+        this.section = section;
         this.tunes = tunes;
     }
 
     @DomainFactory
     private static @NonNull Track factory(@Nullable Id id, @Nullable Integer trackNo, @Nullable TrackTitle title,
-            @Nullable ArtistCredit artistCredit, @Nullable List<TrackTune> tunes) {
+            @Nullable ArtistCredit artistCredit, @Nullable TrackSection section, @Nullable List<TrackTune> tunes) {
         return Policy.<Stub>all(
                 Policy.of(
                         self -> self.trackNo() != null,
@@ -110,13 +115,15 @@ public final class Track implements DomainEntity<Track, Track.Id> {
                                 trackNo,
                                 title,
                                 artistCredit,
+                                section,
                                 tunes),
                         Stub::asTrack)
                 .resolve(Policy::illegalArgument);
     }
 
     @NullUnmarked
-    private record Stub(Id id, Integer trackNo, TrackTitle title, ArtistCredit artistCredit, List<TrackTune> tunes) {
+    private record Stub(Id id, Integer trackNo, TrackTitle title, ArtistCredit artistCredit,
+            TrackSection section, List<TrackTune> tunes) {
 
         @AggregateFactory
         @NonNull
@@ -126,6 +133,7 @@ public final class Track implements DomainEntity<Track, Track.Id> {
                     Objects.requireNonNull(trackNo),
                     title(),
                     artistCredit(),
+                    section(),
                     Objects.requireNonNull(tunes));
         }
 
@@ -242,6 +250,7 @@ public final class Track implements DomainEntity<Track, Track.Id> {
                 trackNo,
                 title,
                 artistCredit,
+                null,
                 tunes);
     }
 
@@ -264,6 +273,8 @@ public final class Track implements DomainEntity<Track, Track.Id> {
      *            解決済みのタイトル（省略された場合は null）
      * @param artistCredit
      *            アーティストクレジット（nullable）
+     * @param section
+     *            作品内の見出し（nullable）
      * @param tunes
      *            チューン構成
      */
@@ -271,6 +282,7 @@ public final class Track implements DomainEntity<Track, Track.Id> {
             @Nullable Id trackId,
             @Nullable TrackTitle title,
             @Nullable ArtistCredit artistCredit,
+            @Nullable TrackSection section,
             @NonNull List<TrackTune> tunes) {
     }
 
@@ -278,8 +290,8 @@ public final class Track implements DomainEntity<Track, Track.Id> {
      * 外部入力から、曲目を置き換える1行を組み立てます。
      *
      * <p>
-     * 例外をスローせず、検証結果を {@link Result} で返します。担うのはタイトルの解決だけで、番号もIDの正しさも
-     * ここでは決まりません。信頼できる内部生成には {@link #create} を使用してください。
+     * 例外をスローせず、検証結果を {@link Result} で返します。番号もIDの正しさも ここでは決まりません。信頼できる内部生成には
+     * {@link #create} を使用してください。
      * </p>
      *
      * <p>
@@ -293,19 +305,26 @@ public final class Track implements DomainEntity<Track, Track.Id> {
      *            トラックタイトルを表す文字列（nullable）
      * @param artistCredit
      *            アーティストクレジット（nullable）
+     * @param sectionKey
+     *            作品内の見出しの識別子
+     * @param sectionTitle
+     *            見出し
      * @param tunes
      *            チューン構成
      * @return 成功時は置き換えの1行、失敗時はエラー
      */
     public static Result<Row> rowFromInput(@Nullable Id trackId, @Nullable String title,
-            @Nullable ArtistCredit artistCredit, @NonNull List<TrackTune> tunes) {
-        return resolveTitle(title, tunes)
-                .map(
-                        validTitle -> new Row(
-                                trackId,
-                                validTitle.orElse(null),
-                                artistCredit,
-                                tunes));
+            @Nullable ArtistCredit artistCredit, @Nullable Integer sectionKey, @Nullable String sectionTitle,
+            @NonNull List<TrackTune> tunes) {
+        return Result.zip(
+                resolveTitle(title, tunes),
+                TrackSection.fromInput(sectionKey, sectionTitle),
+                (validTitle, section) -> new Row(
+                        trackId,
+                        validTitle.orElse(null),
+                        artistCredit,
+                        section.orElse(null),
+                        tunes));
     }
 
     /**
@@ -367,18 +386,21 @@ public final class Track implements DomainEntity<Track, Track.Id> {
      *            トラックタイトル（nullable）
      * @param artistCredit
      *            アーティストクレジット（nullable）
+     * @param section
+     *            作品内の見出し（nullable）
      * @param tunes
      *            チューンリスト
      * @return 再構成されたTrack
      */
     @DomainFactory
     public static @NonNull Track reconstruct(@NonNull Id id, @NonNull Integer trackNo, @Nullable TrackTitle title,
-            @Nullable ArtistCredit artistCredit, @NonNull List<TrackTune> tunes) {
+            @Nullable ArtistCredit artistCredit, @Nullable TrackSection section, @NonNull List<TrackTune> tunes) {
         return Track.factory(
                 id,
                 trackNo,
                 title,
                 artistCredit,
+                section,
                 tunes);
     }
 
@@ -400,6 +422,7 @@ public final class Track implements DomainEntity<Track, Track.Id> {
                 trackNo,
                 newTitle,
                 artistCredit,
+                section,
                 tunes);
     }
 
@@ -416,6 +439,7 @@ public final class Track implements DomainEntity<Track, Track.Id> {
                 trackNo,
                 title,
                 newArtistCredit,
+                section,
                 tunes);
     }
 
@@ -448,6 +472,7 @@ public final class Track implements DomainEntity<Track, Track.Id> {
                 trackNo,
                 title,
                 artistCredit,
+                section,
                 Stream.concat(tunes.stream(), Stream.of(validatedTune)).toList());
     }
 
@@ -474,6 +499,7 @@ public final class Track implements DomainEntity<Track, Track.Id> {
                 trackNo,
                 title,
                 artistCredit,
+                section,
                 tunes.stream().filter(not(t -> t.hasId(validatedSeq))).toList());
     }
 
@@ -522,6 +548,7 @@ public final class Track implements DomainEntity<Track, Track.Id> {
                                 trackNo,
                                 title,
                                 artistCredit,
+                                section,
                                 newTunes))
                 .get();
     }
@@ -568,6 +595,7 @@ public final class Track implements DomainEntity<Track, Track.Id> {
                 trackNo,
                 title,
                 artistCredit,
+                section,
                 List.copyOf(validatedTunes));
     }
 

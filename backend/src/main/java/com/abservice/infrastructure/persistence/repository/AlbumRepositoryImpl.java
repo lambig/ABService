@@ -215,6 +215,7 @@ public class AlbumRepositoryImpl implements AlbumRepository {
 
     private static void copyTrackScalarFields(TrackTableRecord target, Track source) {
         target.setTrackNo(source.trackNo());
+        AlbumMapper.setTrackSection(target, source);
         /* 名は導出せず、入力されたタイトルだけを書く（#360）。落としたときは列もNULLへ戻す */
         target.setTitle(
                 Optional.ofNullable(source.title())

@@ -66,6 +66,8 @@ class RegisterAlbumWithTracksServiceIntegrationTest {
                 title,
                 null,
                 null,
+                null,
+                null,
                 tunes);
     }
 

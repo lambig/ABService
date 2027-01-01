@@ -7092,6 +7092,9 @@ export interface components {
             title: string | null;
             artistDisplayName: string | null;
             artistSortKey: string | null;
+            /** Format: int32 */
+            sectionKey: number | null;
+            sectionTitle: string | null;
             tunes: components["schemas"]["TrackTuneResponse"][];
             displayTitle: string;
         };
@@ -7790,6 +7793,9 @@ export interface components {
             trackNo: number;
             title: string;
             artistDisplayName: string | null;
+            /** Format: int32 */
+            sectionKey: number | null;
+            sectionTitle: string | null;
             tunes: components["schemas"]["TrackTuneResponse"][];
         };
         PublishAlbumResponse: {
@@ -7898,6 +7904,9 @@ export interface components {
             title?: string;
             artistDisplayName?: string;
             artistSortKey?: string;
+            /** Format: int32 */
+            sectionKey?: number;
+            sectionTitle?: string;
             tunes?: components["schemas"]["TrackTuneRequest"][];
         };
         TrackSummaryResponse: {

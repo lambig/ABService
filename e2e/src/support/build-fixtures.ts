@@ -400,6 +400,8 @@ const showcaseSeed: AlbumSeed = {
     },
     {
       title: showcaseTracks.titledWithArrangedTune.title,
+      sectionKey: 1,
+      sectionTitle: 'E2E 第一部',
       tunes: [
         {
           tuneTitle: showcaseTracks.titledWithArrangedTune.tuneTitle,

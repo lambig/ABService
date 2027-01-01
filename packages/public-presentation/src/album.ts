@@ -28,6 +28,8 @@ export type AlbumPresentation = Readonly<{
   externalAudios: readonly Readonly<{ url: string }>[];
   tracks: readonly Readonly<{
     trackNo: number;
+    sectionKey?: number | null;
+    sectionTitle?: string | null;
     title: string;
     artistDisplayName: string | null;
     tunes: readonly Readonly<{
@@ -97,8 +99,8 @@ const creditOf = (tune: Tune): string =>
   ]
     .filter((value) => value !== null)
     .join(" / ");
-const renderTracks = (tracks: AlbumPresentation["tracks"]): string =>
-  `<ol class="divide-border divide-y">${tracks
+const renderTrackList = (tracks: AlbumPresentation["tracks"], start = 1): string =>
+  `<ol class="divide-border divide-y"${start === 1 ? "" : ` start="${String(start)}"`}>${tracks
     .map((track) => {
       const tunes = track.tunes.filter((tune) =>
         [tune.tuneTitle !== null, creditOf(tune) !== ""].some(Boolean),
@@ -106,6 +108,22 @@ const renderTracks = (tracks: AlbumPresentation["tracks"]): string =>
       return `<li class="flex gap-4 py-2"><span class="text-muted-foreground w-6 shrink-0 text-right tabular-nums">${String(track.trackNo)}</span><div class="min-w-0 space-y-1 wrap-anywhere"><div>${properNoun(track.title)}${track.artistDisplayName === null ? "" : `<span class="text-muted-foreground text-sm"> / ${properNoun(track.artistDisplayName)}</span>`}</div>${tunes.length === 0 ? "" : `<ol class="text-muted-foreground space-y-0.5 ps-4 text-sm">${tunes.map((tune) => `<li>${tune.tuneTitle === null ? "" : properNoun(tune.tuneTitle)}${creditOf(tune) === "" ? "" : `<span>（${escape(creditOf(tune))}）</span>`}</li>`).join("")}</ol>`}</div></li>`;
     })
     .join("")}</ol>`;
+
+/** 曲順を変えず、同じまとまりが再び現れた位置にも見出しを置く。 */
+const renderTracks = (tracks: AlbumPresentation["tracks"], heading: "h3" | "h4"): string => {
+  const starts = tracks.flatMap((track, index) =>
+    [index === 0, (track.sectionKey ?? null) !== (tracks[index - 1]?.sectionKey ?? null)].some(Boolean)
+      ? [index]
+      : [],
+  );
+  return starts.map((start, i) => {
+    const rows = renderTrackList(tracks.slice(start, starts[i + 1]), start + 1);
+    const title = tracks[start]?.sectionTitle;
+    return title
+      ? `<section class="border-border border-l-2 ps-3" data-track-section><${heading} class="font-semibold wrap-anywhere">${escape(title)}</${heading}>${rows}</section>`
+      : rows;
+  }).join("");
+};
 
 /** 本文と作品概要の描画を同じサニタイザーへ通す。 */
 export const renderBody = (
@@ -205,7 +223,7 @@ export const renderAlbum = (
   const tracks =
     album.tracks.length === 0
       ? ""
-      : `<details data-album-tracks class="space-y-4"><summary class="cursor-pointer"><${subheading} class="inline text-lg font-medium">曲目</${subheading}></summary>${renderTracks(album.tracks)}</details>`;
+      : `<details data-album-tracks class="space-y-4"><summary class="cursor-pointer"><${subheading} class="inline text-lg font-medium">曲目</${subheading}></summary>${renderTracks(album.tracks, embedded ? "h4" : "h3")}</details>`;
   /*
    * 原作の出典は曲目の後ろ。曲目全体を指す一文（「「○○」より各曲」）で、どのトラックがどれかは述べない
    * ため、曲目の行には入れず、並びの直後に置く（#365）。

@@ -150,13 +150,17 @@ class AlbumViewMapperTest {
                                 2,
                                 "2曲目",
                                 null,
+                                null,
+                                null,
                                 null),
                         new AlbumTrackRow(
                                 firstTrackId,
                                 1,
                                 "1曲目",
                                 "トラックアーティスト",
-                                "track-artist")),
+                                "track-artist",
+                                null,
+                                null)),
                 List.of(
                         new AlbumTrackTuneRow(
                                 firstTrackId,
@@ -227,6 +231,8 @@ class AlbumViewMapperTest {
                         new AlbumTrackRow(
                                 trackId,
                                 1,
+                                null,
+                                null,
                                 null,
                                 null,
                                 null)),

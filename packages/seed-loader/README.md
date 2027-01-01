@@ -70,6 +70,8 @@ SEED_API_BASE_URL=<バックエンドの起点> ADMIN_API_KEY=<管理APIの鍵> 
     {
       "title": "トラック名",
       "artistDisplayName": "トラックの名義",
+      "sectionKey": 1,
+      "sectionTitle": "第一部",
       "tunes": [
         {
           "tuneTitle": "チューン",

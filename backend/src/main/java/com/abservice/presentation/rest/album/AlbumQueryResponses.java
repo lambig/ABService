@@ -307,6 +307,8 @@ final class AlbumQueryResponses {
                                 track.trackNo(),
                                 track.name(),
                                 track.artistDisplayName(),
+                                track.sectionKey(),
+                                track.sectionTitle(),
                                 toTrackTuneResponses(track)))
                 .toList();
     }
@@ -324,6 +326,8 @@ final class AlbumQueryResponses {
                                 track.title(),
                                 track.artistDisplayName(),
                                 track.artistSortKey(),
+                                track.sectionKey(),
+                                track.sectionTitle(),
                                 toTrackTuneResponses(track),
                                 track.name()))
                 .toList();

@@ -83,6 +83,35 @@ describe('曲目の一覧', () => {
     ]);
   });
 
+  it('離れた同じ所属だけを訂正し、同名の別のまとまりを選び直せる', async () => {
+    const grouped = TRACKS.map((track, i) => ({
+      ...track,
+      sectionKey: i === 1 ? 2 : 1,
+      sectionTitle: '港',
+    }));
+    const onEdit = vi.fn();
+    render(AlbumTracks, { ...propsOf(grouped), onEdit });
+    expect(screen.getAllByText('港')).toHaveLength(3);
+    await userEvent.click(screen.getByRole('button', { name: '1曲目を開く' }));
+    await userEvent.type(screen.getByLabelText('見出し（同じまとまりの2曲に反映）'), '町');
+    expect(onEdit).toHaveBeenCalledWith(
+      grouped.map((row) => (row.sectionKey === 1 ? { ...row, sectionTitle: '港町' } : row)),
+    );
+    const select = screen.getByLabelText('曲目のまとまり');
+    await userEvent.selectOptions(select, '港（2曲目から）');
+    expect(onEdit).toHaveBeenLastCalledWith([
+      { ...grouped[0], sectionKey: 2 },
+      ...grouped.slice(1),
+    ]);
+    await userEvent.selectOptions(select, '新しい見出しを作る');
+    expect(onEdit).toHaveBeenLastCalledWith([
+      { ...grouped[0], sectionKey: 3, sectionTitle: '' },
+      ...grouped.slice(1),
+    ]);
+    await userEvent.selectOptions(select, '見出しなし');
+    expect(onEdit).toHaveBeenLastCalledWith([TRACKS[0], ...grouped.slice(1)]);
+  });
+
   it('開いた行だけが入力に変わる', async () => {
     render(AlbumTracks, propsOf(TRACKS));
 

@@ -21,11 +21,17 @@ import org.jspecify.annotations.Nullable;
  *            トラック個別のアーティスト表示名（nullable。null はアルバムの名義を継承）
  * @param artistSortKey
  *            トラック個別のアーティストソートキー（nullable）
+ * @param sectionKey
+ *            作品内の見出しの識別子（nullable）
+ * @param sectionTitle
+ *            共有する見出し（nullable）
  */
 public record AlbumTrackRow(
         String trackId,
         Integer trackNo,
         @Nullable String title,
         @Nullable String artistDisplayName,
-        @Nullable String artistSortKey) {
+        @Nullable String artistSortKey,
+        @Nullable Integer sectionKey,
+        @Nullable String sectionTitle) {
 }

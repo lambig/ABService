@@ -41,6 +41,29 @@ const album: AlbumPresentation = {
   basePrice: { amount: 1200, currency: "JPY" },
 };
 
+describe("曲目の見出し", () => {
+  it("同名でも別のまとまりを区別し、見出しなしの曲で区切り、再登場しても通し番号を保つ", () => {
+    const tracks = [1, 1, 2, null, 2, 1].map((sectionKey, i) => ({
+      trackNo: i + 1,
+      title: "曲" + String(i + 1),
+      artistDisplayName: null,
+      sectionKey,
+      sectionTitle: sectionKey === null ? null : "<港>",
+      tunes: [],
+    }));
+    const work = { ...album, tracks };
+    const html = renderAlbum(work, "/assets");
+    expect(html.match(/data-track-section/g)).toHaveLength(4);
+    expect(html.match(/&lt;港&gt;/g)).toHaveLength(4);
+    expect(html).not.toContain("<港>");
+    expect(html).toMatch(/曲1.*曲2.*曲3.*<\/section>.*曲4.*data-track-section.*曲5.*曲6/u);
+    expect(html).toContain('start="5"');
+    const embedded = renderArticle({ ...article, albums: [work], articleType: "ALBUM" }, "/assets");
+    expect(embedded.match(/data-track-section/g)).toHaveLength(4);
+    expect(renderAlbum(album, "/assets")).not.toContain("data-track-section");
+  });
+});
+
 describe("公開試聴", () => {
   const legacy = { ...album, externalAudios: [{ url: "https://soundcloud.com/example/demo" }] };
   const first = { version: "00000000-0000-4000-8000-000000000011" };

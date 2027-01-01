@@ -13,6 +13,7 @@ import com.abservice.domain.model.vo.album.Isdn;
 import com.abservice.domain.model.vo.album.OriginalWorkNote;
 import com.abservice.domain.model.vo.album.Price;
 import com.abservice.domain.model.vo.album.Publication;
+import com.abservice.domain.model.vo.album.TrackSection;
 import com.abservice.domain.model.vo.album.TrackTitle;
 import com.abservice.domain.model.vo.album.TrackTuneTitle;
 import com.abservice.domain.model.vo.credit.ArtistCredit;
@@ -321,6 +322,9 @@ public final class AlbumMapper {
                 entity.getTrackNo(),
                 buildTrackTitle(entity),
                 buildTrackArtistCredit(entity),
+                Optional.ofNullable(entity.getSectionKey())
+                        .map(key -> new TrackSection(key, entity.getSectionTitle()))
+                        .orElse(null),
                 buildTrackTunes(entity));
     }
 
@@ -358,9 +362,21 @@ public final class AlbumMapper {
                 .setAlbum(albumEntity)
                 .setTrackNo(track.trackNo())
                 .setTitle(titleValueOf(track));
+        setTrackSection(trackEntity, track);
         Optional.ofNullable(track.artistCredit())
                 .ifPresent(ac -> setTrackArtistCredit(trackEntity, ac));
         return trackEntity;
+    }
+
+    /** 新規行と既存行で同じ所属を保存し、解除した行は両方の列を空にする。 */
+    public static void setTrackSection(TrackTableRecord target, Track track) {
+        final var section = Optional.ofNullable(track.section());
+        target.setSectionKey(
+                section.map(TrackSection::key)
+                        .orElse(null));
+        target.setSectionTitle(
+                section.map(TrackSection::title)
+                        .orElse(null));
     }
 
     /*

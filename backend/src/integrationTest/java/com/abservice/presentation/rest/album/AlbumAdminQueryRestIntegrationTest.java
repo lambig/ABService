@@ -12,6 +12,7 @@ import static org.hamcrest.Matchers.nullValue;
 import com.abservice.test.CleanDatabase;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -107,6 +108,68 @@ class AlbumAdminQueryRestIntegrationTest {
                 .body("tracks[0].tunes[0].sourcePerformerCredit", equalTo("Source B"))
                 .body("tracks[1].tunes[0].sourcePerformerCredit", equalTo("Source A"))
                 .body("tracks[0].tunes[0].composerCreditOverride", nullValue());
+    }
+
+    @Test
+    @DisplayName("曲順を保って離れた見出しを訂正し、同名の別の見出しと内訳の出典を保つ")
+    void sectionsFollowTracks() {
+        final String albumId = authorized().contentType(ContentType.JSON)
+                .body("""
+                        {"title":"見出しのある作品","releaseDate":"2026-01-01","artistDisplayName":"演奏者",
+                         "tracks":[
+                           {"title":"A","sectionKey":1,"sectionTitle":"港"},
+                           {"title":"B","sectionKey":1,"sectionTitle":"港",
+                            "tunes":[{"tuneTitle":"同名","sourcePerformerCredit":"出典B"}]},
+                           {"title":"C","sectionKey":2,"sectionTitle":"港"},
+                           {"title":"D","sectionKey":2,"sectionTitle":"港"},
+                           {"title":"E"}]}
+                        """)
+                .when().post("/api/v1/albums/with-tracks").then().statusCode(201)
+                .extract().path("albumId");
+        final var detail = authorized().when().get("/api/v1/admin/albums/" + albumId).then().statusCode(200)
+                .body("tracks[1].sectionKey", equalTo(1))
+                .body("tracks[1].sectionTitle", equalTo("港"))
+                .body("tracks[2].sectionKey", equalTo(2))
+                .body("tracks[4].sectionKey", nullValue())
+                .extract().jsonPath();
+        final var update = """
+                {"expectedRevision":%d,"title":"見出しのある作品","releaseDate":"2026-01-01",
+                 "artistDisplayName":"演奏者","tracks":[
+                   {"trackId":"%s","title":"A","sectionKey":1,"sectionTitle":"新港"},
+                   {"trackId":"%s","title":"C","sectionKey":2,"sectionTitle":"港"},
+                   {"trackId":"%s","title":"B","sectionKey":1,"sectionTitle":"新港",
+                    "tunes":[{"tuneTitle":"同名","sourcePerformerCredit":"出典B"}]},
+                   {"trackId":"%s","title":"D"},
+                   {"title":"F","sectionKey":2,"sectionTitle":"港"}]}
+                """.formatted(
+                detail.getInt("revision"),
+                detail.getString("tracks[0].trackId"),
+                detail.getString("tracks[2].trackId"),
+                detail.getString("tracks[1].trackId"),
+                detail.getString("tracks[3].trackId"));
+        authorized().contentType(ContentType.JSON).body(update.replaceFirst("新港", "別の題"))
+                .when().put("/api/v1/albums/" + albumId).then().statusCode(400);
+        authorized().contentType(ContentType.JSON).body(update)
+                .when().put("/api/v1/albums/" + albumId).then().statusCode(200);
+        authorized().when().post("/api/v1/albums/" + albumId + "/publish").then().statusCode(200);
+        given().when().get("/api/v1/albums/" + albumId).then().statusCode(200)
+                .body(
+                        "tracks.title",
+                        equalTo(
+                                List.of(
+                                        "A",
+                                        "C",
+                                        "B",
+                                        "D",
+                                        "F")))
+                .body("tracks[0].sectionTitle", equalTo("新港"))
+                .body("tracks[1].sectionTitle", equalTo("港"))
+                .body("tracks[2].sectionKey", equalTo(1))
+                .body("tracks[2].sectionTitle", equalTo("新港"))
+                .body("tracks[2].tunes[0].sourcePerformerCredit", equalTo("出典B"))
+                .body("tracks[3].sectionKey", nullValue())
+                .body("tracks[3].sectionTitle", nullValue())
+                .body("tracks[4].sectionKey", equalTo(2));
     }
 
     /*

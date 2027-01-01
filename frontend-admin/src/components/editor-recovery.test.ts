@@ -196,6 +196,8 @@ describe('タブ内の入力復旧', () => {
       tracks: [
         {
           ...EMPTY_TRACK,
+          sectionKey: 4,
+          sectionTitle: '港',
           tunes: [
             { ...EMPTY_TUNE, tuneTitle: ' ' },
             { ...EMPTY_TUNE, tuneTitle: '次', sourcePerformerCredit: '元の奏者' },
@@ -211,6 +213,17 @@ describe('タブ内の入力復旧', () => {
         session: 'ignored',
       }),
     ).toEqual(values);
+    const oldTrack = {
+      trackId: null,
+      title: '旧稿',
+      artistDisplayName: '',
+      artistSortKey: '',
+      tunes: [],
+    };
+    expect(albumRecoveryValues({ ...values, tracks: [oldTrack] })?.tracks).toEqual([
+      { ...EMPTY_TRACK, title: '旧稿' },
+    ]);
+    expect(albumRecoveryValues({ ...values, tracks: [{ ...oldTrack, sectionKey: 1 }] })).toBeNull();
     const legacy = {
       tuneTitle: '旧稿',
       composerCreditOverride: '',

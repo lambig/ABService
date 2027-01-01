@@ -160,6 +160,8 @@ final class AlbumViewMapper {
                         tuneTitleSeparator),
                 track.artistDisplayName(),
                 track.artistSortKey(),
+                track.sectionKey(),
+                track.sectionTitle(),
                 toTrackTuneViews(tunes));
     }
 

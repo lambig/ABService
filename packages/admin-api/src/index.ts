@@ -75,6 +75,8 @@ export interface TrackSeed {
   /** トラック名。省略すると、チューン名を繋いだものが名になる（#360） */
   readonly title?: string;
   readonly artistDisplayName?: string;
+  readonly sectionKey?: number;
+  readonly sectionTitle?: string;
   readonly tunes?: readonly TuneSeed[];
 }
 
@@ -224,6 +226,8 @@ const updateRequestOf = (
     ...present('title', track.title),
     ...present('artistDisplayName', track.artistDisplayName),
     ...present('artistSortKey', track.artistSortKey),
+    ...present('sectionKey', track.sectionKey),
+    ...present('sectionTitle', track.sectionTitle),
     tunes: track.tunes.map((tune) => ({
       ...present('tuneTitle', tune.tuneTitle),
       ...present('composerCreditOverride', tune.composerCreditOverride),
@@ -362,6 +366,8 @@ export const adminApi = (connection: AdminApiConnection) => {
       tracks: (album.tracks ?? []).map((track) => ({
         title: track.title,
         artistDisplayName: track.artistDisplayName,
+        sectionKey: track.sectionKey,
+        sectionTitle: track.sectionTitle,
         tunes: (track.tunes ?? []).map((tune) => ({
           tuneTitle: tune.tuneTitle,
           composerCreditOverride: tune.composerCreditOverride,

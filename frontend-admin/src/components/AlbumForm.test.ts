@@ -403,6 +403,8 @@ describe('曲目の行の誤り', () => {
       {
         trackId: 'track-1',
         trackNo: 1,
+        sectionKey: null,
+        sectionTitle: null,
         displayTitle: '1曲目',
         title: '1曲目',
         artistDisplayName: null,
@@ -412,6 +414,8 @@ describe('曲目の行の誤り', () => {
       {
         trackId: 'track-2',
         trackNo: 2,
+        sectionKey: null,
+        sectionTitle: null,
         displayTitle: 'チューン',
         title: null,
         artistDisplayName: null,
@@ -449,6 +453,8 @@ describe('曲目の行の誤り', () => {
       {
         trackId: 'track-1',
         trackNo: 1,
+        sectionKey: null,
+        sectionTitle: null,
         displayTitle: '1曲目',
         title: '1曲目',
         artistDisplayName: null,
@@ -475,6 +481,8 @@ describe('曲目の行の誤り', () => {
       {
         trackId: 'track-2',
         trackNo: 2,
+        sectionKey: null,
+        sectionTitle: null,
         displayTitle: 'チューン',
         title: null,
         artistDisplayName: null,

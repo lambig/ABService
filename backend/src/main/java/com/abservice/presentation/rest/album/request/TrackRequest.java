@@ -25,6 +25,10 @@ import org.jspecify.annotations.Nullable;
  *            アーティスト表示名（nullable。未指定時は作品のクレジットを継承）
  * @param artistSortKey
  *            アーティストソートキー（nullable）
+ * @param sectionKey
+ *            作品内の見出しの識別子（nullable）
+ * @param sectionTitle
+ *            共有する見出し（nullable）
  * @param tunes
  *            チューン構成（nullable。未指定は構成なしとして扱う）
  */
@@ -33,6 +37,8 @@ public record TrackRequest(
         @Nullable String title,
         @Nullable String artistDisplayName,
         @Nullable String artistSortKey,
+        @Nullable Integer sectionKey,
+        @Nullable String sectionTitle,
         @Nullable List<@Nullable TrackTuneRequest> tunes) {
 
     /**
@@ -72,6 +78,8 @@ public record TrackRequest(
                 title,
                 artistDisplayName,
                 artistSortKey,
+                sectionKey,
+                sectionTitle,
                 TrackTuneRequest.toInputs(tunes));
     }
 }

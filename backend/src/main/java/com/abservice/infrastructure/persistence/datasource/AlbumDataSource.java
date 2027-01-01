@@ -282,7 +282,8 @@ public class AlbumDataSource implements PanacheRepositoryBase<AlbumTableRecord, 
                         .createQuery(
                                 "SELECT new com.abservice.infrastructure.persistence.datasource"
                                         + ".AlbumTrackRow("
-                                        + "t.domainId, t.trackNo, t.title, t.artistDisplayName, t.artistSortKey) "
+                                        + "t.domainId, t.trackNo, t.title, t.artistDisplayName, t.artistSortKey, "
+                                        + "t.sectionKey, t.sectionTitle) "
                                         + "FROM TrackTableRecord t "
                                         + "WHERE t.album.albumId = :albumId "
                                         + "ORDER BY t.trackNo",
