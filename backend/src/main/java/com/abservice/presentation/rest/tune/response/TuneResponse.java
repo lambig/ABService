@@ -40,5 +40,5 @@ public record TuneResponse(
         @Nullable String originalWorkCredit,
         @Nullable String tuneType,
         @Nullable String defaultKey,
-        @Nullable Integer defaultTempo, Map<String, String> synonyms) {
+        @Nullable Integer defaultTempo, Map<String, String> synonyms, boolean unnamed) {
 }

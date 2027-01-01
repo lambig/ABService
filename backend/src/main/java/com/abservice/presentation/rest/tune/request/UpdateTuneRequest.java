@@ -43,5 +43,5 @@ public record UpdateTuneRequest(
         @Nullable Integer defaultTempo,
         @Nullable String scoreAbc,
         @Schema(required = true) @Nullable Integer expectedRevision, @Nullable Map<String, String> synonyms,
-        @Nullable List<String> newSynonyms) {
+        @Nullable List<String> newSynonyms, @Nullable Boolean unnamed) {
 }

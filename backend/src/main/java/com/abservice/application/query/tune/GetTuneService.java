@@ -29,12 +29,12 @@ public class GetTuneService implements QueryService<GetTuneQuery, GetTuneResult>
     @Override
     public Uni<GetTuneResult> query(GetTuneQuery query) {
         return dataSource.findByDomainId(query.tuneId())
-                .map(GetTuneService::toResult);
+                .map(row -> toResult(row, dataSource.unnamedLabel()));
     }
 
-    static GetTuneResult toResult(@Nullable TuneTableRecord entity) {
+    static GetTuneResult toResult(@Nullable TuneTableRecord entity, String unnamedLabel) {
         return Optional.ofNullable(entity)
-                .map(TuneViewMapper::toView)
+                .map(row -> TuneViewMapper.toView(row, unnamedLabel))
                 .<GetTuneResult>map(GetTuneResult.Found::new)
                 .orElseGet(GetTuneResult.NotFound::new);
     }

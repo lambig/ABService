@@ -666,3 +666,63 @@ test('候補検索の失効から入力を保って復帰し、元の曲名を�
     ).toBe(204);
   }
 });
+
+test('別の無名曲を譜面で選び、片方にだけ名前を付ける', async ({ page, request }) => {
+  const url = stack.backendBaseUrl + '/api/v1/tunes';
+  const headers = { Authorization: 'Bearer ' + stack.adminApiKey };
+  const create = async (melody: string): Promise<string> => {
+    const response = await request.post(url, {
+      headers,
+      data: { unnamed: true, tuneKind: 'TRAD', scoreAbc: 'X:1\nM:4/4\nL:1/8\nK:D\n' + melody },
+    });
+    expect(response.status()).toBe(201);
+    return ((await response.json()) as { tuneId: string }).tuneId;
+  };
+  const first = await create('DEFG A2 A2 |]');
+  const second = await create('GFED D2 D2 |]');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  try {
+    const title = await openAlbumFor(page, '無名曲');
+    await addTrack(page, '');
+    const pick = async (index: number, id: string) => {
+      await addTune(page, index, '');
+      await page.getByLabel('正式名で検索').fill('Gan Ainm');
+      await button('候補を検索').click();
+      const row = page.locator('[data-tune] li').filter({ hasText: id });
+      await row.getByRole('button', { name: '譜面を確認' }).click();
+      await expect(row.locator('.abcjs-notehead').first()).toBeVisible();
+      await row.getByRole('button', { name: 'この曲を選ぶ' }).click();
+    };
+    await pick(0, first);
+    await pick(1, second);
+    await button(SAVE_LABEL).click();
+    await expect(page.getByRole('table')).toBeVisible();
+    await openEdit(page, title);
+    const track = trackRows(page).first();
+    await expect(shownTunes(track)).toHaveText(['Gan Ainm', 'Gan Ainm']);
+    await captureFocused(page, track, '363-unnamed');
+    await page.goto(stack.adminBaseUrl + '/tunes');
+    await page
+      .getByRole('listitem')
+      .filter({ hasText: second })
+      .getByRole('button', { name: '詳細・訂正' })
+      .click();
+    await expect(page.getByLabel('無名曲として登録')).toBeChecked();
+    await page.getByLabel('無名曲として登録').uncheck();
+    const field = page.getByLabel('曲名', { exact: true });
+    await expect(field).toHaveValue('');
+    await field.fill('川の歌');
+    await button('保存').click();
+    await expect(page.getByText('保存しました。', { exact: true })).toBeVisible();
+    await page.goto(stack.adminBaseUrl);
+    await openEdit(page, title);
+    await expect(shownTunes(track)).toHaveText(['Gan Ainm', '川の歌']);
+  } finally {
+    await deleteScratchAlbums();
+    for (const id of [first, second]) {
+      const tune = await request.get(url + '/' + id, { headers });
+      const saved = (await tune.json()) as { revision: number };
+      await request.delete(url + '/' + id + '?revision=' + String(saved.revision), { headers });
+    }
+  }
+});

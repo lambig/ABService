@@ -1,11 +1,11 @@
 package com.abservice.domain.model.vo.tune;
+import java.util.Objects;
 
 import com.abservice.domain.model.policy.Policy;
 import com.abservice.domain.model.vo.ValueObject;
 import com.abservice.lib.ErrorResult;
 import com.abservice.lib.Result;
 import java.util.Optional;
-import java.util.function.Function;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
  * チューン（曲）のタイトルを表す値オブジェクトです。 以下の制約を持ちます：
  * </p>
  * <ul>
- * <li>nullまたは空白文字のみは許可されません</li>
+ * <li>通常の曲名にはnullまたは空白文字のみは許可されません</li>
  * <li>最大長は255文字です</li>
  * </ul>
  *
@@ -27,9 +27,11 @@ import org.jspecify.annotations.Nullable;
  * </p>
  *
  * @param value
- *            チューンタイトル
+ *            正式名。無名曲に限りnull
+ * @param unnamed
+ *            名前のない曲か
  */
-public record TuneTitle(@NonNull String value) implements ValueObject<TuneTitle> {
+public record TuneTitle(@Nullable String value, boolean unnamed) implements ValueObject<TuneTitle> {
     /** チューンタイトルの最大長 */
     private static final int MAX_LENGTH = 255;
 
@@ -41,8 +43,23 @@ public record TuneTitle(@NonNull String value) implements ValueObject<TuneTitle>
      * @throws IllegalArgumentException
      *             タイトルがnullまたは空白の場合、または最大長を超える場合
      */
+    public TuneTitle(String value) {
+        this(value, false);
+    }
+
+    public static TuneTitle withoutName() {
+        return new TuneTitle(null, true);
+    }
+
     public TuneTitle {
-        titlePolicy().verify(value, Function.identity())
+        (unnamed
+                ? Policy.<String>of(
+                        Objects::isNull,
+                        () -> new ErrorResult(
+                                "title",
+                                "無名曲には曲名を指定できません",
+                                "UNNAMED_TUNE_TITLE"))
+                : titlePolicy()).verify(value, ignored -> true)
                 .resolve(errors -> new IllegalArgumentException(errors.getFirst().message()));
     }
 
@@ -90,7 +107,7 @@ public record TuneTitle(@NonNull String value) implements ValueObject<TuneTitle>
     @Override
     public boolean equivalentTo(TuneTitle other) {
         return Optional.ofNullable(other)
-                .filter(o -> this.value.equals(o.value))
+                .filter(this::equals)
                 .isPresent();
     }
 }

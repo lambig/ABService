@@ -53,15 +53,16 @@ public class ListTunesService implements QueryService<ListTunesQuery, ListTunesR
                         tuple -> toResult(
                                 tuple,
                                 page,
-                                size));
+                                size,
+                                dataSource.unnamedLabel()));
     }
 
     static ListTunesResult toResult(
             Tuple3<List<TuneTableRecord>, Long, Integer> tuple,
             int page,
-            int size) {
+            int size, String unnamedLabel) {
         return new ListTunesResult(
-                tuple.getItem1().stream().map(TuneViewMapper::toView).toList(),
+                tuple.getItem1().stream().map(row -> TuneViewMapper.toView(row, unnamedLabel)).toList(),
                 page,
                 size,
                 tuple.getItem2(),

@@ -40,5 +40,6 @@ public record CreateTuneRequest(
         @Nullable String tuneType,
         @Nullable String defaultKey,
         @Nullable Integer defaultTempo,
-        @Nullable String scoreAbc, @Nullable Map<String, String> synonyms, @Nullable List<String> newSynonyms) {
+        @Nullable String scoreAbc, @Nullable Map<String, String> synonyms, @Nullable List<String> newSynonyms,
+        @Nullable Boolean unnamed) {
 }

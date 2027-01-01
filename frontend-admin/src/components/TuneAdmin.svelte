@@ -30,8 +30,15 @@
   const isDraft = (tune: Tune) => (tune.published ? false : true);
   const example = 'X:1\nM:4/4\nL:1/8\nK:D\nDEFG A2 A2 | BAGF E2 D2 |]';
   let abc = $state('');
-  const emptyDraft = () => ({ title: '', tuneKind: 'TRAD', tempo: undefined, text: {} });
+  const emptyDraft = () => ({
+    unnamed: false,
+    title: '',
+    tuneKind: 'TRAD',
+    tempo: undefined,
+    text: {},
+  });
   let draft = $state<{
+    unnamed: boolean;
     title: string;
     tuneKind: string;
     tempo: number | undefined;
@@ -62,7 +69,8 @@
     abc = tune?.scoreAbc ?? '';
     rendered = '';
     draft = {
-      title: tune?.title ?? '',
+      unnamed: tune?.unnamed ?? false,
+      title: tune?.unnamed ? '' : (tune?.title ?? ''),
       tuneKind: tune?.tuneKind ?? 'TRAD',
       tempo: tune?.defaultTempo ?? undefined,
       text: Object.fromEntries(textFields.map(([key]) => [key, tune?.[key] ?? ''])),
@@ -142,11 +150,16 @@
   ): void => {
     event.preventDefault();
     const fields: TuneFields = {
-      title: draft.title,
-      synonyms: Object.fromEntries(
-        aliases.flatMap(({ id, title }) => (id === null ? [] : [[id, title]])),
-      ),
-      newSynonyms: aliases.filter(({ id }) => id === null).map(({ title }) => title),
+      unnamed: draft.unnamed,
+      ...(draft.unnamed ? {} : { title: draft.title }),
+      synonyms: draft.unnamed
+        ? {}
+        : Object.fromEntries(
+            aliases.flatMap(({ id, title }) => (id === null ? [] : [[id, title]])),
+          ),
+      newSynonyms: draft.unnamed
+        ? []
+        : aliases.filter(({ id }) => id === null).map(({ title }) => title),
       tuneKind: draft.tuneKind,
       ...(abc.trim() === '' ? {} : { scoreAbc: abc }),
       ...Object.fromEntries(
@@ -227,7 +240,7 @@
         {#each page.items as tune (tune.tuneId)}
           <li class="rounded-md border p-4">
             <div class="flex items-center justify-between gap-2">
-              <strong>{tune.title}</strong><span class="text-sm"
+              <strong>{tune.title}{tune.unnamed ? '（無名曲）' : ''}</strong><span class="text-sm"
                 >{tune.published ? '公開中' : '非公開'}</span
               >
             </div>
@@ -316,7 +329,13 @@
                 >{row.title}を編集</a
               >
               <span class="text-sm">{row.published ? '公開中' : '非公開'}</span>
-              <p>{row.trackNo}曲目 · {row.seq}チューン目 · {row.synonymId ? '別名' : '正式名'}</p>
+              <p>
+                {row.trackNo}曲目 · {row.seq}チューン目 · {row.synonymId
+                  ? '別名'
+                  : target.unnamed
+                    ? '無名曲'
+                    : '正式名'}
+              </p>
               <p class="text-muted-foreground text-xs break-all">作品ID {row.albumId}</p>
             </li>
           {/each}
@@ -347,11 +366,19 @@
           submit(event, current);
         }}
       >
-        <label
-          >曲名<textarea rows="1" class={field} required name="title" bind:value={draft.title}
-          ></textarea></label
-        >
-        <fieldset class="space-y-2">
+        <div class="space-y-2">
+          <label class="flex items-center gap-2"
+            ><input type="checkbox" bind:checked={draft.unnamed} />無名曲として登録</label
+          >
+          {#if draft.unnamed}<p class="text-muted-foreground text-sm">
+              曲名と別名は保存しません。作品では無名曲の表示語が使われます。
+            </p>{:else}<label
+              >曲名<textarea rows="1" class={field} required name="title" bind:value={draft.title}
+              ></textarea></label
+            >
+          {/if}
+        </div>
+        <fieldset hidden={draft.unnamed} disabled={draft.unnamed} class="space-y-2">
           <legend>別名（シノニム）</legend>
           <p class="text-muted-foreground text-sm">
             訂正はこの別名を選んだ作品に反映されます。使用中の別名は作品で選択を変更してから削除してください。

@@ -16,11 +16,13 @@
     disabled: boolean;
     onChange: (next: TuneDraft) => void;
   } = $props();
+  let previewId = $state('');
   let term = $state('');
   let page = $state<TunePage | null>(null);
   let busy = $state(false);
   let error = $state('');
   const search = async (index: number): Promise<void> => {
+    previewId = '';
     busy = true;
     error = '';
     page = null;
@@ -76,7 +78,7 @@
         {#if unresolved(master) && master.synonymId}<option disabled value={master.synonymId}
             >確認できない選択</option
           >{/if}
-        <option value="">正式名 · {master.masterTitle}</option>
+        <option value="">曲マスタ · {master.masterTitle}</option>
         {#each Object.entries(master.synonyms) as [id, title] (id)}
           <option value={id}>別名 · {title}</option>
         {/each}
@@ -89,7 +91,7 @@
   {:else}
     <div class="flex items-end gap-2">
       <label class="flex-1"
-        >正式名で検索
+        >正式名で検索（無名曲は表示語）
         <input
           type="search"
           class={field}
@@ -120,7 +122,7 @@
         {#each result.items as item (item.tuneId)}
           <li class="flex items-center gap-2">
             <div class="min-w-0 flex-1 break-all">
-              <strong>{item.title}</strong>
+              <strong>{item.title}{item.unnamed ? '（無名曲）' : ''}</strong>
               <p>
                 {[
                   item.tuneKind,
@@ -128,11 +130,34 @@
                   item.defaultComposerCredit,
                   item.defaultArrangerCredit,
                   item.defaultKey,
+                  item.originalWorkTitle,
+                  item.originalWorkCredit,
                 ]
                   .filter(Boolean)
                   .join(' · ')}
               </p>
               <p class="text-muted-foreground">{item.tuneId}</p>
+              {#if item.scoreAbc}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  aria-expanded={previewId === item.tuneId}
+                  onclick={() => {
+                    previewId = previewId === item.tuneId ? '' : item.tuneId;
+                  }}>{previewId === item.tuneId ? '譜面を閉じる' : '譜面を確認'}</Button
+                >
+                {#if previewId === item.tuneId}
+                  {@const abc = item.scoreAbc}
+                  {#await import('./ScorePreview.svelte')}
+                    読み込んでいます。
+                  {:then preview}
+                    <preview.default source={abc} />
+                  {:catch}
+                    譜面を読み込めませんでした。
+                  {/await}
+                {/if}
+              {/if}
             </div>
             <Button
               type="button"

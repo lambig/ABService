@@ -26,7 +26,7 @@ class TuneViewMapperTest {
         entity.setDefaultTempo(120);
 
         // Act
-        final var view = TuneViewMapper.toView(entity);
+        final var view = TuneViewMapper.toView(entity, "Unnamed");
 
         // Assert
         assertThat(view.tuneId()).isEqualTo("0192f8a0-0000-7000-8000-000000000000");
@@ -51,7 +51,7 @@ class TuneViewMapperTest {
         entity.setTuneKind("ORIGINAL");
 
         // Act
-        final var view = TuneViewMapper.toView(entity);
+        final var view = TuneViewMapper.toView(entity, "Unnamed");
 
         // Assert
         assertThat(view.defaultComposerCredit()).isNull();

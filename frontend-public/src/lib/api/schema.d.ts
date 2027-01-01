@@ -7398,6 +7398,7 @@ export interface components {
                 [key: string]: string;
             };
             newSynonyms?: string[];
+            unnamed?: boolean;
         };
         CreateTuneResponse: {
             tuneId: string;
@@ -8063,6 +8064,7 @@ export interface components {
             synonyms: {
                 [key: string]: string;
             };
+            unnamed: boolean;
         };
         TuneUsageResponse: {
             albumId: string;
@@ -8167,6 +8169,7 @@ export interface components {
                 [key: string]: string;
             };
             newSynonyms?: string[];
+            unnamed?: boolean;
         };
         UpdateTuneResponse: {
             tuneId: string;

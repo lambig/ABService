@@ -1,4 +1,6 @@
 package com.abservice.application.service.tune;
+import java.util.Objects;
+import com.abservice.lib.ErrorResult;
 
 import com.abservice.application.exception.Failure;
 import com.abservice.application.exception.FailureContract;
@@ -55,21 +57,27 @@ public class UpdateTuneService implements CommandService<UpdateTuneInput, Update
     }
 
     static Result<Tune> validateAndApply(Tune existing, UpdateTuneInput input) {
-        return input.bodyValues()
-                .map(
-                        values -> Tune.reconstruct(
-                                existing.id(),
-                                values.title(),
-                                values.tuneKind(),
-                                values.composer()
-                                        .orElse(null),
-                                values.arranger()
-                                        .orElse(null),
-                                input.originalWorkTitle(),
-                                input.originalWorkCredit(),
-                                input.tuneType(),
-                                input.defaultKey(),
-                                input.defaultTempo()));
+        return Boolean.logicalAnd(existing.title().unnamed(), Objects.isNull(input.unnamed()))
+                ? Result.failure(
+                        new ErrorResult(
+                                "unnamed",
+                                "無名曲の更新には名前の有無を明示してください",
+                                "TUNE_NAME_STATE_REQUIRED"))
+                : input.bodyValues()
+                        .map(
+                                values -> Tune.reconstruct(
+                                        existing.id(),
+                                        values.title(),
+                                        values.tuneKind(),
+                                        values.composer()
+                                                .orElse(null),
+                                        values.arranger()
+                                                .orElse(null),
+                                        input.originalWorkTitle(),
+                                        input.originalWorkCredit(),
+                                        input.tuneType(),
+                                        input.defaultKey(),
+                                        input.defaultTempo()));
     }
 
     private static UpdateTuneOutput toOutput(Tune tune) {

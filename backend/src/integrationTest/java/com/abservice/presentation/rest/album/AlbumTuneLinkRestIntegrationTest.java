@@ -66,6 +66,45 @@ class AlbumTuneLinkRestIntegrationTest {
     }
 
     @Test
+    void unnamedTunesAreDistinctAndTheDisplayLabelIsNotAName() {
+        final String path = "/api/v1/tunes";
+        final String input = """
+                {"unnamed":true,"tuneKind":"TRAD"}
+                """;
+        final String first = authorized().contentType(ContentType.JSON).body(input).post(path)
+                .then().statusCode(201).body("title", equalTo("Gan Ainm")).extract().path("tuneId");
+        final String second = authorized().contentType(ContentType.JSON).body(input).post(path)
+                .then().statusCode(201).extract().path("tuneId");
+        assertThat(first).isNotEqualTo(second);
+        authorized().queryParam("title", "gan ainm").get(path).then().statusCode(200)
+                .body("totalElements", equalTo(2)).body("items[0].unnamed", equalTo(true))
+                .body("items[1].synonyms", equalTo(Map.of()));
+        authorized().contentType(ContentType.JSON).body("""
+                {"unnamed":true,"title":"Gan Ainm","tuneKind":"TRAD"}
+                """).post(path).then().statusCode(400);
+        authorized().contentType(ContentType.JSON).body("""
+                {"unnamed":true,"newSynonyms":["別名"],"tuneKind":"TRAD"}
+                """).post(path).then().statusCode(400);
+        final String id = album();
+        save(id, track(id), 0, """
+                {"tuneId":"%s","tuneTitle":"元の記述"},{},{"tuneId":"%s"}
+                """.formatted(first, second)).then().statusCode(200);
+        authorized().post(ALBUMS + id + "/publish").then().statusCode(200);
+        given().get(ALBUMS + id).then().statusCode(200)
+                .body("tracks[0].title", equalTo("Gan Ainm / Gan Ainm"))
+                .body("tracks[0].tunes[1].tuneTitle", nullValue());
+        authorized().contentType(ContentType.JSON).body("""
+                {"title":"Gan Ainm","tuneKind":"TRAD","expectedRevision":0}
+                """).put(TUNES + first).then().statusCode(400);
+        authorized().contentType(ContentType.JSON).body("""
+                {"unnamed":false,"title":"港の歌","tuneKind":"TRAD","expectedRevision":0}
+                """).put(TUNES + first).then().statusCode(200);
+        authorized().get(TUNES + first).then().statusCode(200).body("unnamed", equalTo(false));
+        given().get(ALBUMS + id).then().statusCode(200)
+                .body("tracks[0].title", equalTo("港の歌 / Gan Ainm"));
+    }
+
+    @Test
     void masterCorrectionsFollowSelectionsAndDoNotExposeOtherNames() {
         final var id = tune();
         final var album = album();

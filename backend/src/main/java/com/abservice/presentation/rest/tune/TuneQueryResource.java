@@ -133,7 +133,8 @@ public class TuneQueryResource {
                 view.defaultKey(),
                 view.defaultTempo(), audience == Audience.ADMIN
                         ? view.synonyms()
-                        : Map.of());
+                        : Map.of(),
+                view.unnamed());
     }
 
     /**

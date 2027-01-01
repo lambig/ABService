@@ -49,7 +49,7 @@ public class TuneTableRecord extends AuditableTableRecord<TuneTableRecord> {
     @Column(name = "synonyms", nullable = false)
     private Map<String, String> synonyms = Map.of();
 
-    @Column(name = "title", nullable = false, length = 255)
+    @Column(name = "title", length = 255)
     private String title;
 
     @Column(name = "tune_kind", nullable = false, length = 20)
