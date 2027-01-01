@@ -257,6 +257,12 @@ describe('管理APIクライアント', () => {
           tunes: [
             {
               seq: 1,
+              tuneId: 't1',
+              synonymId: 's1',
+              synonyms: { s1: '別名' },
+              masterTitle: '正式名',
+              defaultComposerCredit: '作曲',
+              defaultArrangerCredit: null,
               tuneTitle: 'Tune',
               composerCreditOverride: null,
               arrangerCreditOverride: null,
@@ -270,6 +276,7 @@ describe('管理APIクライアント', () => {
 
     expect(toUpdateAlbumRequest(detail)).toStrictEqual({
       expectedRevision: 3,
+      replaceTuneLinks: true,
       title: 'T',
       releaseDate: '2026-01-01',
       artistDisplayName: 'A',
@@ -282,7 +289,9 @@ describe('管理APIクライアント', () => {
           trackId: 'track-1',
           sectionKey: 7,
           sectionTitle: '港',
-          tunes: [{ tuneTitle: 'Tune', sourcePerformerCredit: 'Source' }],
+          tunes: [
+            { tuneId: 't1', synonymId: 's1', tuneTitle: 'Tune', sourcePerformerCredit: 'Source' },
+          ],
         },
       ],
       externalAudios: [{ externalAudioId: 'ea-1', url: 'https://soundcloud.com/x' }],

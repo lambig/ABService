@@ -1,4 +1,5 @@
 package com.abservice.application.service.tune;
+import java.util.Map;
 
 import java.util.Optional;
 import java.util.List;
@@ -55,7 +56,8 @@ public record UpdateTuneInput(
         @Nullable String defaultKey,
         @Nullable Integer defaultTempo,
         @Nullable String scoreAbc,
-        @Nullable Integer expectedRevision) implements CommandService.Input<UpdateTuneInput> {
+        @Nullable Integer expectedRevision, @Nullable Map<String, String> synonyms,
+        @Nullable List<String> newSynonyms) implements CommandService.Input<UpdateTuneInput> {
     @Override
     public Policy<UpdateTuneInput> policy() {
         return new InputPolicy<>(UpdateTuneInput::validatedValues);
@@ -76,7 +78,7 @@ public record UpdateTuneInput(
                 originalWorkCredit(),
                 tuneType(),
                 defaultKey(),
-                defaultTempo(), scoreAbc())
+                defaultTempo(), scoreAbc(), synonyms(), newSynonyms())
                 .parsed();
     }
 

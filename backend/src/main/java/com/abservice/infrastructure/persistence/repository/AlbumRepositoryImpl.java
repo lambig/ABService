@@ -255,7 +255,7 @@ public class AlbumRepositoryImpl implements AlbumRepository {
     }
 
     private static void copyTrackTuneFields(TrackTuneTableRecord target, TrackTune source) {
-        target.setTuneId(
+        target.setSynonymId(source.synonymId()).setTuneId(
                 Optional.ofNullable(source.tuneId())
                         .map(Tune.Id::value)
                         .orElse(null));

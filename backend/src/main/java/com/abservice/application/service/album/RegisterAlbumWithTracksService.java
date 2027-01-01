@@ -1,4 +1,5 @@
 package com.abservice.application.service.album;
+import com.abservice.domain.service.TuneReferenceService;
 
 import com.abservice.application.exception.Failure;
 import com.abservice.application.exception.FailureContract;
@@ -23,7 +24,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
  */
 @ApplicationScoped
 @AllArgsConstructor
-@FailureContract({Failure.VALIDATION, Failure.CONFLICT})
+@FailureContract({Failure.VALIDATION, Failure.NOT_FOUND, Failure.CONFLICT})
 public class RegisterAlbumWithTracksService
         implements
             CommandService<RegisterAlbumWithTracksInput, RegisterAlbumWithTracksOutput> {
@@ -34,14 +35,21 @@ public class RegisterAlbumWithTracksService
     /** チューン名を繋ぐ区切り（#360）。応答はトラックの名を返すため、組み立てにここでも要る */
     @ConfigProperty(name = "abservice.track.tune-title-separator")
     private final String tuneTitleSeparator;
+    private final TuneReferenceService references;
 
     @WithTransaction
     @Override
     public Uni<RegisterAlbumWithTracksOutput> execute(RegisterAlbumWithTracksInput input) {
         return input.asValidated(RegisterAlbumWithTracksInput::parsed)
                 .map(this::registered)
-                .flatMap(albumRepository::save)
-                .map(saved -> toOutput(saved, tuneTitleSeparator));
+                .flatMap(
+                        album -> references.claim(album).flatMap(
+                                names -> albumRepository.save(album)
+                                        .map(
+                                                saved -> toOutput(
+                                                        saved,
+                                                        tuneTitleSeparator,
+                                                        names))));
     }
 
     private Album registered(RegisterAlbumWithTracksInput.Values values) {
@@ -51,7 +59,8 @@ public class RegisterAlbumWithTracksService
     }
 
     /* 応答が返すのは入力の写しではなくトラックの名（#360）。タイトルを省いたトラックはチューン名で名乗る */
-    private static RegisterAlbumWithTracksOutput toOutput(Album album, String tuneTitleSeparator) {
+    private static RegisterAlbumWithTracksOutput toOutput(Album album, String tuneTitleSeparator,
+            TuneReferenceService.Names names) {
         return new RegisterAlbumWithTracksOutput(
                 album.id()
                         .value(),
@@ -70,7 +79,7 @@ public class RegisterAlbumWithTracksService
                                         track.id()
                                                 .value(),
                                         track.trackNo(),
-                                        track.name(tuneTitleSeparator)
+                                        track.name(tuneTitleSeparator, names::title)
                                                 .value()))
                         .toList());
     }

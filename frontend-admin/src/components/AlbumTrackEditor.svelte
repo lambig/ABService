@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TunePicker from './TunePicker.svelte';
   import { Button } from '$components/ui/button/index.js';
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import {
@@ -8,6 +9,7 @@
     tunePathOf,
     tuneSummaryOf,
     type TrackDraft,
+    type TuneDraft,
     type TuneField,
   } from '$lib/api/track-form';
 
@@ -321,7 +323,19 @@
         </div>
 
         {#if shownTune === index}
-          {#each TUNE_ROWS as row (row[0])}
+          <TunePicker
+            {tune}
+            {disabled}
+            onChange={(next: TuneDraft) => {
+              onDraft({
+                ...draft,
+                tunes: draft.tunes.map((current, position) =>
+                  position === index ? next : current,
+                ),
+              });
+            }}
+          />
+          {#each TUNE_ROWS.filter( (row) => [tune.master === undefined, row[0] !== 'tuneTitle'].some(Boolean) ) as row (row[0])}
             <!-- 上端で揃える。理由は上の名義の行と同じ（ROW-ALIGNS-AT-TOP） -->
             <div class="flex flex-wrap items-start gap-4">
               {#each row as field (field)}

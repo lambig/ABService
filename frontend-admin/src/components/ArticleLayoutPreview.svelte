@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { displayTune, trackDraftOf } from '$lib/api/track-form';
   import { onDestroy, untrack } from 'svelte';
   import { PUBLIC_ASSET_BASE_PATH } from 'astro:env/client';
   import {
@@ -170,6 +171,11 @@
                   tracks: album.tracks.map((track) => ({
                     ...track,
                     title: track.displayTitle,
+                    tunes: trackDraftOf(track).tunes.map((row, index) => ({
+                      ...displayTune(row),
+                      seq: index + 1,
+                      linkUrl: row.linkUrl === '' ? null : row.linkUrl,
+                    })),
                   })),
                 })),
               },

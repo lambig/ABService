@@ -1,4 +1,5 @@
 package com.abservice.presentation.rest.tune.response;
+import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
@@ -39,5 +40,5 @@ public record TuneResponse(
         @Nullable String originalWorkCredit,
         @Nullable String tuneType,
         @Nullable String defaultKey,
-        @Nullable Integer defaultTempo) {
+        @Nullable Integer defaultTempo, Map<String, String> synonyms) {
 }

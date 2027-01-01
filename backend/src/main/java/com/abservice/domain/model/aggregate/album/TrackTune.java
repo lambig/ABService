@@ -30,8 +30,8 @@ import org.jspecify.annotations.Nullable;
  * </p>
  *
  * <p>
- * {@code tuneTitle} は<b>人が書いた記述</b>としてのチューン名です。{@code Tune} マスタとの同定を行わない現時点では、
- * これが唯一のチューンの手がかりであり、{@code tuneId} は {@code null} のままになります。
+ * {@code tuneTitle}
+ * は<b>人が書いた記述</b>としてのチューン名です。紐付け時は曲マスタの正式名か選んだ別名を表示し、元の記述を解除時のために保ちます。
  * {@code composerCreditOverride} / {@code arrangerCreditOverride} は同定後に
  * {@code Tune} 側の 既定値を上書きする位置づけの項目で、同定前はそれ自体がこのチューンのクレジットとして扱われます。
  * </p>
@@ -45,6 +45,9 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
     private final Integer seq;
     /** MC、環境音などの場合はnull */
     private final Tune.@Nullable Id tuneId;
+    /** 曲マスタで選んだ別名。未指定なら正式名。 */
+    @Nullable
+    private final String synonymId;
     /** チューン名（人が書いた記述）。MC・環境音など名前を持たない構成要素の場合はnull */
     @Nullable
     private final TrackTuneTitle tuneTitle;
@@ -73,12 +76,14 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
             "Seq must be a positive integer",
             "SEQ_NOT_POSITIVE");
 
-    private TrackTune(Integer seq, Tune.@Nullable Id tuneId, @Nullable TrackTuneTitle tuneTitle,
+    private TrackTune(Integer seq, Tune.@Nullable Id tuneId, @Nullable String synonymId,
+            @Nullable TrackTuneTitle tuneTitle,
             @Nullable Credit composerCreditOverride, @Nullable Credit arrangerCreditOverride,
             @Nullable Credit sourcePerformerCredit,
             @Nullable Url linkUrl) {
         this.seq = seq;
         this.tuneId = tuneId;
+        this.synonymId = synonymId;
         this.tuneTitle = tuneTitle;
         this.composerCreditOverride = composerCreditOverride;
         this.arrangerCreditOverride = arrangerCreditOverride;
@@ -86,7 +91,10 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
         this.linkUrl = linkUrl;
     }
 
-    private static TrackTune factory(@Nullable Integer seq, Tune.@Nullable Id tuneId,
+    public record Selection(Tune.@Nullable Id id, @Nullable String synonym) {
+    }
+
+    private static TrackTune factory(@Nullable Integer seq, Selection selection,
             @Nullable TrackTuneTitle tuneTitle, @Nullable Credit composerCreditOverride,
             @Nullable Credit arrangerCreditOverride, @Nullable Credit sourcePerformerCredit, @Nullable Url linkUrl) {
         return Policy.<Stub>all(
@@ -99,7 +107,7 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
                 .verify(
                         new Stub(
                                 seq,
-                                tuneId,
+                                selection.id(), selection.synonym(),
                                 tuneTitle,
                                 composerCreditOverride,
                                 arrangerCreditOverride,
@@ -110,13 +118,15 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
     }
 
     @NullUnmarked
-    private record Stub(Integer seq, Tune.Id tuneId, TrackTuneTitle tuneTitle, Credit composerCreditOverride,
+    private record Stub(Integer seq, Tune.Id tuneId, String synonymId, TrackTuneTitle tuneTitle,
+            Credit composerCreditOverride,
             Credit arrangerCreditOverride, Credit sourcePerformerCredit, Url linkUrl) {
 
         @AggregateFactory
         @NonNull
         TrackTune asTrackTune() {
-            return new TrackTune(Objects.requireNonNull(seq), tuneId(), tuneTitle(), composerCreditOverride(),
+            return new TrackTune(Objects.requireNonNull(seq), tuneId(), synonymId(), tuneTitle(),
+                    composerCreditOverride(),
                     arrangerCreditOverride(), sourcePerformerCredit(), linkUrl());
         }
     }
@@ -156,7 +166,7 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
             @Nullable Url linkUrl) {
         return TrackTune.factory(
                 seq,
-                tuneId,
+                new Selection(tuneId, null),
                 tuneTitle,
                 composerCreditOverride,
                 arrangerCreditOverride,
@@ -187,9 +197,22 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
             @Nullable Credit composerCreditOverride, @Nullable Credit arrangerCreditOverride,
             @Nullable Credit sourcePerformerCredit,
             @Nullable Url linkUrl) {
+        return reconstructSelected(
+                seq,
+                new Selection(tuneId, null),
+                tuneTitle,
+                composerCreditOverride,
+                arrangerCreditOverride,
+                sourcePerformerCredit,
+                linkUrl);
+    }
+
+    public static TrackTune reconstructSelected(Integer seq, Selection selection, @Nullable TrackTuneTitle tuneTitle,
+            @Nullable Credit composerCreditOverride, @Nullable Credit arrangerCreditOverride,
+            @Nullable Credit sourcePerformerCredit, @Nullable Url linkUrl) {
         return TrackTune.factory(
                 seq,
-                tuneId,
+                selection,
                 tuneTitle,
                 composerCreditOverride,
                 arrangerCreditOverride,
@@ -206,8 +229,7 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
      * </p>
      *
      * <p>
-     * {@code tuneId} は受け取りません。{@code Tune} マスタとの同定を行わないため、外部入力から作られる チューン構成は常に
-     * {@code tuneId} を持ちません。
+     * 元の記述を検証後、選択された曲と別名は identify で設定します。
      * </p>
      *
      * @param seq
@@ -252,6 +274,37 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
                         fields.arrangerCreditOverride().orElse(null),
                         references.sourcePerformerCredit().orElse(null),
                         references.linkUrl().orElse(null)));
+    }
+
+    /**
+     * 元の手書きの名前は別名選択と独立して保持する。所属と実在は保存前に照合する。
+     *
+     * @param selected
+     *            曲の識別子
+     * @param synonym
+     *            別名の識別子
+     * @return 紐付けを反映した行または入力エラー
+     */
+    public Result<TrackTune> identify(@Nullable String selected, @Nullable String synonym) {
+        return Objects.isNull(selected)
+                ? Optional.ofNullable(synonym).map(
+                        ignored -> Result.<TrackTune>failure(
+                                new ErrorResult(
+                                        "synonymId",
+                                        "別名には曲の指定が必要です",
+                                        "TUNE_REQUIRED")))
+                        .orElseGet(() -> Result.success(this))
+                : Tune.Id.fromInput(selected)
+                        .withErrorField("tuneId")
+                        .map(
+                                id -> factory(
+                                        seq,
+                                        new Selection(id, synonym),
+                                        tuneTitle,
+                                        composerCreditOverride,
+                                        arrangerCreditOverride,
+                                        sourcePerformerCredit,
+                                        linkUrl));
     }
 
     private record References(Optional<Credit> sourcePerformerCredit, Optional<Url> linkUrl) {
@@ -307,7 +360,7 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
     public TrackTune changeTuneTitle(@Nullable TrackTuneTitle newTuneTitle) {
         return TrackTune.factory(
                 seq,
-                tuneId,
+                new Selection(tuneId, synonymId),
                 newTuneTitle,
                 composerCreditOverride,
                 arrangerCreditOverride,
@@ -325,7 +378,7 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
     public TrackTune changeComposerCreditOverride(@Nullable Credit newComposerCreditOverride) {
         return TrackTune.factory(
                 seq,
-                tuneId,
+                new Selection(tuneId, synonymId),
                 tuneTitle,
                 newComposerCreditOverride,
                 arrangerCreditOverride,
@@ -343,7 +396,7 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
     public TrackTune changeArrangerCreditOverride(@Nullable Credit newArrangerCreditOverride) {
         return TrackTune.factory(
                 seq,
-                tuneId,
+                new Selection(tuneId, synonymId),
                 tuneTitle,
                 composerCreditOverride,
                 newArrangerCreditOverride,
@@ -361,7 +414,7 @@ public final class TrackTune implements DomainEntity<TrackTune, Integer> {
     public TrackTune changeLinkUrl(@Nullable Url newLinkUrl) {
         return TrackTune.factory(
                 seq,
-                tuneId,
+                new Selection(tuneId, synonymId),
                 tuneTitle,
                 composerCreditOverride,
                 arrangerCreditOverride,

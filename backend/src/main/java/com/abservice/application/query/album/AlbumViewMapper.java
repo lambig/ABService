@@ -150,37 +150,32 @@ final class AlbumViewMapper {
             AlbumTrackRow track,
             List<AlbumTrackTuneRow> tunes,
             String tuneTitleSeparator) {
+        final var rows = toTrackTuneViews(tunes);
         return new TrackView(
                 track.trackId(),
                 track.trackNo(),
                 track.title(),
                 trackName(
                         track,
-                        tunes,
+                        rows,
                         tuneTitleSeparator),
                 track.artistDisplayName(),
                 track.artistSortKey(),
                 track.sectionKey(),
                 track.sectionTitle(),
-                toTrackTuneViews(tunes));
+                rows);
     }
 
     /* 並び順が名の綴りを決めるため、繋ぐ前に seq で並べる（投影の並びは保証されない）。 */
     private static String trackName(
             AlbumTrackRow track,
-            List<AlbumTrackTuneRow> tunes,
+            List<TrackTuneView> tunes,
             String tuneTitleSeparator) {
         return TrackName.of(
                 track.title(),
-                tuneTitlesOf(tunes),
+                tunes.stream().<@Nullable String>map(TrackTuneView::displayTitle).toList(),
                 tuneTitleSeparator)
                 .value();
-    }
-
-    private static List<@Nullable String> tuneTitlesOf(List<AlbumTrackTuneRow> tunes) {
-        return orderedBySeq(tunes)
-                .<@Nullable String>map(AlbumTrackTuneRow::tuneTitle)
-                .toList();
     }
 
     private static List<TrackTuneView> toTrackTuneViews(List<AlbumTrackTuneRow> tunes) {
@@ -192,7 +187,8 @@ final class AlbumViewMapper {
                                 tune.composerCreditOverride(),
                                 tune.arrangerCreditOverride(),
                                 tune.sourcePerformerCredit(),
-                                tune.linkUrl()))
+                                tune.linkUrl(), tune.tuneId(), tune.synonymId(), tune.masterTitle(),
+                                tune.defaultComposerCredit(), tune.defaultArrangerCredit(), tune.synonyms()))
                 .toList();
     }
 

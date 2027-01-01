@@ -212,7 +212,7 @@ public class AlbumCommandResource {
                 toBasePriceInput(request.basePrice()),
                 request.originalWorkNote(),
                 TrackRequest.toInputs(request.tracks()),
-                ExternalAudioRequest.toInputs(request.externalAudios()));
+                ExternalAudioRequest.toInputs(request.externalAudios()), request.replaceTuneLinks());
     }
 
     private static UpdateAlbumInput.@Nullable BasePriceInput toBasePriceInput(

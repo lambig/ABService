@@ -473,3 +473,93 @@ test.describe('管理画面の曲目', () => {
     await captureWhole(page, '39v-admin-track-original-work-note');
   });
 });
+
+test('既存の曲目から同名異曲を選び、並べ替えと再保存を経て解除できる', async ({
+  page,
+  request,
+}) => {
+  const name = 'Link ' + String(Date.now());
+  const url = stack.backendBaseUrl + '/api/v1/tunes';
+  const headers = { Authorization: 'Bearer ' + stack.adminApiKey };
+  const create = async (composer: string): Promise<string> => {
+    const response = await request.post(url, {
+      headers,
+      data: {
+        title: name,
+        tuneKind: 'TRAD',
+        defaultComposerCredit: composer,
+        newSynonyms: ['別の呼び名'],
+      },
+    });
+    expect(response.status()).toBe(201);
+    return ((await response.json()) as { tuneId: string }).tuneId;
+  };
+  const first = await create('作者甲');
+  const second = await create('作者乙');
+  try {
+    const title = await openAlbumFor(page, '同名異曲');
+    const button = (label: string) => page.getByRole('button', { name: label, exact: true });
+    const save = async (): Promise<void> => {
+      await button(SAVE_LABEL).click();
+      await expect(page.getByRole('table')).toBeVisible();
+      await openEdit(page, title);
+    };
+    await addTrack(page, '曲目一');
+    await addTune(page, 0, '元の記述');
+    await page.getByLabel(/1チューン目の出典演奏/).fill('参照した演奏');
+    await addTune(page, 1, '再登場');
+    await addTune(page, 2, '未同定');
+    await addTrack(page, '曲目二');
+    await save();
+    await button(openTrackLabel(1)).click();
+    const search = async (term: string): Promise<void> => {
+      await page.getByLabel('正式名で検索').fill(term);
+      await button('候補を検索').click();
+    };
+    const choose = async (): Promise<void> => {
+      await search(name.toLowerCase());
+      await expect(button('この曲を選ぶ')).toHaveCount(2);
+      await page
+        .locator('[data-tune] li')
+        .filter({ hasText: second })
+        .getByRole('button', { name: 'この曲を選ぶ' })
+        .click();
+    };
+    await button(openTuneLabel(1)).click();
+    await search(name + ' absent');
+    await expect(editor(page).getByText('0件', { exact: true })).toBeVisible();
+    await choose();
+    await page.getByLabel('表示する曲名').selectOption({ label: '別名 · 別の呼び名' });
+    await expect(page.getByLabel(tuneTitleLabel(1))).toHaveCount(0);
+    await captureFocused(page, page.getByLabel('表示する曲名'), '183-selected-synonym');
+    await button(openTuneLabel(2)).click();
+    await choose();
+    await save();
+    const expected = [
+      '別の呼び名（作曲: 作者乙 / 出典演奏: 参照した演奏）',
+      name + '（作曲: 作者乙）',
+      '未同定',
+    ];
+    await expect(shownTunes(trackRows(page).first())).toHaveText(expected);
+    await page.getByLabel(ORIGINAL_WORK_NOTE_LABEL).fill('追記');
+    await trackRows(page).last().getByRole('button', { name: UP_LABEL }).click();
+    await save();
+    await expect(shownTunes(trackRows(page).last())).toHaveText(expected);
+    await button(openTrackLabel(2)).click();
+    await button(openTuneLabel(1)).click();
+    await button('紐付けを解除').click();
+    await expect(page.getByLabel(tuneTitleLabel(1))).toHaveValue('元の記述');
+    await save();
+    await expect(shownTunes(trackRows(page).last())).toHaveText([
+      '元の記述（出典演奏: 参照した演奏）',
+      ...expected.slice(1),
+    ]);
+  } finally {
+    await deleteScratchAlbums();
+    for (const id of [first, second]) {
+      expect((await request.delete(url + '/' + id + '?revision=0', { headers })).status()).toBe(
+        204,
+      );
+    }
+  }
+});

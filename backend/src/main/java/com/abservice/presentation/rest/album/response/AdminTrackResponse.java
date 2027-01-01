@@ -44,6 +44,6 @@ public record AdminTrackResponse(
         @Nullable String artistSortKey,
         @Nullable Integer sectionKey,
         @Nullable String sectionTitle,
-        List<TrackTuneResponse> tunes,
+        List<AdminTrackTuneResponse> tunes,
         String displayTitle) {
 }

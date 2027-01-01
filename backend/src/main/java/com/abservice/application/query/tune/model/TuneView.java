@@ -1,4 +1,5 @@
 package com.abservice.application.query.tune.model;
+import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
@@ -45,5 +46,5 @@ public record TuneView(
         @Nullable String originalWorkCredit,
         @Nullable String tuneType,
         @Nullable String defaultKey,
-        @Nullable Integer defaultTempo) {
+        @Nullable Integer defaultTempo, Map<String, String> synonyms) {
 }

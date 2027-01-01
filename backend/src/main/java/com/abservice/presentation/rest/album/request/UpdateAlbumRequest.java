@@ -63,7 +63,7 @@ public record UpdateAlbumRequest(
         @Nullable BasePriceRequest basePrice,
         @Nullable String originalWorkNote,
         @Nullable List<@Nullable TrackRequest> tracks,
-        @Nullable List<@Nullable ExternalAudioRequest> externalAudios) {
+        @Nullable List<@Nullable ExternalAudioRequest> externalAudios, @Nullable Boolean replaceTuneLinks) {
 
     /**
      * 頒布の基準額のリクエスト契約

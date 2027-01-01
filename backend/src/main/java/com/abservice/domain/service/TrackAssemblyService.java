@@ -110,7 +110,7 @@ public class TrackAssemblyService implements DomainService {
             @Nullable String composerCreditOverride,
             @Nullable String arrangerCreditOverride,
             @Nullable String sourcePerformerCredit,
-            @Nullable String linkUrl) {
+            @Nullable String linkUrl, @Nullable String tuneId, @Nullable String synonymId) {
     }
 
     private static Result<List<Track.Row>> validateTracks(List<@Nullable TrackFields> tracks) {
@@ -238,7 +238,7 @@ public class TrackAssemblyService implements DomainService {
                 tune.composerCreditOverride(),
                 tune.arrangerCreditOverride(),
                 tune.sourcePerformerCredit(),
-                tune.linkUrl());
+                tune.linkUrl()).flatMap(item -> item.identify(tune.tuneId(), tune.synonymId()));
     }
 
     private static Result<Optional<ArtistCredit>> resolveArtistCredit(

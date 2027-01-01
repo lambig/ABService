@@ -1,4 +1,5 @@
 package com.abservice.infrastructure.persistence.datasource;
+import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
@@ -32,5 +33,7 @@ public record AlbumTrackTuneRow(
         @Nullable String composerCreditOverride,
         @Nullable String arrangerCreditOverride,
         @Nullable String sourcePerformerCredit,
-        @Nullable String linkUrl) {
+        @Nullable String linkUrl, @Nullable String tuneId, @Nullable String synonymId, @Nullable String masterTitle,
+        @Nullable String defaultComposerCredit, @Nullable String defaultArrangerCredit,
+        @Nullable Map<String, String> synonyms) {
 }

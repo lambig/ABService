@@ -423,6 +423,12 @@ describe('曲目の行の誤り', () => {
         tunes: [
           {
             seq: 1,
+            tuneId: null,
+            synonymId: null,
+            masterTitle: null,
+            synonyms: null,
+            defaultComposerCredit: null,
+            defaultArrangerCredit: null,
             tuneTitle: 'チューン',
             composerCreditOverride: null,
             arrangerCreditOverride: null,
@@ -462,6 +468,12 @@ describe('曲目の行の誤り', () => {
         tunes: [
           {
             seq: 1,
+            tuneId: null,
+            synonymId: null,
+            masterTitle: null,
+            synonyms: null,
+            defaultComposerCredit: null,
+            defaultArrangerCredit: null,
             tuneTitle: '前半',
             composerCreditOverride: null,
             arrangerCreditOverride: null,
@@ -470,6 +482,12 @@ describe('曲目の行の誤り', () => {
           },
           {
             seq: 2,
+            tuneId: null,
+            synonymId: null,
+            masterTitle: null,
+            synonyms: null,
+            defaultComposerCredit: null,
+            defaultArrangerCredit: null,
             tuneTitle: '後半',
             composerCreditOverride: null,
             arrangerCreditOverride: null,
@@ -490,6 +508,12 @@ describe('曲目の行の誤り', () => {
         tunes: [
           {
             seq: 1,
+            tuneId: null,
+            synonymId: null,
+            masterTitle: null,
+            synonyms: null,
+            defaultComposerCredit: null,
+            defaultArrangerCredit: null,
             tuneTitle: 'チューン',
             composerCreditOverride: null,
             arrangerCreditOverride: null,

@@ -38,6 +38,7 @@ public class DeleteTuneService implements CommandService<DeleteTuneInput, Delete
     @Override
     public Uni<DeleteTuneOutput> execute(DeleteTuneInput input) {
         return input.asValidated(DeleteTuneInput::parsed)
+                .call(tuneRepository::claimForDeletion)
                 .flatMap(tuneDeletionService::deletable)
                 .flatMap(id -> tuneRepository.deleteAtRevision(id, input.expectedRevision()))
                 .replaceWith(new DeleteTuneOutput());

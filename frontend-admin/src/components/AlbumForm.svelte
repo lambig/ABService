@@ -1092,9 +1092,13 @@
         editor: 'album',
         target: view.kind === 'editing' ? (view.target?.albumId ?? null) : null,
       }}
-      values={{ draft, audios, tracks, coverImageUrl }}
+      values={{ draft, audios, tracks, coverImageUrl, tuneLinks: true }}
       revision={view.kind === 'editing' ? (view.target?.revision ?? null) : null}
-      decode={albumRecoveryValues}
+      decode={(raw: unknown) => {
+        const values = albumRecoveryValues(raw);
+        const linked = tracks.some((track) => track.tunes.some((row) => row.master !== undefined));
+        return linked && values?.tuneLinks !== true ? null : values;
+      }}
       onRestore={restoreInput}
       onPending={(pending: boolean) => {
         recoveryChoice = pending ? 'pending' : 'ready';

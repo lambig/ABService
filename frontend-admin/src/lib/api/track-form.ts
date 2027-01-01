@@ -8,7 +8,17 @@ import type { AdminTrack, TrackFields } from './client';
  * 区別できなくなる。
  * </p>
  */
+export type Master = Readonly<{
+  tuneId: string;
+  synonymId: string;
+  masterTitle: string;
+  defaultComposerCredit: string;
+  defaultArrangerCredit: string;
+  synonyms: Readonly<Record<string, string>>;
+}>;
+
 export interface TuneDraft {
+  readonly master?: Master;
   readonly tuneTitle: string;
   readonly composerCreditOverride: string;
   readonly arrangerCreditOverride: string;
@@ -69,6 +79,18 @@ export const trackDraftOf = (track: AdminTrack): TrackDraft => ({
   artistDisplayName: track.artistDisplayName ?? '',
   artistSortKey: track.artistSortKey ?? '',
   tunes: track.tunes.map((tune) => ({
+    ...(tune.tuneId
+      ? {
+          master: {
+            tuneId: tune.tuneId,
+            synonymId: tune.synonymId ?? '',
+            masterTitle: tune.masterTitle ?? '',
+            defaultComposerCredit: tune.defaultComposerCredit ?? '',
+            defaultArrangerCredit: tune.defaultArrangerCredit ?? '',
+            synonyms: tune.synonyms ?? {},
+          },
+        }
+      : {}),
     tuneTitle: tune.tuneTitle ?? '',
     composerCreditOverride: tune.composerCreditOverride ?? '',
     arrangerCreditOverride: tune.arrangerCreditOverride ?? '',
@@ -104,6 +126,12 @@ export const trackFieldsOf = (draft: TrackDraft): TrackFields => ({
   artistDisplayName: presence(draft.artistDisplayName),
   artistSortKey: presence(draft.artistSortKey),
   tunes: draft.tunes.map((tune) => ({
+    ...(tune.master === undefined
+      ? {}
+      : {
+          tuneId: tune.master.tuneId,
+          synonymId: presence(tune.master.synonymId),
+        }),
     tuneTitle: presence(tune.tuneTitle),
     composerCreditOverride: presence(tune.composerCreditOverride),
     arrangerCreditOverride: presence(tune.arrangerCreditOverride),
@@ -119,6 +147,7 @@ export const trackFieldsOf = (draft: TrackDraft): TrackFields => ({
  * 2通り書くと、入力の側と一覧の側でずれる。
  */
 export interface TuneSummarySource {
+  readonly master?: Master;
   readonly tuneTitle: string | null;
   readonly composerCreditOverride: string | null;
   readonly arrangerCreditOverride: string | null;
@@ -136,7 +165,20 @@ const shown = (value: string | null): string | null => ((value ?? '') === '' ? n
  * ものが画面から消えて編集できなくなる（公開は読めない行を落とすが、ここでは触れる必要がある）。
  * </p>
  */
-export const tuneSummaryOf = (tune: TuneSummarySource): string => {
+export const displayTune = <T extends TuneSummarySource>(row: T) => ({
+  ...row,
+  tuneTitle:
+    row.master === undefined
+      ? row.tuneTitle
+      : (row.master.synonyms[row.master.synonymId] ?? row.master.masterTitle),
+  composerCreditOverride:
+    shown(row.composerCreditOverride) ?? shown(row.master?.defaultComposerCredit ?? null),
+  arrangerCreditOverride:
+    shown(row.arrangerCreditOverride) ?? shown(row.master?.defaultArrangerCredit ?? null),
+});
+
+export const tuneSummaryOf = (row: TuneSummarySource): string => {
+  const tune = displayTune(row);
   const credits = [
     shown(tune.composerCreditOverride) === null
       ? null

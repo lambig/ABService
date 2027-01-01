@@ -1,4 +1,5 @@
 package com.abservice.application.service.album;
+import com.abservice.domain.service.TuneReferenceService;
 
 import com.abservice.application.exception.ConflictingEditException;
 import com.abservice.application.exception.Failure;
@@ -35,6 +36,7 @@ public class UpdateAlbumService implements CommandService<UpdateAlbumInput, Upda
     private final AlbumRepository albumRepository;
 
     private final AlbumAccessService albumAccessService;
+    private final TuneReferenceService references;
 
     @WithTransaction
     @Override
@@ -43,6 +45,7 @@ public class UpdateAlbumService implements CommandService<UpdateAlbumInput, Upda
                 .flatMap(albumAccessService::findExistingAndClaimEditWithRevision)
                 .map(claimed -> claimedAsOf(claimed, input))
                 .flatMap(existing -> input.asValidated(valid -> validateAndApply(existing, valid)))
+                .call(references::claim)
                 .flatMap(albumRepository::saveWithRevision)
                 .map(UpdateAlbumService::toOutput);
     }
@@ -59,8 +62,16 @@ public class UpdateAlbumService implements CommandService<UpdateAlbumInput, Upda
                 claimed.revision()
                         .value(),
                 input.expectedRevision())
-                        ? claimed.album()
+                        ? checkedLinks(claimed, input)
                         : conflicting(claimed);
+    }
+
+    private static Album checkedLinks(AlbumRepository.Revisioned claimed, UpdateAlbumInput input) {
+        return Boolean.TRUE.equals(input.replaceTuneLinks())
+                ? claimed.album()
+                : TuneReferenceService.hasLinks(claimed.album())
+                        ? conflicting(claimed)
+                        : claimed.album();
     }
 
     private static Album conflicting(AlbumRepository.Revisioned claimed) {

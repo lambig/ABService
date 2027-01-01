@@ -16,11 +16,6 @@ import org.jspecify.annotations.Nullable;
  * <b>登場順は運びません</b>（#391）。並びは配列の位置がそのまま表し、番号は組み立ての側が振ります。
  * </p>
  *
- * <p>
- * {@code tuneId} も運びません。{@code Tune} マスタとの同定を行わないため、チューンの手がかりは
- * {@code tuneTitle}（人が書いた記述）だけです。
- * </p>
- *
  * @param tuneTitle
  *            チューン名（nullable）
  * @param composerCreditOverride
@@ -37,7 +32,7 @@ public record TrackTuneInput(
         @Nullable String composerCreditOverride,
         @Nullable String arrangerCreditOverride,
         @Nullable String sourcePerformerCredit,
-        @Nullable String linkUrl) {
+        @Nullable String linkUrl, @Nullable String tuneId, @Nullable String synonymId) {
 
     /**
      * ドメインサービスの入力値へ変換する
@@ -76,6 +71,6 @@ public record TrackTuneInput(
                 composerCreditOverride,
                 arrangerCreditOverride,
                 sourcePerformerCredit,
-                linkUrl);
+                linkUrl, tuneId, synonymId);
     }
 }

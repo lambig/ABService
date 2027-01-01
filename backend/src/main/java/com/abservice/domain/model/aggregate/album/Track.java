@@ -143,7 +143,7 @@ public final class Track implements DomainEntity<Track, Track.Id> {
          * @return 名を答えられる場合は true
          */
         boolean hasResolvableName() {
-            return TrackName.isResolvable(titleValue(), tuneTitleValues(tunes()));
+            return resolvable(titleValue(), tunes());
         }
 
         private @Nullable String titleValue() {
@@ -166,11 +166,16 @@ public final class Track implements DomainEntity<Track, Track.Id> {
      * @return トラックの名
      */
     public @NonNull TrackName name(@NonNull String tuneTitleSeparator) {
+        return name(tuneTitleSeparator, Track::tuneTitleValue);
+    }
+
+    public @NonNull TrackName name(@NonNull String tuneTitleSeparator, Function<TrackTune, @Nullable String> display) {
         return TrackName.of(
                 Optional.ofNullable(title)
                         .map(TrackTitle::value)
                         .orElse(null),
-                tuneTitleValues(tunes),
+                tunes.stream().sorted(Comparator.comparing(TrackTune::seq))
+                        .<@Nullable String>map(display).toList(),
                 tuneTitleSeparator);
     }
 
@@ -188,6 +193,24 @@ public final class Track implements DomainEntity<Track, Track.Id> {
                 .sorted(Comparator.comparing(TrackTune::seq))
                 .<@Nullable String>map(Track::tuneTitleValue)
                 .toList();
+    }
+
+    /**
+     * マスタと照合する名前も曲目名の材料にできる。
+     *
+     * @param title
+     *            トラック名
+     * @param tunes
+     *            構成曲
+     * @return 名前を決められるか
+     */
+    private static boolean resolvable(@Nullable String title, @Nullable List<TrackTune> tunes) {
+        return Optional.ofNullable(tunes).stream().flatMap(List::stream)
+                .map(TrackTune::tuneId)
+                .filter(Objects::nonNull)
+                .findAny()
+                .map(id -> true)
+                .orElseGet(() -> TrackName.isResolvable(title, tuneTitleValues(tunes)));
     }
 
     /**
@@ -370,7 +393,7 @@ public final class Track implements DomainEntity<Track, Track.Id> {
      */
     private static Result<Optional<TrackTitle>> absentTitle(@NonNull List<TrackTune> tunes) {
         return Policy.<List<TrackTune>>of(
-                candidates -> TrackName.isResolvable(null, tuneTitleValues(candidates)),
+                candidates -> resolvable(null, candidates),
                 NAME_UNRESOLVABLE_ERROR)
                 .verify(tunes, ignored -> Optional.<TrackTitle>empty());
     }

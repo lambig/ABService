@@ -1,4 +1,6 @@
 package com.abservice.application.service.tune;
+import java.util.List;
+import java.util.Map;
 
 import com.abservice.application.service.CommandService;
 import com.abservice.application.service.InputPolicy;
@@ -51,7 +53,8 @@ public record CreateTuneInput(
         @Nullable String tuneType,
         @Nullable String defaultKey,
         @Nullable Integer defaultTempo,
-        @Nullable String scoreAbc) implements CommandService.Input<CreateTuneInput> {
+        @Nullable String scoreAbc, @Nullable Map<String, String> synonyms,
+        @Nullable List<String> newSynonyms) implements CommandService.Input<CreateTuneInput> {
     @Override
     public Policy<CreateTuneInput> policy() {
         return new InputPolicy<>(CreateTuneInput::parsed);

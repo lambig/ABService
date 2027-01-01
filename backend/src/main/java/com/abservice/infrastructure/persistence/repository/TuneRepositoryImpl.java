@@ -1,4 +1,8 @@
 package com.abservice.infrastructure.persistence.repository;
+import static java.util.function.Predicate.not;
+import java.util.Map;
+import com.abservice.domain.model.aggregate.tune.TuneSynonyms;
+import com.abservice.domain.exception.BusinessRuleViolationException;
 
 import com.abservice.infrastructure.persistence.entity.TuneTableRecord;
 import com.abservice.domain.exception.ValidationException;
@@ -77,11 +81,34 @@ public class TuneRepositoryImpl implements TuneRepository {
     }
 
     @Override
-    public Uni<Tune> insertWithScore(Tune tune, @Nullable String score) {
+    public Uni<Void> claimForDeletion(Tune.Id id) {
+        return dataSource.claimEdit(id.value()).replaceWithVoid();
+    }
+
+    @Override
+    public Uni<List<TuneNames>> claimForReference(List<String> ids) {
+        return dataSource.claimReferences(ids)
+                .map(
+                        toList(
+                                row -> new TuneNames(
+                                        row.getDomainId(),
+                                        row.getTitle(),
+                                        row.getSynonyms())));
+    }
+
+    @Override
+    public Uni<Tune> insertWithScore(Tune tune, @Nullable String score, @Nullable Map<String, String> synonyms,
+            @Nullable List<String> newSynonyms) {
         TuneScore.validate(score, false)
                 .resolve(ValidationException::new);
         return dataSource.persistAndFlush(
                 TuneMapper.toEntity(tune)
+                        .setSynonyms(
+                                TuneSynonyms.replace(
+                                        Map.of(),
+                                        synonyms,
+                                        newSynonyms)
+                                        .resolve(ValidationException::new))
                         .setScoreAbc(score))
                 .map(TuneMapper::toDomain);
     }
@@ -90,27 +117,61 @@ public class TuneRepositoryImpl implements TuneRepository {
     public Uni<Tune> replaceWithScore(
             Tune tune,
             @Nullable String score,
-            @Nullable Integer revision) {
+            @Nullable Integer revision, @Nullable Map<String, String> synonyms, @Nullable List<String> newSynonyms) {
         final var replacement = TuneMapper.toEntity(tune);
-        return dataSource.findByDomainId(replacement.getDomainId())
+        return dataSource.claimEdit(replacement.getDomainId())
                 .onItem().ifNull().failWith(() -> new OptimisticLockException("Tune removed"))
                 .flatMap(
                         current -> replace(
                                 current,
                                 replacement,
                                 score,
-                                revision))
+                                revision,
+                                synonyms,
+                                newSynonyms))
                 .map(TuneMapper::toDomain);
     }
 
     private Uni<TuneTableRecord> replace(TuneTableRecord current, TuneTableRecord replacement,
-            @Nullable String score, @Nullable Integer revision) {
+            @Nullable String score, @Nullable Integer revision, @Nullable Map<String, String> synonyms,
+            @Nullable List<String> newSynonyms) {
         return Objects.equals(revision, current.getVersion())
-                ? applyEdit(
+                ? applySynonyms(
                         current,
                         replacement,
-                        score)
+                        score,
+                        TuneSynonyms.replace(
+                                current.getSynonyms(),
+                                synonyms,
+                                newSynonyms)
+
+                                .resolve(ValidationException::new))
                 : stale();
+    }
+
+    private Uni<TuneTableRecord> applySynonyms(TuneTableRecord current, TuneTableRecord replacement,
+            @Nullable String score, Map<String, String> names) {
+        final var removed = current.getSynonyms().keySet().stream().filter(not(names::containsKey)).toList();
+        return (removed.isEmpty()
+                ? Uni.createFrom().item(0L)
+                : dataSource.countSynonymUses(current.getDomainId(), removed))
+                .flatMap(
+                        count -> checkedEdit(
+                                count,
+                                current,
+                                replacement,
+                                score,
+                                names));
+    }
+
+    private Uni<TuneTableRecord> checkedEdit(long count, TuneTableRecord current, TuneTableRecord replacement,
+            @Nullable String score, Map<String, String> names) {
+        return count > 0
+                ? Uni.createFrom().failure(new BusinessRuleViolationException("作品で使用中の別名は削除できません"))
+                : applyEdit(
+                        current.setSynonyms(names),
+                        replacement,
+                        score);
     }
 
     private Uni<TuneTableRecord> applyEdit(TuneTableRecord current, TuneTableRecord replacement,

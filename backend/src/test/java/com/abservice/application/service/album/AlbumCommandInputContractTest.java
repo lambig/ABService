@@ -1,4 +1,5 @@
 package com.abservice.application.service.album;
+import com.abservice.domain.service.TuneReferenceService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -51,7 +52,7 @@ class AlbumCommandInputContractTest {
         final var service = new RegisterAlbumWithTracksService(
                 repository(),
                 new AlbumCreationService(),
-                " / ");
+                " / ", new TuneReferenceService(null));
         final var pending = service.execute(
                 new RegisterAlbumWithTracksInput(
                         "album",
@@ -83,7 +84,8 @@ class AlbumCommandInputContractTest {
         final var tracks = new ObservedTracks();
         final var service = new UpdateAlbumService(repository(), access(
                 Uni.createFrom().item(
-                        new AlbumRepository.Revisioned(existing, new AlbumRepository.Revision(0)))));
+                        new AlbumRepository.Revisioned(existing, new AlbumRepository.Revision(0)))),
+                new TuneReferenceService(null));
         final var pending = service.execute(update(existing, tracks));
         assertThat(tracks.reads).isZero();
         assertThat(pending.await().indefinitely().title()).isEqualTo("updated");
@@ -95,7 +97,8 @@ class AlbumCommandInputContractTest {
     void missingAlbumDoesNotParseBody() {
         final var tracks = new ObservedTracks();
         final var cause = EntityNotFoundException.of("Album", album().id().value());
-        final var service = new UpdateAlbumService(repository(), access(Uni.createFrom().failure(cause)));
+        final var service = new UpdateAlbumService(repository(), access(Uni.createFrom().failure(cause)),
+                new TuneReferenceService(null));
         assertThatThrownBy(() -> service.execute(update(album(), tracks)).await().indefinitely()).isSameAs(cause);
         assertThat(tracks.reads).isZero();
     }
@@ -107,7 +110,8 @@ class AlbumCommandInputContractTest {
         final var tracks = new ObservedTracks();
         final var service = new UpdateAlbumService(repository(), access(
                 Uni.createFrom().item(
-                        new AlbumRepository.Revisioned(existing, new AlbumRepository.Revision(1)))));
+                        new AlbumRepository.Revisioned(existing, new AlbumRepository.Revision(1)))),
+                new TuneReferenceService(null));
         assertThatThrownBy(() -> service.execute(update(existing, tracks)).await().indefinitely())
                 .isInstanceOf(ConflictingEditException.class);
         assertThat(tracks.reads).isZero();
@@ -130,7 +134,7 @@ class AlbumCommandInputContractTest {
                 null,
                 null,
                 tracks,
-                null);
+                null, null);
     }
 
     private static Album album() {

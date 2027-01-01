@@ -1,4 +1,6 @@
 package com.abservice.application.query.album.model;
+import java.util.Map;
+import java.util.Optional;
 
 import java.time.Instant;
 import java.util.List;
@@ -167,7 +169,7 @@ public record AlbumView(
      * トラック内のチューン構成1件の Read Model
      *
      * <p>
-     * {@code tuneId} は含めません。{@code Tune} マスタとの同定を行わないため、常に値を持たない項目になります。
+     * 入力された欄と現在の曲マスタを分けて保持する。
      * </p>
      *
      * @param seq
@@ -189,6 +191,34 @@ public record AlbumView(
             @Nullable String composerCreditOverride,
             @Nullable String arrangerCreditOverride,
             @Nullable String sourcePerformerCredit,
-            @Nullable String linkUrl) {
+            @Nullable String linkUrl, @Nullable String tuneId, @Nullable String synonymId, @Nullable String masterTitle,
+            @Nullable String defaultComposerCredit, @Nullable String defaultArrangerCredit,
+            @Nullable Map<String, String> synonyms) {
+        public @Nullable String displayTitle() {
+            return Optional.ofNullable(synonymId)
+                    .map(this::alias)
+                    .orElseGet(this::canonical);
+        }
+
+        private @Nullable String alias(String id) {
+            return Optional.ofNullable(synonyms)
+                    .map(names -> names.get(id))
+                    .orElse(null);
+        }
+
+        private @Nullable String canonical() {
+            return Optional.ofNullable(masterTitle)
+                    .orElse(tuneTitle);
+        }
+
+        public @Nullable String composer() {
+            return Optional.ofNullable(composerCreditOverride)
+                    .orElse(defaultComposerCredit);
+        }
+
+        public @Nullable String arranger() {
+            return Optional.ofNullable(arrangerCreditOverride)
+                    .orElse(defaultArrangerCredit);
+        }
     }
 }

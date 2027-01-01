@@ -1,4 +1,7 @@
 package com.abservice.infrastructure.persistence.entity;
+import java.util.Map;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import com.abservice.infrastructure.persistence.AuditableTableRecord;
 import jakarta.persistence.Column;
@@ -41,6 +44,10 @@ public class TuneTableRecord extends AuditableTableRecord<TuneTableRecord> {
 
     @Column(name = "score_abc")
     private String scoreAbc;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "synonyms", nullable = false)
+    private Map<String, String> synonyms = Map.of();
 
     @Column(name = "title", nullable = false, length = 255)
     private String title;

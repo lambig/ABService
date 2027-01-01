@@ -317,8 +317,10 @@ public class AlbumDataSource implements PanacheRepositoryBase<AlbumTableRecord, 
                                         + ".AlbumTrackTuneRow("
                                         + "tt.track.domainId, tt.id.seq, tt.tuneTitle, "
                                         + "tt.composerCreditOverride, tt.arrangerCreditOverride, "
-                                        + "tt.sourcePerformerCredit, tt.linkUrl) "
+                                        + "tt.sourcePerformerCredit, tt.linkUrl, tt.tuneId, tt.synonymId, "
+                                        + "m.title, m.defaultComposerCredit, m.defaultArrangerCredit, m.synonyms) "
                                         + "FROM TrackTuneTableRecord tt "
+                                        + "LEFT JOIN TuneTableRecord m ON m.domainId = tt.tuneId "
                                         + "WHERE tt.track.domainId IN (:trackIds) "
                                         + "ORDER BY tt.track.domainId, tt.id.seq",
                                 AlbumTrackTuneRow.class)

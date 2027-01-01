@@ -1,4 +1,5 @@
 package com.abservice.presentation.rest.tune;
+import java.util.Map;
 
 import com.abservice.application.query.Audience;
 
@@ -99,7 +100,9 @@ public class TuneQueryResource {
                 view.originalWorkCredit(),
                 view.tuneType(),
                 view.defaultKey(),
-                view.defaultTempo());
+                view.defaultTempo(), audience == Audience.ADMIN
+                        ? view.synonyms()
+                        : Map.of());
     }
 
     /**
