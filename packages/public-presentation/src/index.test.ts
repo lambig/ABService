@@ -331,6 +331,23 @@ describe("公開記事の描画", () => {
     expect(html.indexOf("</header>")).toBeLessThan(html.indexOf("data-album-cover"));
     expect(html.indexOf("data-album-cover")).toBeLessThan(html.indexOf("prose-body"));
   });
+  it("同じ表記でも公開中の参照だけを作品と紹介記事のリンクにする", () => {
+    const tune = {
+      tuneTitle: "別題<A>",
+      composerCreditOverride: null,
+      arrangerCreditOverride: null,
+      sourcePerformerCredit: "録音",
+    };
+    const work = { ...album, tracks: [{
+      trackNo: 1, title: "組曲", artistDisplayName: null,
+      tunes: [{ ...tune, publishedTuneId: "selected" }, { ...tune, publishedTuneId: null }, tune],
+    }] };
+    for (const html of [renderAlbum(work, "/assets"), renderArticle({ ...article, albums: [work] }, "/assets")]) {
+      expect(html.match(/href="\/tunes\/selected"/g)).toHaveLength(1);
+      expect(html.match(/別題&lt;A&gt;/g)).toHaveLength(3);
+      expect(html).not.toContain("<A>");
+    }
+  });
   it("作品の概要と曲目クレジットも安全に描画する", () => {
     const html = renderAlbum(
       {

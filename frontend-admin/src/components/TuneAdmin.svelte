@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { editAlbumPath } from '$lib/navigation/paths';
   import ScorePreview from './ScorePreview.svelte';
   import ApiKeyForm from '$components/ApiKeyForm.svelte';
   import SessionControls from '$components/SessionControls.svelte';
@@ -8,6 +9,8 @@
   import type { ApiResult } from '$lib/api/http';
   import {
     listTunes,
+    tuneUsages,
+    type TuneUsage,
     saveTune,
     changePublication,
     deleteTune,
@@ -37,12 +40,14 @@
   let rendered = $state('');
   let aliases = $state<{ id: string | null; title: string }[]>([]);
   let selected = $state<Tune | null>(null);
-  let mode = $state<'list' | 'edit' | 'delete' | 'publication'>('list');
+  let usages = $state<readonly TuneUsage[] | null>(null);
+  let mode = $state<'usages' | 'list' | 'edit' | 'delete' | 'publication'>('list');
   let originalError = $state('');
   const field = 'mt-1 block w-full rounded-md border border-input bg-background px-3 py-2';
   const close = (): void => {
     mode = 'list';
     selected = null;
+    usages = null;
     abc = '';
     draft = emptyDraft();
     rendered = '';
@@ -101,6 +106,16 @@
       success?.();
     });
   };
+  const showUsages = (current: AdminSession, tune: Tune): Promise<void> => {
+    open('usages', tune);
+    return run(
+      current,
+      () => tuneUsages(current, tune.tuneId),
+      (rows) => {
+        usages = rows;
+      },
+    );
+  };
   const load = (current: AdminSession, index: number): Promise<void> => {
     session = current;
     return run(
@@ -108,7 +123,11 @@
       () => listTunes(current, filter, index),
       (data) => {
         page = data;
-        void (availablePageOf(data) === index ? undefined : load(current, availablePageOf(data)));
+        void (mode === 'usages' && selected !== null
+          ? showUsages(current, selected)
+          : availablePageOf(data) === index
+            ? undefined
+            : load(current, availablePageOf(data)));
       },
     );
   };
@@ -217,7 +236,15 @@
                 .filter(Boolean)
                 .join(' · ')}
             </p>
+            <p class="text-muted-foreground mt-1 text-xs break-all">ID {tune.tuneId}</p>
             <div class="mt-3 flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onclick={() => {
+                  void showUsages(current, tune);
+                }}>使用箇所</Button
+              >
               <Button
                 type="button"
                 variant="outline"
@@ -264,6 +291,49 @@
           >
         </div>
       {/if}
+    {:else if mode === 'usages' && selected}
+      {@const target = selected}
+      <h2 class="font-medium">{target.title} の使用箇所</h2>
+      <p class="text-muted-foreground text-sm break-all">ID {target.tuneId}</p>
+      <div class="flex flex-wrap gap-3">
+        <Button type="button" variant="outline" onclick={close}>戻る</Button>
+        <Button
+          type="button"
+          variant="outline"
+          onclick={() => {
+            void showUsages(current, target);
+          }}>再確認</Button
+        >
+      </div>
+      {#if busy}
+        <p role="status">作品を確認しています。</p>
+      {:else if usages !== null}
+        <p role="status">{usages.length}か所（非公開の作品を含む）</p>
+        <ol class="divide-y">
+          {#each usages as row (JSON.stringify([row.albumId, row.trackNo, row.seq]))}
+            <li class="space-y-1 py-3">
+              <a class="underline underline-offset-4" href={editAlbumPath(row.albumId)}
+                >{row.title}を編集</a
+              >
+              <span class="text-sm">{row.published ? '公開中' : '非公開'}</span>
+              <p>{row.trackNo}曲目 · {row.seq}チューン目 · {row.synonymId ? '別名' : '正式名'}</p>
+              <p class="text-muted-foreground text-xs break-all">作品ID {row.albumId}</p>
+            </li>
+          {/each}
+        </ol>
+      {/if}
+      <details class="space-y-2 rounded-md border p-4 text-sm">
+        <summary class="cursor-pointer font-medium">表記の訂正と重複の整理方法</summary>
+        <p>
+          誤記は「詳細・訂正」で同じ曲を直します。同じ曲の別表記は別名に追加します。曲名だけで判断せず、譜面・作者・出典を照合し、別曲や判断できない曲は両方残します。
+        </p>
+        <p>
+          二重登録と確認できたら、残す曲と廃止する曲のIDを控え、必要な別名や譜面を残す曲に用意します。各作品で現在のIDと曲順を照合し、該当行の紐付けを解除して残す曲を選び、別名も選び直します。表記・作曲・編曲・出典を確認し、作品ごとに保存します。
+        </p>
+        <p>
+          中断しても保存済みの作品は変更後の曲を、未保存の作品は元の曲を参照します。再開時や競合時は使用箇所を再確認してください。残りが0か所になり、譜面や公開状態も確認できたら廃止する曲を削除します。公開ページの再生成後、旧URLは404になります。
+        </p>
+      </details>
     {:else if mode === 'edit'}
       <h2 class="font-medium">{selected === null ? '新規登録' : selected.title}</h2>
       <p class="text-muted-foreground text-sm">
@@ -369,6 +439,7 @@
     {:else if selected !== null}
       {@const tune = selected}
       <h2 class="font-medium">{tune.title}</h2>
+      <p class="text-muted-foreground text-sm break-all">ID {tune.tuneId}</p>
       <p>
         {[tune.tuneKind, ...textFields.map(([key]) => tune[key]), tune.defaultTempo]
           .filter(Boolean)
@@ -376,7 +447,7 @@
       </p>
       <p>
         {mode === 'delete'
-          ? 'この曲を削除します。元に戻せません。'
+          ? 'この曲を削除します。元に戻せません。公開中の曲は再生成後に旧URLが404になります。'
           : tune.published
             ? 'この曲を非公開にします。'
             : 'この曲の入力内容を公開します。作品の公開状態には影響しません。'}

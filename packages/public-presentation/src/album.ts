@@ -34,6 +34,7 @@ export type AlbumPresentation = Readonly<{
     artistDisplayName: string | null;
     tunes: readonly Readonly<{
       tuneTitle: string | null;
+      publishedTuneId?: string | null;
       composerCreditOverride: string | null;
       arrangerCreditOverride: string | null;
       sourcePerformerCredit: string | null;
@@ -85,6 +86,14 @@ const distribution = (
     : `<section data-album-distribution class="space-y-2"><${subheading} class="text-lg font-medium">頒布情報</${subheading}>${event}${price}</section>`;
 };
 type Tune = AlbumPresentation["tracks"][number]["tunes"][number];
+const tuneName = (tune: Tune): string => {
+  const name = tune.tuneTitle === null ? "" : properNoun(tune.tuneTitle);
+  const id = tune.publishedTuneId;
+  return id && name
+    ? `<a class="underline underline-offset-4" href="/tunes/${encodeURIComponent(id)}">${name}</a>`
+    : name;
+};
+
 const creditOf = (tune: Tune): string =>
   [
     tune.composerCreditOverride === null
@@ -105,7 +114,7 @@ const renderTrackList = (tracks: AlbumPresentation["tracks"], start = 1): string
       const tunes = track.tunes.filter((tune) =>
         [tune.tuneTitle !== null, creditOf(tune) !== ""].some(Boolean),
       );
-      return `<li class="flex gap-4 py-2"><span class="text-muted-foreground w-6 shrink-0 text-right tabular-nums">${String(track.trackNo)}</span><div class="min-w-0 space-y-1 wrap-anywhere"><div>${properNoun(track.title)}${track.artistDisplayName === null ? "" : `<span class="text-muted-foreground text-sm"> / ${properNoun(track.artistDisplayName)}</span>`}</div>${tunes.length === 0 ? "" : `<ol class="text-muted-foreground space-y-0.5 ps-4 text-sm">${tunes.map((tune) => `<li>${tune.tuneTitle === null ? "" : properNoun(tune.tuneTitle)}${creditOf(tune) === "" ? "" : `<span>（${escape(creditOf(tune))}）</span>`}</li>`).join("")}</ol>`}</div></li>`;
+      return `<li class="flex gap-4 py-2"><span class="text-muted-foreground w-6 shrink-0 text-right tabular-nums">${String(track.trackNo)}</span><div class="min-w-0 space-y-1 wrap-anywhere"><div>${properNoun(track.title)}${track.artistDisplayName === null ? "" : `<span class="text-muted-foreground text-sm"> / ${properNoun(track.artistDisplayName)}</span>`}</div>${tunes.length === 0 ? "" : `<ol class="text-muted-foreground space-y-0.5 ps-4 text-sm">${tunes.map((tune) => `<li>${tuneName(tune)}${creditOf(tune) === "" ? "" : `<span>（${escape(creditOf(tune))}）</span>`}</li>`).join("")}</ol>`}</div></li>`;
     })
     .join("")}</ol>`;
 

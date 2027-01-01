@@ -8,5 +8,6 @@ public record AdminTrackTuneResponse(int seq, @Nullable String tuneTitle,
         @Nullable String composerCreditOverride, @Nullable String arrangerCreditOverride,
         @Nullable String sourcePerformerCredit, @Nullable String linkUrl, @Nullable String tuneId,
         @Nullable String synonymId, @Nullable String masterTitle, @Nullable String defaultComposerCredit,
-        @Nullable String defaultArrangerCredit, @Nullable Map<String, String> synonyms) {
+        @Nullable String defaultArrangerCredit, @Nullable Map<String, String> synonyms,
+        @Nullable String publishedTuneId) {
 }

@@ -542,6 +542,36 @@ test('既存の曲目から同名異曲を選び、並べ替えと再保存を�
       '未同定',
     ];
     await expect(shownTunes(trackRows(page).first())).toHaveText(expected);
+    await button(openTrackLabel(1)).click();
+    await button(openTuneLabel(3)).click();
+    await revokeBrowserSession(page);
+    await button('候補を検索').click();
+    await page.getByLabel(API_KEY_LABEL).fill(stack.adminApiKey);
+    await button(OPEN_LABEL).click();
+    await expect(shownTunes(trackRows(page).first())).toHaveText(expected);
+    await page.goto(stack.adminBaseUrl + '/tunes');
+    await page.getByRole('searchbox').fill(name);
+    await button('検索').click();
+    await page
+      .getByRole('listitem')
+      .filter({ hasText: second })
+      .getByRole('button', { name: '使用箇所' })
+      .click();
+    await expect(page.getByText('2か所（非公開の作品を含む）')).toBeVisible();
+    await revokeBrowserSession(page);
+    await button('再確認').click();
+    await page.getByLabel(API_KEY_LABEL).fill(stack.adminApiKey);
+    await button(OPEN_LABEL).click();
+    await expect(page.getByText('2か所（非公開の作品を含む）')).toBeVisible();
+    await expect(page.getByText('1曲目 · 1チューン目 · 別名')).toBeVisible();
+    await expect(page.getByText('1曲目 · 2チューン目 · 正式名')).toBeVisible();
+    await captureFocused(page, page.getByText('1曲目 · 1チューン目 · 別名'), '750-usage');
+    await page
+      .getByRole('link', { name: title + 'を編集' })
+      .first()
+      .click();
+    await openAllSections(page);
+    await expect(button('退避した入力を復元する')).toHaveCount(0);
     await page.getByLabel(ORIGINAL_WORK_NOTE_LABEL).fill('追記');
     await trackRows(page).last().getByRole('button', { name: UP_LABEL }).click();
     await save();

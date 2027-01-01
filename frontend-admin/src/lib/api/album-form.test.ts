@@ -269,6 +269,7 @@ describe('曲目', () => {
             tuneId: null,
             synonymId: null,
             masterTitle: null,
+            publishedTuneId: null,
             synonyms: null,
             defaultComposerCredit: null,
             defaultArrangerCredit: null,

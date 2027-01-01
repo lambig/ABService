@@ -150,7 +150,7 @@ class AlbumQuery393IT {
                                         x.getString("composer_credit_override"),
                                         x.getString("arranger_credit_override"),
                                         x.getString("source_performer_credit"),
-                                        x.getString("link_url"), null, null, null, null, null, null)));
+                                        x.getString("link_url"), null, null, null, null, null, null, null)));
     }
     private static AlbumTableRecord album(Row x) {
         return new AlbumTableRecord().setAlbumId(x.getLong("album_id"))

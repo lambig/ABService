@@ -261,6 +261,7 @@ describe('管理APIクライアント', () => {
               synonymId: 's1',
               synonyms: { s1: '別名' },
               masterTitle: '正式名',
+              publishedTuneId: 't1',
               defaultComposerCredit: '作曲',
               defaultArrangerCredit: null,
               tuneTitle: 'Tune',

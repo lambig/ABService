@@ -64,6 +64,17 @@ public class TuneDataSource implements PanacheRepositoryBase<TuneTableRecord, Lo
                         .setLockMode(LockModeType.PESSIMISTIC_READ).getResultList());
     }
 
+    /** 公開状態を問わず同じ曲の再登場も個別に返す。 */
+    public Uni<List<TuneUsageRow>> usages(String id) {
+        return sessionFactory.withSession(
+                session -> session.createQuery(
+                        "SELECT new com.abservice.infrastructure.persistence.datasource.TuneUsageRow("
+                                + "a.domainId, a.title, a.publishedAt, t.trackNo, tt.id.seq, tt.synonymId) "
+                                + "FROM TrackTuneTableRecord tt JOIN tt.track t JOIN t.album a "
+                                + "WHERE tt.tuneId = :id ORDER BY a.domainId, t.trackNo, tt.id.seq",
+                        TuneUsageRow.class).setParameter("id", id).getResultList());
+    }
+
     public Uni<TuneTableRecord> claimEdit(String id) {
         return sessionFactory.withSession(
                 session -> session.createQuery(
