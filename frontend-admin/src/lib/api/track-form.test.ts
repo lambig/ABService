@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EMPTY_TRACK,
   EMPTY_TUNE,
+  displayTune,
   trackFieldsOf,
   trackPathsOf,
   trackTitleOf,
@@ -99,6 +100,18 @@ it('選んだ別名と既定のクレジットは表示だけに使い、保存�
     defaultArrangerCredit: '編曲者',
   };
   const tune = { ...EMPTY_TUNE, master, tuneTitle: '旧稿', arrangerCreditOverride: '今回の編曲者' };
+  expect(displayTune(EMPTY_TUNE)).toEqual({
+    tuneTitle: null,
+    composerCreditOverride: null,
+    arrangerCreditOverride: null,
+    sourcePerformerCredit: null,
+  });
+  expect(displayTune(tune)).toEqual({
+    tuneTitle: '短い別名',
+    composerCreditOverride: '作者',
+    arrangerCreditOverride: '今回の編曲者',
+    sourcePerformerCredit: null,
+  });
   expect(tuneSummaryOf(tune)).toBe('短い別名（作曲: 作者 / 編曲: 今回の編曲者）');
   expect(tuneSummaryOf({ ...tune, master: { ...master, synonymId: '' } })).toContain('正式名');
   expect(trackFieldsOf({ ...EMPTY_TRACK, tunes: [tune] }).tunes).toEqual([

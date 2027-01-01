@@ -155,7 +155,7 @@ export interface TuneSummarySource {
 }
 
 /** 空文字と `null` はどちらも「持たない」 */
-const shown = (value: string | null): string | null => ((value ?? '') === '' ? null : value);
+const shown = (value: string | null): string | null => ((value ?? '').trim() === '' ? null : value);
 
 /**
  * 畳んだチューンの行に出す文言。
@@ -165,11 +165,11 @@ const shown = (value: string | null): string | null => ((value ?? '') === '' ? n
  * ものが画面から消えて編集できなくなる（公開は読めない行を落とすが、ここでは触れる必要がある）。
  * </p>
  */
-export const displayTune = <T extends TuneSummarySource>(row: T) => ({
-  ...row,
+export const displayTune = (row: TuneSummarySource) => ({
+  sourcePerformerCredit: shown(row.sourcePerformerCredit),
   tuneTitle:
     row.master === undefined
-      ? row.tuneTitle
+      ? shown(row.tuneTitle)
       : (row.master.synonyms[row.master.synonymId] ?? row.master.masterTitle),
   composerCreditOverride:
     shown(row.composerCreditOverride) ?? shown(row.master?.defaultComposerCredit ?? null),
