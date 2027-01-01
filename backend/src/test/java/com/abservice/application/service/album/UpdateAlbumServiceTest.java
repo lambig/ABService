@@ -276,10 +276,14 @@ class UpdateAlbumServiceTest {
                                         "組み直したトラック",
                                         null,
                                         null,
+                                        null,
+                                        null,
                                         null),
                                 new TrackInput(
                                         null,
                                         "足したトラック",
+                                        null,
+                                        null,
                                         null,
                                         null,
                                         null)),
@@ -333,6 +337,8 @@ class UpdateAlbumServiceTest {
                         null,
                         List.of(
                                 new TrackInput(
+                                        null,
+                                        null,
                                         null,
                                         null,
                                         null,

@@ -208,6 +208,36 @@
    */
   const shownTrack = $derived(openTrack ?? rejectedTrack);
 
+  /** 同名でも別々に選べるように、選択肢には最初に登場する曲の位置を添える。 */
+  const sections = $derived(
+    tracks.flatMap((track, index) =>
+      track.sectionKey !== null &&
+      tracks.findIndex((row) => row.sectionKey === track.sectionKey) === index
+        ? [{ key: track.sectionKey, title: track.sectionTitle, first: index + 1 }]
+        : [],
+    ),
+  );
+
+  const chooseSection = (index: number, track: TrackDraft, value: string): void => {
+    const selected = sections.find((section) => String(section.key) === value);
+    /** 使用中の番号が n 個なら 1..n+1 のどこかに空きがある。 */
+    const key =
+      value === 'new'
+        ? Array.from({ length: sections.length + 1 }, (_, i) => i + 1).find((candidate) =>
+            sections.every((section) => section.key !== candidate),
+          )
+        : selected?.key;
+    withTrack(index, { ...track, sectionKey: key ?? null, sectionTitle: selected?.title ?? '' });
+  };
+
+  const renameSection = (key: number | null, title: string): void => {
+    onEdit(
+      tracks.map((track) =>
+        key !== null && track.sectionKey === key ? { ...track, sectionTitle: title } : track,
+      ),
+    );
+  };
+
   const last = $derived(tracks.length - 1);
 </script>
 
@@ -225,7 +255,16 @@
         ROW-KEYED-BY-POSITION: 足したばかりの行はIDを持たない。並びの中で一意に決まるのは位置だけである。
       -->
       {#each tracks as track, index (index)}
-        <li class="space-y-2 py-2">
+        <li
+          class="space-y-2 py-2"
+          class:border-l-2={track.sectionKey !== null}
+          class:pl-2={track.sectionKey !== null}
+        >
+          {#if track.sectionKey !== null && tracks[index - 1]?.sectionKey !== track.sectionKey}
+            <p class="font-semibold wrap-anywhere" data-track-section>
+              {track.sectionTitle === '' ? '見出し未入力' : track.sectionTitle}
+            </p>
+          {/if}
           <div class="flex items-start gap-2">
             <!--
               DISCLOSURE-CHEVRON: 開く操作は行の先頭に置いた印で表す。畳んだ行がいくつも並ぶため、
@@ -316,6 +355,48 @@
 
           <!-- 開いた行だけが入力に変わる。畳んだままの行は読む形のまま残る -->
           {#if shownTrack === index}
+            <div class="space-y-2 text-sm">
+              <label class="block space-y-1" data-field={trackPathOf(index, 'sectionKey')}>
+                <span>曲目のまとまり</span>
+                <select
+                  class="border-input bg-background w-full rounded-md border px-3 py-2"
+                  {disabled}
+                  value={String(track.sectionKey ?? '')}
+                  onchange={(event) => {
+                    chooseSection(index, track, event.currentTarget.value);
+                  }}
+                >
+                  <option value="">見出しなし</option>
+                  {#each sections as section (section.key)}
+                    <option value={String(section.key)}
+                      >{section.title === ''
+                        ? '見出し未入力'
+                        : section.title}（{section.first}曲目から）</option
+                    >
+                  {/each}
+                  <option value="new">新しい見出しを作る</option>
+                </select>
+              </label>
+              {#if track.sectionKey !== null}
+                {@const count = tracks.filter((row) => row.sectionKey === track.sectionKey).length}
+                <label class="block space-y-1" data-field={trackPathOf(index, 'sectionTitle')}>
+                  <span>見出し（同じまとまりの{count}曲に反映）</span>
+                  <input
+                    class="border-input bg-background w-full rounded-md border px-3 py-2"
+                    type="text"
+                    {disabled}
+                    value={track.sectionTitle}
+                    aria-invalid={messagesOf(trackPathOf(index, 'sectionTitle')).length > 0}
+                    oninput={(event) => {
+                      renameSection(track.sectionKey, event.currentTarget.value);
+                    }}
+                  />
+                </label>
+              {/if}
+              {#each [...messagesOf(trackPathOf(index, 'sectionKey')), ...messagesOf(trackPathOf(index, 'sectionTitle'))] as message (message)}
+                <p class="text-destructive" role="alert">{message}</p>
+              {/each}
+            </div>
             <AlbumTrackEditor
               trackIndex={index}
               draft={track}

@@ -18,11 +18,44 @@ class TrackAssemblyServiceTest {
 
     private static final TrackAssemblyService SERVICE = new TrackAssemblyService();
 
+    @Test
+    @DisplayName("見出しだけ・識別子だけの指定と、空白・長すぎる見出し・正でない識別子を拒む")
+    void invalidSections() {
+        final var rows = List.of(
+                grouped(null, "港"),
+                grouped(1, null),
+                grouped(2, "  "),
+                grouped(3, "名".repeat(256)),
+                grouped(0, "港"));
+        final var result = SERVICE.resolveTracks(rows);
+        assertThat(result).isInstanceOf(Result.Failure.class);
+        assertThat(((Result.Failure<?>) result).errors().stream().map(ErrorResult::field).toList())
+                .containsExactly(
+                        "tracks[0].sectionKey",
+                        "tracks[1].sectionTitle",
+                        "tracks[2].sectionTitle",
+                        "tracks[3].sectionTitle",
+                        "tracks[4].sectionKey");
+    }
+
+    private static TrackFields grouped(Integer key, String heading) {
+        return new TrackFields(
+                null,
+                "曲",
+                null,
+                null,
+                key,
+                heading,
+                null);
+    }
+
     /** 新しい行（IDを持たない） */
     private static TrackFields track(String title, List<TuneFields> tunes) {
         return new TrackFields(
                 null,
                 title,
+                null,
+                null,
                 null,
                 null,
                 tunes);
@@ -35,6 +68,8 @@ class TrackAssemblyServiceTest {
                 title,
                 null,
                 null,
+                null,
+                null,
                 null);
     }
 
@@ -43,6 +78,8 @@ class TrackAssemblyServiceTest {
                 null,
                 title,
                 artistDisplayName,
+                null,
+                null,
                 null,
                 null);
     }

@@ -62,6 +62,12 @@ public class TrackTableRecord extends AuditableTableRecord<TrackTableRecord> {
     @Column(name = "artist_sort_key", length = 255)
     private String artistSortKey;
 
+    @Column(name = "section_key")
+    private Integer sectionKey;
+
+    @Column(name = "section_title", length = 255)
+    private String sectionTitle;
+
     @OneToMany(mappedBy = "track", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<TrackTuneTableRecord> trackTunes = new ArrayList<>();
 }

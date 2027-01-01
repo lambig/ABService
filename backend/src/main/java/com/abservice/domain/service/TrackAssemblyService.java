@@ -2,12 +2,16 @@ package com.abservice.domain.service;
 
 import com.abservice.domain.model.aggregate.album.Track;
 import com.abservice.domain.model.aggregate.album.TrackTune;
+import com.abservice.domain.model.vo.album.TrackSection;
 import com.abservice.domain.model.vo.credit.ArtistCredit;
 import com.abservice.lib.ErrorResult;
 import com.abservice.lib.Result;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
@@ -70,6 +74,10 @@ public class TrackAssemblyService implements DomainService {
      *            アーティスト表示名（nullable。未指定時はAlbumのartistCreditを継承）
      * @param artistSortKey
      *            アーティストソートキー（nullable）
+     * @param sectionKey
+     *            作品内の見出しの識別子（nullable）
+     * @param sectionTitle
+     *            共有する見出し（nullable）
      * @param tunes
      *            チューン構成（nullable。未指定は構成なしとして扱う。要素がnullの行は検証エラーとして扱う）
      */
@@ -78,6 +86,8 @@ public class TrackAssemblyService implements DomainService {
             @Nullable String title,
             @Nullable String artistDisplayName,
             @Nullable String artistSortKey,
+            @Nullable Integer sectionKey,
+            @Nullable String sectionTitle,
             @Nullable List<@Nullable TuneFields> tunes) {
     }
 
@@ -107,7 +117,29 @@ public class TrackAssemblyService implements DomainService {
         return Result.all(
                 IntStream.range(0, tracks.size())
                         .mapToObj(index -> validateTrackAt(tracks.get(index), index))
-                        .toList());
+                        .toList())
+                .flatMap(TrackAssemblyService::consistentSections);
+    }
+
+    /** 同じ所属に異なる見出しが届いた場合、先頭行の値で他の行を上書きしない。 */
+    private static Result<List<Track.Row>> consistentSections(List<Track.Row> rows) {
+        final var titles = rows.stream()
+                .map(Track.Row::section)
+                .filter(Objects::nonNull)
+                .collect(Collectors.groupingBy(TrackSection::key, Collectors.toUnmodifiableSet()));
+        return IntStream.range(0, rows.size())
+                .filter(
+                        index -> Optional.ofNullable(rows.get(index).section())
+                                .filter(section -> titles.getOrDefault(section.key(), Set.of()).size() > 1)
+                                .isPresent())
+                .mapToObj(
+                        index -> Result.<List<Track.Row>>failure(
+                                new ErrorResult(
+                                        "tracks[" + index + "].sectionTitle",
+                                        "同じまとまりには同じ見出しを指定してください",
+                                        "TRACK_SECTION_CONFLICT")))
+                .findFirst()
+                .orElseGet(() -> Result.success(rows));
     }
 
     private static Result<Track.Row> validateTrackAt(@Nullable TrackFields track, int index) {
@@ -140,6 +172,8 @@ public class TrackAssemblyService implements DomainService {
                                 fields.title(),
                                 resolved.artistCredit()
                                         .orElse(null),
+                                fields.sectionKey(),
+                                fields.sectionTitle(),
                                 resolved.tunes()));
     }
 

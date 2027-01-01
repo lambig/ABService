@@ -187,6 +187,7 @@ test.describe('公開レイアウトのプレビュー', () => {
     await expect(card).toContainText(showcase.eventName);
     await expect(card).toContainText(showcase.basePriceText);
     await expect(card.locator('iframe')).toHaveAttribute('src', /w\.soundcloud\.com/u);
+    await expect(card.locator('[data-track-section]')).toContainText('E2E 第一部');
     await expect(card.locator('[data-album-tracks]')).toContainText(
       showcaseTracks.titledWithTune.name,
     );

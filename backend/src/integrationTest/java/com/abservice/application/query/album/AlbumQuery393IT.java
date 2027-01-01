@@ -110,8 +110,8 @@ class AlbumQuery393IT {
     private Uni<List<AlbumTrackRow>> tracks(long albumId) {
         return sql(
                 pool,
-                "SELECT domain_id,track_no,title,artist_display_name,artist_sort_key FROM "
-                        + "track WHERE album_id=$1 ORDER BY track_no",
+                "SELECT domain_id,track_no,title,artist_display_name,artist_sort_key, "
+                        + "section_key,section_title FROM track WHERE album_id=$1 ORDER BY track_no",
                 albumId)
                 .map(
                         r -> rows(
@@ -121,7 +121,9 @@ class AlbumQuery393IT {
                                         x.getInteger("track_no"),
                                         x.getString("title"),
                                         x.getString("artist_display_name"),
-                                        x.getString("artist_sort_key"))));
+                                        x.getString("artist_sort_key"),
+                                        x.getInteger("section_key"),
+                                        x.getString("section_title"))));
     }
     private Uni<List<AlbumTrackTuneRow>> tunes(List<AlbumTrackRow> tracks) {
         return tracks.isEmpty()

@@ -22,13 +22,27 @@ const tuneOf = (value: unknown): TuneDraft | null =>
   stringsOf(TUNE_FIELDS, { sourcePerformerCredit: '', ...objectOf(value) });
 const nullableString = (value: unknown): value is string | null =>
   [value === null, typeof value === 'string'].some(Boolean);
+const nullableKey = (value: unknown): value is number | null =>
+  [value === null, typeof value === 'number' && Number.isSafeInteger(value) && value > 0].some(
+    Boolean,
+  );
 const trackOf = (value: unknown): TrackDraft | null => {
   const record = objectOf(value);
-  const fields = stringsOf(['title', 'artistDisplayName', 'artistSortKey'], value);
+  const fields = stringsOf(['title', 'artistDisplayName', 'artistSortKey', 'sectionTitle'], {
+    sectionTitle: '',
+    ...record,
+  });
+  const sectionKey = record?.sectionKey ?? null;
+  const validSection =
+    sectionKey === null ? fields?.sectionTitle === '' : typeof record?.sectionTitle === 'string';
   const tunes = arrayOf(record?.tunes, tuneOf);
   const trackId = record?.trackId;
-  return fields !== null && tunes !== null && nullableString(trackId)
-    ? { ...fields, trackId, tunes }
+  return fields !== null &&
+    tunes !== null &&
+    nullableString(trackId) &&
+    nullableKey(sectionKey) &&
+    validSection
+    ? { ...fields, trackId, sectionKey, tunes }
     : null;
 };
 const audioOf = (value: unknown): ExternalAudioDraft | null => {

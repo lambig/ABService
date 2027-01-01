@@ -248,6 +248,8 @@ describe('管理APIクライアント', () => {
         {
           trackId: 'track-1',
           trackNo: 1,
+          sectionKey: 7,
+          sectionTitle: '港',
           title: null,
           artistDisplayName: null,
           artistSortKey: null,
@@ -276,7 +278,12 @@ describe('管理APIクライアント', () => {
       descriptionFormat: 'PLAIN_TEXT',
       event: { name: 'Event', place: 'Place', circleName: 'Circle' },
       tracks: [
-        { trackId: 'track-1', tunes: [{ tuneTitle: 'Tune', sourcePerformerCredit: 'Source' }] },
+        {
+          trackId: 'track-1',
+          sectionKey: 7,
+          sectionTitle: '港',
+          tunes: [{ tuneTitle: 'Tune', sourcePerformerCredit: 'Source' }],
+        },
       ],
       externalAudios: [{ externalAudioId: 'ea-1', url: 'https://soundcloud.com/x' }],
     });

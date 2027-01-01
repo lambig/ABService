@@ -256,6 +256,8 @@ describe('曲目', () => {
     tracks: [
       {
         trackId: 'track-1',
+        sectionKey: 2,
+        sectionTitle: '港',
         trackNo: 1,
         displayTitle: '1曲目',
         title: '1曲目',
@@ -279,6 +281,8 @@ describe('曲目', () => {
     expect(trackDraftsOf(withTracks)).toEqual([
       {
         trackId: 'track-1',
+        sectionKey: 2,
+        sectionTitle: '港',
         title: '1曲目',
         artistDisplayName: '',
         artistSortKey: '',
@@ -301,6 +305,8 @@ describe('曲目', () => {
     expect(fields.tracks).toEqual([
       {
         trackId: 'track-1',
+        sectionKey: 2,
+        sectionTitle: '港',
         title: '1曲目',
         artistDisplayName: undefined,
         artistSortKey: undefined,

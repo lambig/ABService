@@ -469,6 +469,7 @@ class AlbumTest {
                     1,
                     TrackTitle.of("Updated Title"),
                     originalTrack.artistCredit(),
+                    originalTrack.section(),
                     originalTrack.tunes());
 
             // Act
@@ -521,6 +522,7 @@ class AlbumTest {
                     1, // 重複するトラック番号
                     track2.title(),
                     track2.artistCredit(),
+                    track2.section(),
                     track2.tunes());
 
             // Act & Assert
@@ -609,6 +611,7 @@ class AlbumTest {
                     null,
                     TrackTitle.of(title),
                     ArtistCredit.of("Test Artist"),
+                    null,
                     List.of());
         }
 
@@ -618,6 +621,7 @@ class AlbumTest {
                     trackId,
                     TrackTitle.of(title),
                     ArtistCredit.of("Test Artist"),
+                    null,
                     List.of());
         }
 

@@ -33,6 +33,8 @@ class AlbumCommandInputContractTest {
                     "track",
                     null,
                     null,
+                    null,
+                    null,
                     null);
         }
 

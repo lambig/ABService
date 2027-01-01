@@ -27,6 +27,10 @@ import org.jspecify.annotations.Nullable;
  *            トラック個別のアーティスト表示名（nullable。null はアルバムの名義を継承）
  * @param artistSortKey
  *            トラック個別のアーティストソートキー（nullable）
+ * @param sectionKey
+ *            作品内の見出しの識別子（nullable）
+ * @param sectionTitle
+ *            共有する見出し（nullable）
  * @param tunes
  *            チューン構成の一覧。登場順の昇順
  * @param displayTitle
@@ -38,6 +42,8 @@ public record AdminTrackResponse(
         @Nullable String title,
         @Nullable String artistDisplayName,
         @Nullable String artistSortKey,
+        @Nullable Integer sectionKey,
+        @Nullable String sectionTitle,
         List<TrackTuneResponse> tunes,
         String displayTitle) {
 }

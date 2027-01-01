@@ -109,6 +109,8 @@ const readSiteContents = (root: string): readonly SiteContentSeed[] =>
 const trackDecoder = object<TrackSeed>({
   title: optional(string),
   artistDisplayName: optional(string),
+  sectionKey: optional(integer),
+  sectionTitle: optional(string),
   tunes: optional(
     array(
       object({

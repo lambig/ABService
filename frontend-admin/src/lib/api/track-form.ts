@@ -25,6 +25,8 @@ export interface TuneDraft {
  * </p>
  */
 export interface TrackDraft {
+  readonly sectionKey: number | null;
+  readonly sectionTitle: string;
   readonly trackId: string | null;
   readonly title: string;
   readonly artistDisplayName: string;
@@ -41,6 +43,8 @@ export const EMPTY_TUNE: TuneDraft = {
 };
 
 export const EMPTY_TRACK: TrackDraft = {
+  sectionKey: null,
+  sectionTitle: '',
   trackId: null,
   title: '',
   artistDisplayName: '',
@@ -58,6 +62,8 @@ export const EMPTY_TRACK: TrackDraft = {
  * </p>
  */
 export const trackDraftOf = (track: AdminTrack): TrackDraft => ({
+  sectionKey: track.sectionKey ?? null,
+  sectionTitle: track.sectionTitle ?? '',
   trackId: track.trackId,
   title: track.title ?? '',
   artistDisplayName: track.artistDisplayName ?? '',
@@ -91,6 +97,8 @@ const presence = (value: string): string | undefined => (value.trim() === '' ? u
  * </p>
  */
 export const trackFieldsOf = (draft: TrackDraft): TrackFields => ({
+  sectionKey: draft.sectionKey ?? undefined,
+  sectionTitle: presence(draft.sectionTitle),
   trackId: draft.trackId ?? undefined,
   title: presence(draft.title),
   artistDisplayName: presence(draft.artistDisplayName),
@@ -159,7 +167,13 @@ export const trackTitleOf = (draft: TrackDraft): string =>
   draft.title === '' ? '（チューン名から組まれます）' : draft.title;
 
 /** トラックの欄の位置。作品の入力パスの中では `tracks[i].` を冠して現れる */
-export const TRACK_FIELDS = ['title', 'artistDisplayName', 'artistSortKey'] as const;
+export const TRACK_FIELDS = [
+  'title',
+  'artistDisplayName',
+  'artistSortKey',
+  'sectionKey',
+  'sectionTitle',
+] as const;
 
 export type TrackField = (typeof TRACK_FIELDS)[number];
 
