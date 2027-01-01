@@ -558,6 +558,11 @@ test('既存の曲目から同名異曲を選び、並べ替えと再保存を�
       .getByRole('button', { name: '使用箇所' })
       .click();
     await expect(page.getByText('2か所（非公開の作品を含む）')).toBeVisible();
+    await revokeBrowserSession(page);
+    await button('再確認').click();
+    await page.getByLabel(API_KEY_LABEL).fill(stack.adminApiKey);
+    await button(OPEN_LABEL).click();
+    await expect(page.getByText('2か所（非公開の作品を含む）')).toBeVisible();
     await expect(page.getByText('1曲目 · 1チューン目 · 別名')).toBeVisible();
     await expect(page.getByText('1曲目 · 2チューン目 · 正式名')).toBeVisible();
     await captureFocused(page, page.getByText('1曲目 · 1チューン目 · 別名'), '750-usage');

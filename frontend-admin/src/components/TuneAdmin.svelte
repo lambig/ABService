@@ -106,9 +106,9 @@
       success?.();
     });
   };
-  const showUsages = (current: AdminSession, tune: Tune): void => {
+  const showUsages = (current: AdminSession, tune: Tune): Promise<void> => {
     open('usages', tune);
-    void run(
+    return run(
       current,
       () => tuneUsages(current, tune.tuneId),
       (rows) => {
@@ -123,7 +123,11 @@
       () => listTunes(current, filter, index),
       (data) => {
         page = data;
-        void (availablePageOf(data) === index ? undefined : load(current, availablePageOf(data)));
+        void (mode === 'usages' && selected !== null
+          ? showUsages(current, selected)
+          : availablePageOf(data) === index
+            ? undefined
+            : load(current, availablePageOf(data)));
       },
     );
   };
@@ -238,7 +242,7 @@
                 type="button"
                 variant="outline"
                 onclick={() => {
-                  showUsages(current, tune);
+                  void showUsages(current, tune);
                 }}>使用箇所</Button
               >
               <Button
@@ -297,7 +301,7 @@
           type="button"
           variant="outline"
           onclick={() => {
-            showUsages(current, target);
+            void showUsages(current, target);
           }}>再確認</Button
         >
       </div>
