@@ -12,6 +12,7 @@ export interface TuneDraft {
   readonly tuneTitle: string;
   readonly composerCreditOverride: string;
   readonly arrangerCreditOverride: string;
+  readonly sourcePerformerCredit: string;
   readonly linkUrl: string;
 }
 
@@ -35,6 +36,7 @@ export const EMPTY_TUNE: TuneDraft = {
   tuneTitle: '',
   composerCreditOverride: '',
   arrangerCreditOverride: '',
+  sourcePerformerCredit: '',
   linkUrl: '',
 };
 
@@ -64,6 +66,7 @@ export const trackDraftOf = (track: AdminTrack): TrackDraft => ({
     tuneTitle: tune.tuneTitle ?? '',
     composerCreditOverride: tune.composerCreditOverride ?? '',
     arrangerCreditOverride: tune.arrangerCreditOverride ?? '',
+    sourcePerformerCredit: tune.sourcePerformerCredit ?? '',
     linkUrl: tune.linkUrl ?? '',
   })),
 });
@@ -96,6 +99,7 @@ export const trackFieldsOf = (draft: TrackDraft): TrackFields => ({
     tuneTitle: presence(tune.tuneTitle),
     composerCreditOverride: presence(tune.composerCreditOverride),
     arrangerCreditOverride: presence(tune.arrangerCreditOverride),
+    sourcePerformerCredit: presence(tune.sourcePerformerCredit),
     linkUrl: presence(tune.linkUrl),
   })),
 });
@@ -110,6 +114,7 @@ export interface TuneSummarySource {
   readonly tuneTitle: string | null;
   readonly composerCreditOverride: string | null;
   readonly arrangerCreditOverride: string | null;
+  readonly sourcePerformerCredit: string | null;
 }
 
 /** 空文字と `null` はどちらも「持たない」 */
@@ -131,6 +136,9 @@ export const tuneSummaryOf = (tune: TuneSummarySource): string => {
     shown(tune.arrangerCreditOverride) === null
       ? null
       : `編曲: ${String(tune.arrangerCreditOverride)}`,
+    shown(tune.sourcePerformerCredit) === null
+      ? null
+      : `出典演奏: ${String(tune.sourcePerformerCredit)}`,
   ].filter((credit) => credit !== null);
   const credit = credits.length === 0 ? '' : `（${credits.join(' / ')}）`;
   const summary = `${shown(tune.tuneTitle) ?? ''}${credit}`;
@@ -160,6 +168,7 @@ export const TUNE_FIELDS = [
   'tuneTitle',
   'composerCreditOverride',
   'arrangerCreditOverride',
+  'sourcePerformerCredit',
   'linkUrl',
 ] as const;
 

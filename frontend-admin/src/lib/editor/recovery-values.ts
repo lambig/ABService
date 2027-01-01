@@ -1,6 +1,6 @@
 import { ALBUM_FIELD_PATHS, type AlbumDraft, type ExternalAudioDraft } from '$lib/api/album-form';
 import { ARTICLE_FIELD_PATHS } from '$lib/api/article-form';
-import type { TrackDraft, TuneDraft } from '$lib/api/track-form';
+import { TUNE_FIELDS, type TrackDraft, type TuneDraft } from '$lib/api/track-form';
 import { objectOf, stringsOf } from '$lib/editor/editor-recovery';
 
 /** 作品のフォーム入力。アップロード中のFile・署名付きURL・セッションは保存しない。 */
@@ -17,8 +17,9 @@ const arrayOf = <T>(value: unknown, decode: (entry: unknown) => T | null): reado
   const entries = Array.isArray(value) ? (value as readonly unknown[]).map(decode) : null;
   return entries?.every((entry) => entry !== null) === true ? entries : null;
 };
+/** 出典演奏欄の追加前に保存した下書きも読み込む。 */
 const tuneOf = (value: unknown): TuneDraft | null =>
-  stringsOf(['tuneTitle', 'composerCreditOverride', 'arrangerCreditOverride', 'linkUrl'], value);
+  stringsOf(TUNE_FIELDS, { sourcePerformerCredit: '', ...objectOf(value) });
 const nullableString = (value: unknown): value is string | null =>
   [value === null, typeof value === 'string'].some(Boolean);
 const trackOf = (value: unknown): TrackDraft | null => {

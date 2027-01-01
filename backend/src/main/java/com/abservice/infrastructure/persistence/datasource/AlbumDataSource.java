@@ -315,7 +315,8 @@ public class AlbumDataSource implements PanacheRepositoryBase<AlbumTableRecord, 
                                 "SELECT new com.abservice.infrastructure.persistence.datasource"
                                         + ".AlbumTrackTuneRow("
                                         + "tt.track.domainId, tt.id.seq, tt.tuneTitle, "
-                                        + "tt.composerCreditOverride, tt.arrangerCreditOverride, tt.linkUrl) "
+                                        + "tt.composerCreditOverride, tt.arrangerCreditOverride, "
+                                        + "tt.sourcePerformerCredit, tt.linkUrl) "
                                         + "FROM TrackTuneTableRecord tt "
                                         + "WHERE tt.track.domainId IN (:trackIds) "
                                         + "ORDER BY tt.track.domainId, tt.id.seq",

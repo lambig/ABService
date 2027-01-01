@@ -753,6 +753,7 @@ class AlbumRepositoryImplTest {
                 null,
                 null,
                 null,
+                null,
                 null);
     }
 

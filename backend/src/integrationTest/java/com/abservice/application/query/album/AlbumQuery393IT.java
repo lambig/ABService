@@ -134,7 +134,7 @@ class AlbumQuery393IT {
                 pool,
                 "SELECT "
                         + "t.domain_id,tt.seq,tt.tune_title,tt.composer_credit_override,tt.arranger_cr"
-                        + "edit_override,tt.link_url FROM track_tune tt JOIN track t ON "
+                        + "edit_override,tt.source_performer_credit,tt.link_url FROM track_tune tt JOIN track t ON "
                         + "t.track_id=tt.track_id WHERE t.domain_id=ANY($1) ORDER BY "
                         + "t.domain_id,tt.seq",
                 (Object) ids)
@@ -147,6 +147,7 @@ class AlbumQuery393IT {
                                         x.getString("tune_title"),
                                         x.getString("composer_credit_override"),
                                         x.getString("arranger_credit_override"),
+                                        x.getString("source_performer_credit"),
                                         x.getString("link_url"))));
     }
     private static AlbumTableRecord album(Row x) {

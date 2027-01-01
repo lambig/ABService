@@ -258,6 +258,7 @@ describe('管理APIクライアント', () => {
               tuneTitle: 'Tune',
               composerCreditOverride: null,
               arrangerCreditOverride: null,
+              sourcePerformerCredit: 'Source',
               linkUrl: null,
             },
           ],
@@ -274,7 +275,9 @@ describe('管理APIクライアント', () => {
       coverImageKey: 'cover',
       descriptionFormat: 'PLAIN_TEXT',
       event: { name: 'Event', place: 'Place', circleName: 'Circle' },
-      tracks: [{ trackId: 'track-1', tunes: [{ tuneTitle: 'Tune' }] }],
+      tracks: [
+        { trackId: 'track-1', tunes: [{ tuneTitle: 'Tune', sourcePerformerCredit: 'Source' }] },
+      ],
       externalAudios: [{ externalAudioId: 'ea-1', url: 'https://soundcloud.com/x' }],
     });
   });

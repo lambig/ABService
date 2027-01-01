@@ -323,6 +323,7 @@ class AlbumMapperTest {
                                             TrackTuneTitle.of("The Butterfly"),
                                             Credit.of("Composer Override"),
                                             Credit.of("Arranger Override"),
+                                            Credit.of("Source Performer"),
                                             Url.of("https://example.com/tune"));
 
                                     final var trackTuneEntity = AlbumMapper.trackTuneToEntity(
@@ -337,6 +338,8 @@ class AlbumMapperTest {
                                             .isEqualTo("Composer Override");
                                     assertThat(trackTuneEntity.getArrangerCreditOverride())
                                             .isEqualTo("Arranger Override");
+                                    assertThat(trackTuneEntity.getSourcePerformerCredit())
+                                            .isEqualTo("Source Performer");
                                     assertThat(trackTuneEntity.getLinkUrl())
                                             .isEqualTo("https://example.com/tune");
 
@@ -364,6 +367,8 @@ class AlbumMapperTest {
                                             .isEqualTo("Composer Override");
                                     assertThat(roundTripped.arrangerCreditOverride().value())
                                             .isEqualTo("Arranger Override");
+                                    assertThat(roundTripped.sourcePerformerCredit().value())
+                                            .isEqualTo("Source Performer");
                                     assertThat(roundTripped.linkUrl().value())
                                             .isEqualTo("https://example.com/tune");
                                 }));

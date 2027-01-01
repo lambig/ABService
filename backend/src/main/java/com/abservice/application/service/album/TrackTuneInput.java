@@ -27,6 +27,8 @@ import org.jspecify.annotations.Nullable;
  *            作曲者クレジット（nullable）
  * @param arrangerCreditOverride
  *            アレンジャークレジット（nullable）
+ * @param sourcePerformerCredit
+ *            この構成曲の元になった演奏者（nullable）
  * @param linkUrl
  *            リンクURL（nullable）
  */
@@ -34,6 +36,7 @@ public record TrackTuneInput(
         @Nullable String tuneTitle,
         @Nullable String composerCreditOverride,
         @Nullable String arrangerCreditOverride,
+        @Nullable String sourcePerformerCredit,
         @Nullable String linkUrl) {
 
     /**
@@ -72,6 +75,7 @@ public record TrackTuneInput(
                 tuneTitle,
                 composerCreditOverride,
                 arrangerCreditOverride,
+                sourcePerformerCredit,
                 linkUrl);
     }
 }

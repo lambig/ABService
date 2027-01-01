@@ -115,6 +115,7 @@ const trackDecoder = object<TrackSeed>({
         tuneTitle: optional(string),
         composerCreditOverride: optional(string),
         arrangerCreditOverride: optional(string),
+        sourcePerformerCredit: optional(string),
       }),
     ),
   ),

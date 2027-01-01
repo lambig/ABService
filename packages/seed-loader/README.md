@@ -74,7 +74,8 @@ SEED_API_BASE_URL=<バックエンドの起点> ADMIN_API_KEY=<管理APIの鍵> 
         {
           "tuneTitle": "チューン",
           "composerCreditOverride": "作曲",
-          "arrangerCreditOverride": "編曲"
+          "arrangerCreditOverride": "編曲",
+          "sourcePerformerCredit": "元になった演奏者"
         }
       ]
     },

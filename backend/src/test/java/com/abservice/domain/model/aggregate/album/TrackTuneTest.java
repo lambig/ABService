@@ -35,6 +35,7 @@ class TrackTuneTest {
                     null,
                     null,
                     null,
+                    null,
                     null);
 
             // Assert
@@ -65,6 +66,7 @@ class TrackTuneTest {
                     tuneTitle,
                     composerCredit,
                     arrangerCredit,
+                    null,
                     url);
 
             // Assert
@@ -91,6 +93,7 @@ class TrackTuneTest {
                     tuneTitle,
                     null,
                     null,
+                    null,
                     null);
 
             // Assert
@@ -113,6 +116,7 @@ class TrackTuneTest {
                         null,
                         null,
                         null,
+                        null,
                         null);
             }).isInstanceOf(IllegalArgumentException.class).hasMessage("Seq cannot be null");
         }
@@ -128,11 +132,13 @@ class TrackTuneTest {
                         null,
                         null,
                         null,
+                        null,
                         null);
             }).isInstanceOf(IllegalArgumentException.class).hasMessage("Seq must be a positive integer");
             assertThatThrownBy(() -> {
                 TrackTune.create(
                         -1,
+                        null,
                         null,
                         null,
                         null,
@@ -155,6 +161,7 @@ class TrackTuneTest {
                     "The Butterfly",
                     "Trad.",
                     "Arranger",
+                    "Source",
                     "https://example.com");
 
             // Assert
@@ -165,6 +172,7 @@ class TrackTuneTest {
             assertThat(trackTune.tuneTitle().value()).isEqualTo("The Butterfly");
             assertThat(trackTune.composerCreditOverride().value()).isEqualTo("Trad.");
             assertThat(trackTune.arrangerCreditOverride().value()).isEqualTo("Arranger");
+            assertThat(trackTune.sourcePerformerCredit().value()).isEqualTo("Source");
             assertThat(trackTune.linkUrl().value()).isEqualTo("https://example.com");
         }
 
@@ -177,6 +185,7 @@ class TrackTuneTest {
                     "   ",
                     null,
                     null,
+                    "   ",
                     null);
 
             // Assert
@@ -184,6 +193,7 @@ class TrackTuneTest {
             final var trackTune = result.resolve();
             assertThat(trackTune.tuneTitle()).isNull();
             assertThat(trackTune.composerCreditOverride()).isNull();
+            assertThat(trackTune.sourcePerformerCredit()).isNull();
             assertThat(trackTune.linkUrl()).isNull();
         }
 
@@ -194,6 +204,7 @@ class TrackTuneTest {
             final var result = TrackTune.fromInput(
                     null,
                     "The Butterfly",
+                    null,
                     null,
                     null,
                     null);
@@ -213,6 +224,7 @@ class TrackTuneTest {
                     "The Butterfly",
                     null,
                     null,
+                    null,
                     null);
 
             // Assert
@@ -222,7 +234,7 @@ class TrackTuneTest {
         }
 
         @Test
-        @DisplayName("チューン名が長すぎる場合とseq未指定は同時に集約されること")
+        @DisplayName("チューン名・出典演奏の長さとseq未指定のエラーを集約すること")
         void errorsAreAggregated() {
             // Act
             final var result = TrackTune.fromInput(
@@ -230,12 +242,16 @@ class TrackTuneTest {
                     "a".repeat(256),
                     null,
                     null,
+                    "b".repeat(256),
                     null);
 
             // Assert
             assertThat(result).isInstanceOf(Result.Failure.class);
             assertThat(((Result.Failure<?>) result).errors().stream().map(ErrorResult::code).toList())
-                    .contains("SEQ_REQUIRED", "TRACK_TUNE_TITLE_TOO_LONG");
+                    .contains(
+                            "SEQ_REQUIRED",
+                            "TRACK_TUNE_TITLE_TOO_LONG",
+                            "CREDIT_TOO_LONG");
         }
     }
 
@@ -261,6 +277,7 @@ class TrackTuneTest {
                     tuneTitle,
                     composerCredit,
                     arrangerCredit,
+                    null,
                     url);
 
             // Assert
@@ -288,6 +305,7 @@ class TrackTuneTest {
                     TrackTuneTitle.of("Old Title"),
                     null,
                     null,
+                    null,
                     null);
             final var newTitle = TrackTuneTitle.of("New Title");
 
@@ -310,6 +328,7 @@ class TrackTuneTest {
                     tuneId,
                     null,
                     composerCredit,
+                    null,
                     null,
                     url);
 
@@ -338,6 +357,7 @@ class TrackTuneTest {
                     null,
                     null,
                     null,
+                    null,
                     null);
             final var composerCredit = Credit.of("New Composer");
 
@@ -358,6 +378,7 @@ class TrackTuneTest {
                     Tune.Id.generate(),
                     null,
                     composerCredit,
+                    null,
                     null,
                     null);
 
@@ -381,6 +402,7 @@ class TrackTuneTest {
                     null,
                     null,
                     arrangerCredit,
+                    null,
                     url);
             final var composerCredit = Credit.of("Composer");
 
@@ -409,6 +431,7 @@ class TrackTuneTest {
                     null,
                     null,
                     null,
+                    null,
                     null);
             final var arrangerCredit = Credit.of("New Arranger");
 
@@ -430,6 +453,7 @@ class TrackTuneTest {
                     null,
                     null,
                     arrangerCredit,
+                    null,
                     null);
 
             // Act
@@ -451,6 +475,7 @@ class TrackTuneTest {
                     tuneId,
                     null,
                     composerCredit,
+                    null,
                     null,
                     url);
             final var arrangerCredit = Credit.of("Arranger");
@@ -480,6 +505,7 @@ class TrackTuneTest {
                     null,
                     null,
                     null,
+                    null,
                     null);
             final var url = Url.of("https://example.com");
 
@@ -498,6 +524,7 @@ class TrackTuneTest {
             final var original = TrackTune.create(
                     1,
                     Tune.Id.generate(),
+                    null,
                     null,
                     null,
                     null,
@@ -523,6 +550,7 @@ class TrackTuneTest {
                     null,
                     composerCredit,
                     arrangerCredit,
+                    null,
                     null);
             final var url = Url.of("https://example.com");
 
@@ -553,10 +581,12 @@ class TrackTuneTest {
                     null,
                     null,
                     null,
+                    null,
                     null);
             final var trackTune2 = TrackTune.create(
                     1,
                     tuneId2,
+                    null,
                     null,
                     null,
                     null,
@@ -578,10 +608,12 @@ class TrackTuneTest {
                     null,
                     null,
                     null,
+                    null,
                     null);
             final var trackTune2 = TrackTune.create(
                     2,
                     tuneId,
+                    null,
                     null,
                     null,
                     null,

@@ -164,6 +164,7 @@ class AlbumViewMapperTest {
                                 "チューン2",
                                 null,
                                 null,
+                                null,
                                 null),
                         new AlbumTrackTuneRow(
                                 firstTrackId,
@@ -171,6 +172,7 @@ class AlbumViewMapperTest {
                                 "チューン1",
                                 "Trad.",
                                 "Arranger",
+                                null,
                                 "https://example.com/tune")),
                 TUNE_TITLE_SEPARATOR);
 
@@ -235,6 +237,7 @@ class AlbumViewMapperTest {
                                 "チューン2",
                                 null,
                                 null,
+                                null,
                                 null),
                         /* 名を持たないチューン（MC・環境音）は名に現れない */
                         new AlbumTrackTuneRow(
@@ -243,11 +246,13 @@ class AlbumViewMapperTest {
                                 null,
                                 null,
                                 null,
+                                null,
                                 null),
                         new AlbumTrackTuneRow(
                                 trackId,
                                 1,
                                 "チューン1",
+                                null,
                                 null,
                                 null,
                                 null)),

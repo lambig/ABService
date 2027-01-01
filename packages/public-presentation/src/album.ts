@@ -34,6 +34,7 @@ export type AlbumPresentation = Readonly<{
       tuneTitle: string | null;
       composerCreditOverride: string | null;
       arrangerCreditOverride: string | null;
+      sourcePerformerCredit: string | null;
     }>[];
   }>[];
 }>;
@@ -90,6 +91,9 @@ const creditOf = (tune: Tune): string =>
     tune.arrangerCreditOverride === null
       ? null
       : `編曲: ${tune.arrangerCreditOverride}`,
+    tune.sourcePerformerCredit === null
+      ? null
+      : `出典演奏: ${tune.sourcePerformerCredit}`,
   ]
     .filter((value) => value !== null)
     .join(" / ");

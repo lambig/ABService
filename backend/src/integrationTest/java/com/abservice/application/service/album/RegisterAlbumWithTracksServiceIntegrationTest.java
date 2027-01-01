@@ -74,6 +74,7 @@ class RegisterAlbumWithTracksServiceIntegrationTest {
                 tuneTitle,
                 composerCreditOverride,
                 null,
+                null,
                 null);
     }
 

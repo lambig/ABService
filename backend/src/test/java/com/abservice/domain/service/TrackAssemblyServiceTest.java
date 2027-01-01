@@ -52,6 +52,7 @@ class TrackAssemblyServiceTest {
                 tuneTitle,
                 null,
                 null,
+                null,
                 null);
     }
 
@@ -60,6 +61,7 @@ class TrackAssemblyServiceTest {
                 "チューン1",
                 composer,
                 arranger,
+                null,
                 null);
     }
 
