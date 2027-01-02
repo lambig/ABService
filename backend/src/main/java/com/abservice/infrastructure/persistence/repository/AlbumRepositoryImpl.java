@@ -117,6 +117,7 @@ public class AlbumRepositoryImpl implements AlbumRepository {
                         .setBasePriceAmount(entity.getBasePriceAmount())
                         .setBasePriceCurrency(entity.getBasePriceCurrency())
                         .setOriginalWorkNote(entity.getOriginalWorkNote())
+                        .setStoreLinks(entity.getStoreLinks())
                         .setPublishedAt(entity.getPublishedAt()))
                 .flatMap(saved -> applyTrackTunes(saved, aggregate.tracks()));
     }

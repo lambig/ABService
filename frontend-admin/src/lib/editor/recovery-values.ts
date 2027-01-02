@@ -70,12 +70,21 @@ const audioOf = (value: unknown): ExternalAudioDraft | null => {
 export const albumRecoveryValues = (value: unknown): AlbumRecoveryValues | null => {
   const record = objectOf(value);
   const draft = stringsOf(ALBUM_FIELD_PATHS, record?.draft);
+  const rawLinks = objectOf(record?.draft)?.storeLinks;
+  const storeLinks =
+    rawLinks === undefined
+      ? undefined
+      : arrayOf(rawLinks, (link) => stringsOf(['label', 'url'], link));
   const coverImageUrl = record?.coverImageUrl;
   const audios = arrayOf(record?.audios, audioOf);
   const tracks = arrayOf(record?.tracks, trackOf);
-  return draft !== null && audios !== null && tracks !== null && nullableString(coverImageUrl)
+  return draft !== null &&
+    storeLinks !== null &&
+    audios !== null &&
+    tracks !== null &&
+    nullableString(coverImageUrl)
     ? {
-        draft,
+        draft: storeLinks === undefined ? draft : { ...draft, storeLinks },
         audios,
         tracks,
         coverImageUrl,

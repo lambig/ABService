@@ -52,6 +52,8 @@ import org.jspecify.annotations.Nullable;
  *            頒布の基準額（nullable。null は額が決まっていない）
  * @param originalWorkNote
  *            原作の出典の記述（nullable。null は記述なし。人が書いた一文で、トラックとの対応は述べない）
+ * @param storeLinks
+ *            公開する頒布先（表示順）
  * @param externalAudios
  *            外部音源（外部サービスの埋め込み元URL）の一覧。表示順の昇順
  * @param tracks
@@ -76,6 +78,7 @@ public record PublicAlbumDetailResponse(
         @Nullable String coverImageUrl,
         @Nullable PublicBasePriceResponse basePrice,
         @Nullable String originalWorkNote,
+        List<StoreLinkResponse> storeLinks,
         List<PublicExternalAudioResponse> externalAudios,
         List<PublicTrackResponse> tracks) {
 

@@ -50,6 +50,7 @@ const detail = {
   coverImageUrl: null,
   basePrice: null,
   originalWorkNote: null,
+  storeLinks: [],
   externalAudios: [
     { externalAudioId: 'audio-1', displayOrder: 1, url: FIRST_URL },
     { externalAudioId: 'audio-2', displayOrder: 2, url: SECOND_URL },
@@ -327,6 +328,47 @@ describe('区画の畳み', () => {
 
     expect(await screen.findByLabelText('音源のURL')).toBeTruthy();
     expect(screen.queryByLabelText('タイトル')).toBeNull();
+  });
+});
+
+describe('頒布先', () => {
+  it('最後の頒布先を外すと空の一覧を送る', async () => {
+    getAlbum.mockResolvedValueOnce({
+      kind: 'ok',
+      value: { ...detail, storeLinks: [{ label: '委託先', url: 'https://shop.example.test/' }] },
+    });
+    await openEditor();
+    await openSection('頒布先');
+    await userEvent.click(screen.getByRole('button', { name: '外す' }));
+    await userEvent.click(screen.getByRole('button', { name: '保存する' }));
+    expect(updateAlbum).toHaveBeenCalledWith(
+      expect.anything(),
+      ALBUM_ID,
+      expect.objectContaining({ storeLinks: [] }),
+      detail.revision,
+    );
+  });
+
+  it('既存の委託先に別の頒布先を足して並べ替え、作品と一緒に保存する', async () => {
+    const first = { label: '委託先', url: 'https://shop.example.test/item?id=1' };
+    const second = { label: '音楽サイト', url: 'https://music.example.test/album' };
+    getAlbum.mockResolvedValueOnce({ kind: 'ok', value: { ...detail, storeLinks: [first] } });
+    await openEditor();
+    await openSection('頒布先');
+    await userEvent.click(screen.getByRole('button', { name: '頒布先を追加する' }));
+    const row = within(screen.getByRole('group', { name: '頒布先 2' }));
+    await userEvent.type(row.getByLabelText('頒布先名'), second.label);
+    await userEvent.type(row.getByLabelText('頒布ページのURL'), second.url);
+    await userEvent.click(row.getByRole('button', { name: '上へ' }));
+    await userEvent.click(screen.getByRole('button', { name: '保存する' }));
+    expect(updateAlbum).toHaveBeenCalledWith(
+      expect.anything(),
+      ALBUM_ID,
+      expect.objectContaining({
+        storeLinks: [second, first],
+      }),
+      detail.revision,
+    );
   });
 });
 

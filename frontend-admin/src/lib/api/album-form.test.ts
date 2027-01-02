@@ -33,6 +33,7 @@ const detail = {
   coverImageUrl: 'https://example.com/covers/album-1.png',
   basePrice: { amount: 1500, currency: 'JPY' },
   originalWorkNote: '「○○」より各曲',
+  storeLinks: [],
   externalAudios: [],
   tracks: [],
 } satisfies AdminAlbumDetail;

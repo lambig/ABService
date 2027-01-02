@@ -25,6 +25,7 @@ import com.abservice.domain.model.EntityId;
 import com.abservice.domain.model.aggregate.Aggregate;
 import com.abservice.domain.model.policy.Policy;
 import com.abservice.domain.model.vo.album.AlbumTitle;
+import com.abservice.domain.model.vo.album.StoreLink;
 import com.abservice.domain.model.vo.album.CatalogNumber;
 import com.abservice.domain.model.vo.album.Isdn;
 import com.abservice.domain.model.vo.album.OriginalWorkNote;
@@ -118,6 +119,9 @@ public final class Album implements Aggregate<Album, Album.Id> {
      */
     @Nullable
     private final OriginalWorkNote originalWorkNote;
+    /** 公開する頒布先（表示順） */
+    @NonNull
+    private final List<StoreLink> storeLinks;
     /**
      * 公開情報（Null
      * Objectパターン。{@code Publication.Draft}=下書き、{@code Publication.Published}=公開中）
@@ -161,7 +165,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
             @Nullable EventReleasedAt eventReleasedAt,
             @Nullable CatalogNumber catalogNumber, @Nullable Isdn isdn, @Nullable AssetKey coverImageKey,
             @Nullable Price basePrice, @Nullable OriginalWorkNote originalWorkNote,
-            @NonNull Publication publication, @NonNull List<Track> tracks,
+            @NonNull List<StoreLink> storeLinks, @NonNull Publication publication, @NonNull List<Track> tracks,
             @NonNull List<ExternalAudio> externalAudios) {
         this.id = id;
         this.title = title;
@@ -174,6 +178,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
         this.coverImageKey = coverImageKey;
         this.basePrice = basePrice;
         this.originalWorkNote = originalWorkNote;
+        this.storeLinks = List.copyOf(storeLinks);
         this.publication = publication;
         this.tracks = tracks;
         this.externalAudios = externalAudios;
@@ -186,7 +191,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
             @Nullable EventReleasedAt eventReleasedAt, @Nullable CatalogNumber catalogNumber, @Nullable Isdn isdn,
             @Nullable AssetKey coverImageKey, @Nullable Price basePrice,
             @Nullable OriginalWorkNote originalWorkNote,
-            @Nullable Publication publication, @Nullable List<Track> tracks,
+            @NonNull List<StoreLink> storeLinks, @Nullable Publication publication, @Nullable List<Track> tracks,
             @Nullable List<ExternalAudio> externalAudios) {
         return Policy.<Stub>all(
                 Policy.of(
@@ -214,6 +219,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                                 coverImageKey,
                                 basePrice,
                                 originalWorkNote,
+                                storeLinks,
                                 publication,
                                 tracks,
                                 externalAudios),
@@ -224,7 +230,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
     @NullUnmarked
     private record Stub(Id id, AlbumTitle title, BusinessDate releaseDate, ArtistCredit artistCredit,
             MarkupContent description, EventReleasedAt eventReleasedAt, CatalogNumber catalogNumber, Isdn isdn,
-            AssetKey coverImageKey, Price basePrice, OriginalWorkNote originalWorkNote,
+            AssetKey coverImageKey, Price basePrice, OriginalWorkNote originalWorkNote, List<StoreLink> storeLinks,
             Publication publication, List<Track> tracks,
             List<ExternalAudio> externalAudios) {
 
@@ -243,6 +249,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                     coverImageKey(),
                     basePrice(),
                     originalWorkNote(),
+                    storeLinks(),
                     Objects.requireNonNull(publication),
                     Objects.requireNonNull(tracks),
                     Objects.requireNonNull(externalAudios));
@@ -292,6 +299,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 basePrice,
                 originalWorkNote,
+                List.of(),
                 Publication.draft(),
                 Collections.emptyList(),
                 Collections.emptyList());
@@ -322,6 +330,8 @@ public final class Album implements Aggregate<Album, Album.Id> {
      *            頒布の基準額（nullable。null は額が決まっていない）
      * @param originalWorkNote
      *            原作の出典の記述（nullable。null は記述なし）
+     * @param storeLinks
+     *            公開する頒布先（表示順）
      * @param publication
      *            公開情報（non-null。{@code Publication.draft()}=下書き）
      * @param tracks
@@ -337,7 +347,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
             @Nullable EventReleasedAt eventReleasedAt, @Nullable CatalogNumber catalogNumber, @Nullable Isdn isdn,
             @Nullable AssetKey coverImageKey, @Nullable Price basePrice,
             @Nullable OriginalWorkNote originalWorkNote,
-            @NonNull Publication publication, @NonNull List<Track> tracks,
+            @NonNull List<StoreLink> storeLinks, @NonNull Publication publication, @NonNull List<Track> tracks,
             @NonNull List<ExternalAudio> externalAudios) {
         return Album.factory(
                 id,
@@ -351,6 +361,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 basePrice,
                 originalWorkNote,
+                storeLinks,
                 publication,
                 tracks,
                 externalAudios);
@@ -376,6 +387,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 basePrice,
                 originalWorkNote,
+                storeLinks,
                 publication,
                 tracks,
                 externalAudios);
@@ -401,6 +413,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 basePrice,
                 originalWorkNote,
+                storeLinks,
                 publication,
                 tracks,
                 externalAudios);
@@ -426,6 +439,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 basePrice,
                 originalWorkNote,
+                storeLinks,
                 publication,
                 tracks,
                 externalAudios);
@@ -451,6 +465,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 basePrice,
                 originalWorkNote,
+                storeLinks,
                 publication,
                 tracks,
                 externalAudios);
@@ -476,6 +491,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 basePrice,
                 originalWorkNote,
+                storeLinks,
                 publication,
                 tracks,
                 externalAudios);
@@ -501,6 +517,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 basePrice,
                 originalWorkNote,
+                storeLinks,
                 publication,
                 tracks,
                 externalAudios);
@@ -526,6 +543,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 basePrice,
                 originalWorkNote,
+                storeLinks,
                 publication,
                 tracks,
                 externalAudios);
@@ -551,6 +569,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 newCoverImageKey,
                 basePrice,
                 originalWorkNote,
+                storeLinks,
                 publication,
                 tracks,
                 externalAudios);
@@ -576,6 +595,33 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 newBasePrice,
                 originalWorkNote,
+                storeLinks,
+                publication,
+                tracks,
+                externalAudios);
+    }
+
+    /**
+     * 公開する頒布先を表示順に置き換える。
+     *
+     * @param links
+     *            新しい頒布先一覧
+     * @return 更新された作品
+     */
+    public @NonNull Album replaceStoreLinks(@NonNull List<StoreLink> links) {
+        return Album.factory(
+                id,
+                title,
+                releaseDate,
+                artistCredit,
+                description,
+                eventReleasedAt,
+                catalogNumber,
+                isdn,
+                coverImageKey,
+                basePrice,
+                originalWorkNote,
+                links,
                 publication,
                 tracks,
                 externalAudios);
@@ -601,6 +647,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 basePrice,
                 newOriginalWorkNote,
+                storeLinks,
                 publication,
                 tracks,
                 externalAudios);
@@ -630,6 +677,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 basePrice,
                 originalWorkNote,
+                storeLinks,
                 Publication.published(publication.publishedAt().orElse(currentDateTime)),
                 tracks,
                 externalAudios);
@@ -653,6 +701,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 basePrice,
                 originalWorkNote,
+                storeLinks,
                 Publication.draft(),
                 tracks,
                 externalAudios);
@@ -703,6 +752,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 basePrice,
                 originalWorkNote,
+                storeLinks,
                 publication,
                 Stream.concat(tracks.stream(), Stream.of(validatedTrack)).toList(),
                 externalAudios);
@@ -738,6 +788,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 basePrice,
                 originalWorkNote,
+                storeLinks,
                 publication,
                 tracks.stream().filter(not(t -> t.hasId(validatedTrackId))).toList(),
                 externalAudios);
@@ -790,6 +841,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                                 coverImageKey,
                                 basePrice,
                                 originalWorkNote,
+                                storeLinks,
                                 publication,
                                 newTracks,
                                 externalAudios))
@@ -816,6 +868,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 basePrice,
                 originalWorkNote,
+                storeLinks,
                 publication,
                 Collections.unmodifiableList(renumberByOrder(validateOrderedTrackIds(orderedTrackIds))),
                 externalAudios);
@@ -881,6 +934,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 basePrice,
                 originalWorkNote,
+                storeLinks,
                 publication,
                 tracksOf(presentRows(rows)),
                 externalAudios);
@@ -1038,6 +1092,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                         coverImageKey,
                         basePrice,
                         originalWorkNote,
+                        storeLinks,
                         publication,
                         tracks,
                         Stream.concat(externalAudios.stream(), Stream.of(added)).toList()),
@@ -1079,6 +1134,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 basePrice,
                 originalWorkNote,
+                storeLinks,
                 publication,
                 tracks,
                 renumberSequentially(externalAudiosExcluding(validatedId)));
@@ -1109,6 +1165,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 basePrice,
                 originalWorkNote,
+                storeLinks,
                 publication,
                 tracks,
                 Collections.unmodifiableList(
@@ -1179,6 +1236,7 @@ public final class Album implements Aggregate<Album, Album.Id> {
                 coverImageKey,
                 basePrice,
                 originalWorkNote,
+                storeLinks,
                 publication,
                 tracks,
                 externalAudiosOf(presentAudioRows(rows)));

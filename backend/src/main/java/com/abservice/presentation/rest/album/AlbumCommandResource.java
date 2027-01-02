@@ -23,6 +23,7 @@ import com.abservice.presentation.rest.CreatedResponses;
 import com.abservice.presentation.rest.album.request.CreateAlbumRequest;
 import com.abservice.presentation.rest.album.request.CreateAlbumRequest.EventRequest;
 import com.abservice.presentation.rest.album.request.ExternalAudioRequest;
+import com.abservice.presentation.rest.album.request.StoreLinkRequest;
 import com.abservice.presentation.rest.album.request.RegisterAlbumWithTracksRequest;
 import com.abservice.presentation.rest.album.request.TrackRequest;
 import com.abservice.presentation.rest.album.request.UpdateAlbumRequest;
@@ -212,6 +213,7 @@ public class AlbumCommandResource {
                 toBasePriceInput(request.basePrice()),
                 request.originalWorkNote(),
                 TrackRequest.toInputs(request.tracks()),
+                StoreLinkRequest.toInputs(request.storeLinks()),
                 ExternalAudioRequest.toInputs(request.externalAudios()), request.replaceTuneLinks());
     }
 
@@ -374,6 +376,7 @@ public class AlbumCommandResource {
                 toBasePriceInput(request.basePrice()),
                 request.originalWorkNote(),
                 TrackRequest.toInputs(request.tracks()),
+                StoreLinkRequest.toInputs(request.storeLinks()),
                 ExternalAudioRequest.toInputs(request.externalAudios()));
     }
 

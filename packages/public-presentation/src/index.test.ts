@@ -41,6 +41,25 @@ const album: AlbumPresentation = {
   basePrice: { amount: 1200, currency: "JPY" },
 };
 
+describe("作品の頒布先", () => {
+  it("イベントのない作品でも頒布先を順に表示し、名前とURLをエスケープする", () => {
+    const html = renderAlbum({ ...album, eventName: null, storeLinks: [
+      { label: "<店舗>", url: "https://shop.example.test/item?a=1&b=2" },
+      { label: "音楽サイト", url: "https://music.example.test/album" },
+    ] }, "/assets");
+    expect(html).toContain('href="https://shop.example.test/item?a=1&amp;b=2"');
+    expect(html).toMatch(/data-album-distribution.*&lt;店舗&gt;.*音楽サイト/s);
+  });
+  it("リンクのない作品や危険なURLだけの作品に空の節を作らない", () => {
+    const item = { ...album, eventName: null };
+    expect(renderAlbum(item, "/assets")).not.toContain("data-album-distribution");
+    expect(renderAlbum({ ...item, storeLinks: [
+      { label: "不正", url: "javascript:alert(1)" },
+      { label: "不正", url: "https://user@example.test/" },
+    ] }, "/assets")).not.toContain("data-album-distribution");
+  });
+});
+
 describe("曲目の見出し", () => {
   it("同名でも別のまとまりを区別し、見出しなしの曲で区切り、再登場しても通し番号を保つ", () => {
     const tracks = [1, 1, 2, null, 2, 1].map((sectionKey, i) => ({

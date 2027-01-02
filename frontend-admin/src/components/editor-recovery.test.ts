@@ -216,6 +216,16 @@ describe('タブ内の入力復旧', () => {
     ).toBeNull();
   });
 
+  it('頒布先の編集中の値と順序を復元し、壊れた行で登録済みの値を消さない', () => {
+    const storeLinks = [
+      { label: '委託先', url: 'https://' },
+      { label: '', url: '' },
+    ];
+    const values = { draft: { ...ALBUM, storeLinks }, audios: [], tracks: [], coverImageUrl: null };
+    expect(albumRecoveryValues(values)).toEqual(values);
+    expect(albumRecoveryValues({ ...values, draft: { ...ALBUM, storeLinks: [null] } })).toBeNull();
+  });
+
   it('作品の曲目・チューン・外部音源の未完成値と順序を保持し、未知の欄を落とす', () => {
     const values = {
       draft: { ...ALBUM, 'event.date': '2026-', 'basePrice.amount': '-' },

@@ -56,7 +56,7 @@ class RegisterAlbumWithTracksServiceIntegrationTest {
                 null,
                 null,
                 null,
-                tracks,
+                tracks, null,
                 externalAudios);
     }
 

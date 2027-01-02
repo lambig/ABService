@@ -41,7 +41,12 @@ export type AlbumFieldPath = (typeof ALBUM_FIELD_PATHS)[number];
  * 欄の値を読む側が両方を見る必要が出る。API へ渡す段で空文字を未指定（項目を送らない）へ写す。
  * </p>
  */
-export type AlbumDraft = Readonly<Record<AlbumFieldPath, string>>;
+export type StoreLinkDraft = Readonly<{ label: string; url: string }>;
+export type AlbumDraft = Readonly<
+  Record<AlbumFieldPath, string> & {
+    storeLinks?: readonly StoreLinkDraft[];
+  }
+>;
 
 /** 概要説明のマークアップ形式。`description` を指定するときだけ意味を持つ */
 export const DESCRIPTION_FORMATS = ['PLAIN_TEXT', 'MARKDOWN'] as const;
@@ -106,6 +111,7 @@ export const draftOf = (album: AdminAlbumDetail): AlbumDraft => ({
   'event.note': album.eventNote ?? '',
   'basePrice.amount': amountText(album.basePrice?.amount),
   'basePrice.currency': album.basePrice?.currency ?? '',
+  storeLinks: album.storeLinks,
   originalWorkNote: album.originalWorkNote ?? '',
 });
 
@@ -249,6 +255,7 @@ export const albumFieldsOf = (
 ): AlbumFields => ({
   tracks: tracks.map(trackFieldsOf),
   externalAudios: audios.map(audioFieldsOf),
+  storeLinks: draft.storeLinks?.map(({ label, url }) => ({ label: label.trim(), url: url.trim() })),
   title: presence(draft.title),
   releaseDate: presence(draft.releaseDate),
   artistDisplayName: presence(draft.artistDisplayName),

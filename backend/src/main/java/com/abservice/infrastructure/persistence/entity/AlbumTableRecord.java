@@ -20,6 +20,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
  * アルバムテーブルレコード
@@ -98,6 +100,28 @@ public class AlbumTableRecord extends AuditableTableRecord<AlbumTableRecord> {
     /** 原作の出典の記述（人が書いた一文。#365） */
     @Column(name = "original_work_note", length = 255)
     private String originalWorkNote;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "store_links", nullable = false)
+    private StoreLinks storeLinks = new StoreLinks(List.of());
+
+    /**
+     * JSONBのルートはオブジェクトにし、配列で表示順を保つ。
+     *
+     * @param items
+     *            頒布先の並び
+     */
+    public record StoreLinks(List<StoreLinkRow> items) {
+    }
+
+    /**
+     * @param label
+     *            頒布先名
+     * @param url
+     *            頒布ページ
+     */
+    public record StoreLinkRow(String label, String url) {
+    }
 
     @Column(name = "published_at")
     private Instant publishedAt;

@@ -7059,6 +7059,7 @@ export interface components {
             coverImageUrl: string | null;
             basePrice: components["schemas"]["AdminBasePriceResponse"] | null;
             originalWorkNote: string | null;
+            storeLinks: components["schemas"]["StoreLinkResponse"][];
             externalAudios: components["schemas"]["AdminExternalAudioResponse"][];
             tracks: components["schemas"]["AdminTrackResponse"][];
         };
@@ -7797,6 +7798,7 @@ export interface components {
             coverImageUrl: string | null;
             basePrice: components["schemas"]["PublicBasePriceResponse"] | null;
             originalWorkNote: string | null;
+            storeLinks: components["schemas"]["StoreLinkResponse"][];
             externalAudios: components["schemas"]["PublicExternalAudioResponse"][];
             tracks: components["schemas"]["PublicTrackResponse"][];
         };
@@ -7920,6 +7922,7 @@ export interface components {
             basePrice?: components["schemas"]["BasePriceRequest1"];
             originalWorkNote?: string;
             tracks?: components["schemas"]["TrackRequest"][];
+            storeLinks?: components["schemas"]["StoreLinkRequest"][];
             externalAudios?: components["schemas"]["ExternalAudioRequest"][];
         };
         RegisterAlbumWithTracksResponse: {
@@ -7995,6 +7998,14 @@ export interface components {
         };
         StartListeningAuthorizationRequest: {
             label?: string;
+        };
+        StoreLinkRequest: {
+            label?: string;
+            url?: string;
+        };
+        StoreLinkResponse: {
+            label: string;
+            url: string;
         };
         TrackRequest: {
             trackId?: string;
@@ -8123,6 +8134,7 @@ export interface components {
             basePrice?: components["schemas"]["BasePriceRequest"];
             originalWorkNote?: string;
             tracks?: components["schemas"]["TrackRequest"][];
+            storeLinks?: components["schemas"]["StoreLinkRequest"][];
             externalAudios?: components["schemas"]["ExternalAudioRequest"][];
             replaceTuneLinks?: boolean;
         };

@@ -76,6 +76,10 @@ final class AlbumViewMapper {
                 toCoverImageUrl(entity.getCoverImageKey(), assetBasePath),
                 toBasePriceView(entity),
                 entity.getOriginalWorkNote(),
+                entity.getStoreLinks().items().stream()
+                        .map(
+                                link -> new AlbumView.StoreLinkView(link.label(), link.url()))
+                        .toList(),
                 toExternalAudioViews(externalAudios),
                 tracks);
     }

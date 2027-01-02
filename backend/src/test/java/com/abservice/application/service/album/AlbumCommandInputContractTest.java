@@ -67,7 +67,7 @@ class AlbumCommandInputContractTest {
                         null,
                         null,
                         null,
-                        tracks,
+                        tracks, null,
                         null));
         assertThat(tracks.reads).isZero();
         assertThat(pending.await().indefinitely().tracks()).singleElement()
@@ -133,7 +133,7 @@ class AlbumCommandInputContractTest {
                 null,
                 null,
                 null,
-                tracks,
+                tracks, null,
                 null, null);
     }
 

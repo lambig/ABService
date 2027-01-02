@@ -653,6 +653,7 @@ class AlbumRepositoryImplTest {
                 null,
                 null,
                 null,
+                List.of(),
                 Publication.draft(),
                 List.of(),
                 List.of());
