@@ -25,6 +25,7 @@ export type AlbumPresentation = Readonly<{
   basePrice: Readonly<{ amount: number; currency: string }> | null;
   /** 未指定なら従来の埋め込み、空なら試聴終了。 */
   publicDemos?: readonly Demo[];
+  storeLinks?: readonly Readonly<{ label: string; url: string }>[];
   externalAudios: readonly Readonly<{ url: string }>[];
   tracks: readonly Readonly<{
     trackNo: number;
@@ -71,19 +72,28 @@ const eventInfo = (album: AlbumPresentation): string => {
     : `<div data-album-event class="text-muted-foreground text-sm space-y-1"><p>${lines}</p>${album.eventNote === null ? "" : `<p>${escape(album.eventNote)}</p>`}</div>`;
 };
 
-/**
- * 頒布情報の節。頒布イベントと、記事に展開したときの頒布価格をまとめる（価格はイベントの子情報）。
- * どちらも無い作品は節ごと出さない。
- */
+const storeLinks = (album: AlbumPresentation): string => {
+  const links = (album.storeLinks ?? [])
+    .filter(({ label, url }) =>
+      [label.trim() !== "", /^https:\/\/[a-z0-9.-]+(?:[/?#][^\s\\]*)?$/i.test(url), URL.canParse(url)].every(Boolean),
+    )
+    .map(({ label, url }) =>
+      `<li><a class="text-primary underline underline-offset-4" href="${escape(url)}" rel="noreferrer">${properNoun(label)}で見る</a></li>`,
+    );
+  return links.length === 0 ? "" : `<ul data-album-stores class="space-y-2">${links.join("")}</ul>`;
+};
+
+/** 頒布情報はイベント、記事の価格、頒布先のいずれかがある場合に表示する。 */
 const distribution = (
   album: AlbumPresentation,
   subheading: string,
   price: string,
 ): string => {
   const event = eventInfo(album);
-  return [event === "", price === ""].every(Boolean)
+  const stores = storeLinks(album);
+  return [event === "", price === "", stores === ""].every(Boolean)
     ? ""
-    : `<section data-album-distribution class="space-y-2"><${subheading} class="text-lg font-medium">頒布情報</${subheading}>${event}${price}</section>`;
+    : `<section data-album-distribution class="space-y-2"><${subheading} class="text-lg font-medium">頒布情報</${subheading}>${stores}${event}${price}</section>`;
 };
 type Tune = AlbumPresentation["tracks"][number]["tunes"][number];
 const tuneName = (tune: Tune): string => {

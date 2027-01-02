@@ -1,4 +1,5 @@
 package com.abservice.application.service.album;
+import java.util.List;
 import com.abservice.domain.service.TuneReferenceService;
 
 import com.abservice.application.exception.Failure;
@@ -55,6 +56,7 @@ public class RegisterAlbumWithTracksService
     private Album registered(RegisterAlbumWithTracksInput.Values values) {
         return albumCreationService.create(values.album())
                 .replaceTracks(values.tracks())
+                .replaceStoreLinks(values.storeLinks().orElse(List.of()))
                 .replaceExternalAudios(values.externalAudios());
     }
 

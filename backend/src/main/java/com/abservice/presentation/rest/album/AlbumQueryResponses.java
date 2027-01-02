@@ -20,6 +20,7 @@ import com.abservice.presentation.rest.album.response.PublicAlbumDetailResponse;
 import com.abservice.presentation.rest.album.response.PublicAlbumListResponse;
 import com.abservice.presentation.rest.album.response.PublicAlbumResponse;
 import com.abservice.presentation.rest.album.response.PublicExternalAudioResponse;
+import com.abservice.presentation.rest.album.response.StoreLinkResponse;
 import com.abservice.presentation.rest.album.response.PublicTrackResponse;
 import com.abservice.presentation.rest.album.response.TrackTuneResponse;
 import java.time.Instant;
@@ -204,6 +205,7 @@ final class AlbumQueryResponses {
                 view.coverImageUrl(),
                 toPublicBasePriceResponse(view),
                 view.originalWorkNote(),
+                toStoreLinks(view),
                 toPublicExternalAudioResponses(view),
                 toPublicTrackResponses(view));
     }
@@ -259,6 +261,7 @@ final class AlbumQueryResponses {
                 view.coverImageUrl(),
                 toAdminBasePriceResponse(view),
                 view.originalWorkNote(),
+                toStoreLinks(view),
                 toAdminExternalAudioResponses(view),
                 toAdminTrackResponses(view));
     }
@@ -356,6 +359,10 @@ final class AlbumQueryResponses {
                                 tune.linkUrl(),
                                 tune.publishedTuneId()))
                 .toList();
+    }
+
+    private static List<StoreLinkResponse> toStoreLinks(AlbumView view) {
+        return view.storeLinks().stream().map(link -> new StoreLinkResponse(link.label(), link.url())).toList();
     }
 
     private static List<PublicExternalAudioResponse> toPublicExternalAudioResponses(AlbumView view) {

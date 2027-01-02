@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Currency;
 import java.util.List;
+import com.abservice.domain.model.vo.album.StoreLink;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
@@ -78,6 +79,10 @@ public final class AlbumMapper {
                         .orElse(null),
                 buildBasePrice(entity),
                 buildOriginalWorkNote(entity),
+                entity.getStoreLinks().items().stream()
+                        .map(
+                                link -> new StoreLink(link.label(), link.url()))
+                        .toList(),
                 buildPublication(entity),
                 buildTracks(entity),
                 buildExternalAudios(entity));
@@ -191,6 +196,12 @@ public final class AlbumMapper {
                 .setDescriptionFormat(description.format().name());
     }
 
+    private static List<AlbumTableRecord.StoreLinkRow> storeLinkRows(Album album) {
+        return album.storeLinks().stream()
+                .map(link -> new AlbumTableRecord.StoreLinkRow(link.label(), link.url()))
+                .toList();
+    }
+
     private static void setCatalogFields(AlbumTableRecord entity, Album album) {
         entity.setCatalogNumber(
                 Optional.ofNullable(album.catalogNumber())
@@ -204,6 +215,7 @@ public final class AlbumMapper {
                         Optional.ofNullable(album.coverImageKey())
                                 .map(AssetKey::value)
                                 .orElse(null))
+                .setStoreLinks(new AlbumTableRecord.StoreLinks(storeLinkRows(album)))
                 .setOriginalWorkNote(
                         Optional.ofNullable(album.originalWorkNote())
                                 .map(OriginalWorkNote::value)

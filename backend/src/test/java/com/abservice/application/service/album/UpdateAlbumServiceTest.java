@@ -81,7 +81,7 @@ class UpdateAlbumServiceTest {
                         null,
                         null,
                         null,
-                        null, null, null, null))
+                        null, null, null, null, null))
                 .resolve();
 
         assertThat(updated.title().value()).isEqualTo("新タイトル");
@@ -110,7 +110,7 @@ class UpdateAlbumServiceTest {
                         "MARKDOWN",
                         null,
                         null,
-                        null, null, null, null))
+                        null, null, null, null, null))
                 .resolve();
 
         assertThat(updated.description().content()).isEqualTo("## 概要\n\n新しい説明");
@@ -139,7 +139,7 @@ class UpdateAlbumServiceTest {
                         null,
                         null,
                         null,
-                        null, null, null, null))
+                        null, null, null, null, null))
                 .resolve();
 
         assertThat(updated.description().isEmpty()).isTrue();
@@ -164,7 +164,7 @@ class UpdateAlbumServiceTest {
                         "MARKDOWNN",
                         null,
                         null,
-                        null, null, null, null));
+                        null, null, null, null, null));
 
         assertThat(result).isInstanceOf(Result.Failure.class);
         assertThat(((Result.Failure<?>) result).errors().stream().map(ErrorResult::code).toList())
@@ -193,7 +193,7 @@ class UpdateAlbumServiceTest {
                         null,
                         null,
                         null,
-                        null, null, null, null))
+                        null, null, null, null, null))
                 .resolve();
 
         assertThat(updated.coverImageKey()).isNull();
@@ -218,7 +218,7 @@ class UpdateAlbumServiceTest {
                         null,
                         null,
                         null,
-                        null, null, null, null));
+                        null, null, null, null, null));
 
         assertThat(result).isInstanceOf(Result.Failure.class);
         assertThat(((Result.Failure<?>) result).errors().stream().map(ErrorResult::code).toList())
@@ -251,7 +251,7 @@ class UpdateAlbumServiceTest {
                         null,
                         null,
                         null,
-                        null, null, null, null))
+                        null, null, null, null, null))
                 .resolve();
 
         assertThat(updated.id()).isEqualTo(existing.id());
@@ -345,6 +345,7 @@ class UpdateAlbumServiceTest {
                                         null,
                                         null,
                                         null)),
+                        null,
                         null, null));
 
         assertThat(result).isInstanceOf(Result.Failure.class);
@@ -371,7 +372,7 @@ class UpdateAlbumServiceTest {
                 null,
                 null,
                 null,
-                tracks,
+                tracks, null,
                 externalAudios, null);
     }
 
@@ -394,7 +395,7 @@ class UpdateAlbumServiceTest {
                         null,
                         null,
                         null,
-                        null, null, null, null));
+                        null, null, null, null, null));
 
         assertThat(result.errors().stream().map(ErrorResult::field).toList())
                 .contains(
@@ -428,7 +429,7 @@ class UpdateAlbumServiceTest {
                         null,
                         null,
                         null,
-                        null, null, null, null));
+                        null, null, null, null, null));
 
         assertThat(result).isInstanceOf(Result.Failure.class);
         assertThat(((Result.Failure<?>) result).errors().stream().map(ErrorResult::code).toList())
@@ -460,7 +461,7 @@ class UpdateAlbumServiceTest {
                                 null,
                                 null),
                         null,
-                        null, null, null, null));
+                        null, null, null, null, null));
 
         assertThat(result).isInstanceOf(Result.Failure.class);
         assertThat(result.errors()).singleElement().satisfies(error -> {
@@ -494,7 +495,7 @@ class UpdateAlbumServiceTest {
                                 "合同サークル",
                                 "新譜あります"),
                         null,
-                        null, null, null, null))
+                        null, null, null, null, null))
                 .resolve();
 
         assertThat(updated.isdn().value()).isEqualTo("2784702901978");

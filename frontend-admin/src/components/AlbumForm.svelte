@@ -9,6 +9,7 @@
   import EditorRecovery from '$components/EditorRecovery.svelte';
   import { albumRecoveryValues, type AlbumRecoveryValues } from '$lib/editor/recovery-values';
   import type { RecoveryHandle, RecoverySnapshot } from '$lib/editor/editor-recovery';
+  import AlbumStoreLinks from '$components/AlbumStoreLinks.svelte';
   import AlbumExternalAudios from '$components/AlbumExternalAudios.svelte';
   import AlbumFormField from '$components/AlbumFormField.svelte';
   import AlbumSection from '$components/AlbumSection.svelte';
@@ -26,6 +27,7 @@
     withCleared,
     withValue,
     type AlbumDraft,
+    type StoreLinkDraft,
     type AlbumFieldPath,
     type ExternalAudioDraft,
     type FieldSpec,
@@ -243,6 +245,9 @@
   const assignablePaths = $derived<readonly string[]>([
     ...FIELD_PATHS,
     ...audios.map((_, index) => audioPathOf(index)),
+    ...storeLinks.flatMap((_, index) =>
+      ['label', 'url'].map((key) => `storeLinks[${String(index)}].${key}`),
+    ),
     ...trackPathsOf(tracks),
   ]);
 
@@ -434,6 +439,7 @@
         ? {
             ...current,
             ...snapshot.values,
+            draft: { ...current.draft, ...snapshot.values.draft },
             tracks: refreshTracks(snapshot.values.tracks, new Map()),
             target:
               current.target === null
@@ -997,6 +1003,20 @@
   const blocked = $derived([refreshing, saving, recoveryChoice === 'pending'].some(Boolean));
   const conflicted = $derived(submission.kind === 'conflicted');
 
+  const storeLinks = $derived(draft.storeLinks ?? []);
+  const editStores = (links: readonly StoreLinkDraft[], repositioned: boolean): void => {
+    const current = view;
+    view =
+      current.kind === 'editing'
+        ? {
+            ...current,
+            draft: { ...current.draft, storeLinks: links },
+            submission: repositioned
+              ? submissionAfterReposition(current.submission, 'storeLinks[')
+              : current.submission,
+          }
+        : current;
+  };
   const audios = $derived<readonly ExternalAudioDraft[]>(
     view.kind === 'editing' ? view.audios : [],
   );
@@ -1351,6 +1371,21 @@
           }}
         />
       </fieldset>
+    </AlbumSection>
+
+    <AlbumSection
+      heading="頒布先"
+      summary={summaryLine(
+        storeLinks.map((link) => link.label),
+        '、',
+      )}
+      open={shown('頒布先', rejectedUnder('storeLinks['))}
+      disabled={blocked}
+      onToggle={() => {
+        toggleSection('頒布先');
+      }}
+    >
+      <AlbumStoreLinks links={storeLinks} disabled={busy} {messagesAt} onEdit={editStores} />
     </AlbumSection>
 
     <AlbumSection

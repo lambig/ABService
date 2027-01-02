@@ -107,6 +107,7 @@ public class UpdateAlbumService implements CommandService<UpdateAlbumInput, Upda
                 .changeBasePrice(body.basePrice())
                 .changeOriginalWorkNote(body.originalWorkNote())
                 .replaceTracks(values.tracks())
+                .replaceStoreLinks(values.storeLinks().orElse(existing.storeLinks()))
                 .replaceExternalAudios(values.externalAudios());
     }
 

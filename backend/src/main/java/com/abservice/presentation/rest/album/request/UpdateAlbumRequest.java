@@ -45,6 +45,8 @@ import org.jspecify.annotations.Nullable;
  *            原作の出典の記述（nullable。未指定は記述なしへの置換）
  * @param tracks
  *            曲目（nullable。未指定・空リストは曲目なしへの置換）
+ * @param storeLinks
+ *            表示順の頒布先。更新時の未指定は維持し、空の一覧で全件削除する。
  * @param externalAudios
  *            外部音源（nullable。未指定・空リストは音源なしへの置換）
  */
@@ -63,6 +65,7 @@ public record UpdateAlbumRequest(
         @Nullable BasePriceRequest basePrice,
         @Nullable String originalWorkNote,
         @Nullable List<@Nullable TrackRequest> tracks,
+        @Nullable List<@Nullable StoreLinkRequest> storeLinks,
         @Nullable List<@Nullable ExternalAudioRequest> externalAudios, @Nullable Boolean replaceTuneLinks) {
 
     /**

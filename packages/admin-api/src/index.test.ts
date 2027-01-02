@@ -241,6 +241,7 @@ describe('管理APIクライアント', () => {
       coverImageUrl: '/assets/cover',
       basePrice: null,
       originalWorkNote: null,
+      storeLinks: [{ label: '委託先', url: 'https://shop.example.test/item' }],
       externalAudios: [
         { externalAudioId: 'ea-1', displayOrder: 1, url: 'https://soundcloud.com/x' },
       ],
@@ -295,6 +296,7 @@ describe('管理APIクライアント', () => {
           ],
         },
       ],
+      storeLinks: [{ label: '委託先', url: 'https://shop.example.test/item' }],
       externalAudios: [{ externalAudioId: 'ea-1', url: 'https://soundcloud.com/x' }],
     });
   });

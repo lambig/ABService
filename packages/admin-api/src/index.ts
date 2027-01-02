@@ -222,6 +222,7 @@ const updateRequestOf = (
   ),
   ...present('basePrice', detail.basePrice),
   ...present('originalWorkNote', detail.originalWorkNote),
+  storeLinks: detail.storeLinks,
   tracks: detail.tracks.map((track) => ({
     trackId: track.trackId,
     ...present('title', track.title),

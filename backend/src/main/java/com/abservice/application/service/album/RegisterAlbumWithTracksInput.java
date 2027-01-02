@@ -10,6 +10,7 @@ import com.abservice.domain.service.TrackAssemblyService;
 import com.abservice.domain.service.ExternalAudioAssemblyService;
 import com.abservice.domain.model.aggregate.album.Track;
 import com.abservice.domain.model.aggregate.album.ExternalAudio;
+import com.abservice.domain.model.vo.album.StoreLink;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -48,6 +49,8 @@ import org.jspecify.annotations.Nullable;
  *            原作の出典の記述（nullable。空白のみは記述なしとして扱う）
  * @param tracks
  *            曲目（nullable。未指定・空リストの場合は曲目なしで登録）
+ * @param storeLinks
+ *            表示順の頒布先。更新時の未指定は維持し、空の一覧で全件削除する。
  * @param externalAudios
  *            外部音源（nullable。未指定・空リストの場合は音源なしで登録）
  */
@@ -65,6 +68,7 @@ public record RegisterAlbumWithTracksInput(
         @Nullable BasePriceInput basePrice,
         @Nullable String originalWorkNote,
         @Nullable List<@Nullable TrackInput> tracks,
+        @Nullable List<@Nullable StoreLinkInput> storeLinks,
         @Nullable List<@Nullable ExternalAudioInput> externalAudios)
         implements
             CommandService.Input<RegisterAlbumWithTracksInput> {
@@ -117,6 +121,7 @@ public record RegisterAlbumWithTracksInput(
                 body()
                         .parsed(),
                 TrackAssemblyService.parseTracks(TrackInput.toFields(tracks())),
+                StoreLinkInput.parse(storeLinks()),
                 ExternalAudioAssemblyService.parseExternalAudios(ExternalAudioInput.toFields(externalAudios())),
                 Values::new);
     }
@@ -151,6 +156,7 @@ public record RegisterAlbumWithTracksInput(
     record Values(
             AlbumCreationService.Values album,
             List<Track.Row> tracks,
+            Optional<List<StoreLink>> storeLinks,
             List<ExternalAudio.Row> externalAudios) {
     }
 }
