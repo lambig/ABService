@@ -93,7 +93,7 @@ const distribution = (
   const stores = storeLinks(album);
   return [event === "", price === "", stores === ""].every(Boolean)
     ? ""
-    : `<section data-album-distribution class="space-y-2"><${subheading} class="text-lg font-medium">頒布情報</${subheading}>${event}${price}${stores}</section>`;
+    : `<section data-album-distribution class="space-y-2"><${subheading} class="text-lg font-medium">頒布情報</${subheading}>${stores}${event}${price}</section>`;
 };
 type Tune = AlbumPresentation["tracks"][number]["tunes"][number];
 const tuneName = (tune: Tune): string => {

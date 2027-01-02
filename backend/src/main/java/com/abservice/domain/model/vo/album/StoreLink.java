@@ -26,7 +26,7 @@ public record StoreLink(String label, String url) implements ValueObject<StoreLi
     /** 認証情報やバックスラッシュを含まない外部の頒布ページ */
     private static final Pattern HTTPS = Pattern.compile(
             "https://(?=.{1,253}(?:[/?#]|$))(?:" + HOST_LABEL + "\\.)++[a-z][a-z0-9-]{0,61}[a-z0-9]"
-                    + "(?:[/?#][^\\s\\p{Cc}\\\\<>\" ]*)?",
+                    + "(?:[/?#][^\\s\\p{Z}\\x{FEFF}\\p{Cc}\\\\<>\" ]*)?",
             Pattern.CASE_INSENSITIVE);
 
     /** 保存値を復元する。 */
@@ -49,8 +49,13 @@ public record StoreLink(String label, String url) implements ValueObject<StoreLi
     public static Result<StoreLink> fromInput(@Nullable String label, @Nullable String url) {
         return Result.zip(
                 namePolicy().verify(StringUtils.stripToEmpty(label), Function.identity()),
-                urlPolicy().verify(StringUtils.stripToEmpty(url), Function.identity()),
+                urlPolicy().verify(normalizeUrl(url), Function.identity()),
                 StoreLink::new);
+    }
+
+    private static String normalizeUrl(@Nullable String url) {
+        return StringUtils.stripToEmpty(url)
+                .replaceFirst("(?i)^(https://[a-z0-9.-]+):443(?=[/?#]|$)", "$1");
     }
 
     private static Policy<String> namePolicy() {
@@ -73,7 +78,7 @@ public record StoreLink(String label, String url) implements ValueObject<StoreLi
                         .isPresent(),
                 new ErrorResult(
                         "url",
-                        "頒布ページのHTTPS URLを2048文字以内で入力してください",
+                        "頒布ページのHTTPS URLを2048文字以内で入力してください。空白・認証情報・標準以外のポートは使えません",
                         "STORE_LINK_URL_INVALID"));
     }
 

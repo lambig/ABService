@@ -229,7 +229,7 @@ class AlbumRestIntegrationTest {
                 """;
         final var links = """
                 "storeLinks":[{"label":"委託先","url":"https://shop.example.test/item?id=1&format=cd"},
-                              {"label":"ダウンロード","url":"https://music.example.test/album/1"}]
+                              {"label":"ダウンロード","url":"https://music.example.test:443/作品%E3%80%80紹介"}]
                 """;
         final String id = authorized().contentType(ContentType.JSON).body("{" + fields + "," + links + "}")
                 .when().post("/api/v1/albums/with-tracks").then().statusCode(201).extract().path("albumId");
@@ -242,7 +242,8 @@ class AlbumRestIntegrationTest {
         authorized().post(path + "/publish").then().statusCode(200);
         given().get(path).then().statusCode(200)
                 .body("storeLinks[0].url", equalTo("https://shop.example.test/item?id=1&format=cd"))
-                .body("storeLinks[1].label", equalTo("ダウンロード"));
+                .body("storeLinks[1].label", equalTo("ダウンロード"))
+                .body("storeLinks[1].url", equalTo("https://music.example.test/作品%E3%80%80紹介"));
         final int next = authorized().get(admin).then().extract().path("revision");
         authorized().contentType(ContentType.JSON)
                 .body("{" + fields + ",\"storeLinks\":[],\"expectedRevision\":" + next + "}")
@@ -256,12 +257,14 @@ class AlbumRestIntegrationTest {
         authorized().contentType(ContentType.JSON).body("""
                 {"title":"作品","releaseDate":"2026-01-01","artistDisplayName":"名義",
                  "storeLinks":[{"label":" ","url":"javascript:alert(1)"},null,
-                               {"label":"委託先","url":"https://user@example.test/"}]}
+                               {"label":"委託先","url":"https://user@example.test/"},
+                               {"label":"委託先","url":"https://shop.example.test/作品　紹介"}]}
                 """).post("/api/v1/albums/with-tracks").then().statusCode(400)
                 .body("errors.field", hasItem("storeLinks[0].label"))
                 .body("errors.field", hasItem("storeLinks[0].url"))
                 .body("errors.field", hasItem("storeLinks[1].label"))
-                .body("errors.field", hasItem("storeLinks[2].url"));
+                .body("errors.field", hasItem("storeLinks[2].url"))
+                .body("errors.field", hasItem("storeLinks[3].url"));
     }
 
     @Test

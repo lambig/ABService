@@ -166,6 +166,19 @@ describe("公開記事の描画", () => {
     expect(html).toContain("&lt;note&gt;");
     expect(html).toContain('translate="no"');
   });
+  it("作品共通の頒布先をイベントの前に置き、記事の節を頒価で締める", () => {
+    const storeLinks = [
+      { label: "未変換", url: "https://shop.example.test/作品　紹介" },
+      { label: "委託先", url: "https://music.example.test/作品%E3%80%80紹介" },
+    ];
+    const work = { ...album, storeLinks };
+    const html = renderArticle({ ...article, albums: [work] }, "/assets");
+    expect(html).toMatch(/data-album-stores.*data-album-event.*data-album-price[^>]*>頒布価格 1,200円<\/p><\/section>/s);
+    [html, renderAlbum(work, "/assets")].forEach((page) => {
+      expect(page).not.toContain("未変換");
+      expect(page).toContain('href="https://music.example.test/作品%E3%80%80紹介"');
+    });
+  });
   it("頒布情報の節に、日付・名・会場の行とスペース・サークル名の行、価格を置き、スペース番号だけを立てる", () => {
     const html = renderArticle({ ...article, albums: [album] }, "/assets");
     expect(html).toContain(
